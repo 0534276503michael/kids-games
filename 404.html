@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>עולם המשחקים עבר לכתובת חדשה</title>
+<meta http-equiv="refresh" content="0; url=https://kids-games-nine-kappa.vercel.app/">
+<link rel="canonical" href="https://kids-games-nine-kappa.vercel.app/">
+<style>body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#1e2a4a;color:#fff;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:20px}a{color:#ffcc33;font-size:1.3em}</style>
+</head>
+<body>
+<div>
+<h1>🌍 עולם המשחקים עבר לכתובת חדשה</h1>
+<p><a href="https://kids-games-nine-kappa.vercel.app/">לחצו כאן אם המעבר לא קורה לבד</a></p>
+<p style="opacity:.8">מי שהתקין את המשחק למסך הבית: כדאי להתקין שוב מהכתובת החדשה.</p>
+</div>
+<script>
+// מבטלים את ה-service worker הישן ועוברים לכתובת החדשה
+try{ navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); }catch(e){}
+location.replace('https://kids-games-nine-kappa.vercel.app/' + location.hash);
+</script>
+</body>
+</html>
