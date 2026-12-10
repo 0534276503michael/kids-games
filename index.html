@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>קרב מבוכים</title>
+<meta name="claude:search" content="משחק מבוכים לשני שחקנים: אחד בונה מבוך על לוח משבצות בזמן מוגבל והשני מנסה לפתור אותו לפני שהזמן נגמר. יש ניקוד תחרותי, מצב מבוך חשוך, צלילים וקונפטי. Two-player maze builder and solver party game for kids.">
+<style>
+:root{--accent:#ffcc33;--panel:#2b3a66;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:linear-gradient(160deg,#1e2a4a,#3a2a5e);color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center;overflow-x:hidden;user-select:none}
+.screen{display:none;width:100%;max-width:820px;padding:14px;flex-direction:column;align-items:center;gap:12px}
+.screen.active{display:flex}
+h1{font-size:2.6em;margin:8px 0 0;color:var(--accent);text-shadow:3px 3px 0 #0006}
+h2{margin:4px 0;font-size:1.7em;text-align:center}
+p{margin:4px 0;text-align:center;font-size:1.1em;line-height:1.5}
+.card{background:var(--panel);border-radius:18px;padding:16px 18px;width:100%;box-shadow:0 6px 0 #0004}
+label{display:block;margin:12px 0 6px;font-weight:bold;font-size:1.1em}
+input[type=text]{width:100%;padding:10px 12px;font-size:1.2em;border-radius:10px;border:3px solid transparent;font-family:inherit}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font-size:1.15em;padding:11px 20px;border:none;border-radius:14px;background:var(--accent);color:#222;font-weight:bold;cursor:pointer;box-shadow:0 4px 0 #0006;font-family:inherit;transition:transform .05s}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #0006}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.ghost{background:#ffffff26;color:#fff}
+button.opt{background:#ffffff26;color:#fff;font-size:1em;padding:9px 14px}
+button.opt.sel{background:var(--accent);color:#222}
+button.big{font-size:1.5em;padding:16px 34px}
+button.tool.sel{outline:4px solid #fff}
+.pbtn{font-size:1.6em;padding:20px 30px;color:#fff;min-width:200px}
+#scorebar{display:none;width:100%;max-width:820px;justify-content:space-between;padding:10px 14px 0;gap:10px}
+#scorebar.on{display:flex}
+.chip{flex:1;border-radius:14px;padding:8px 12px;font-weight:bold;font-size:1.15em;display:flex;justify-content:space-between;box-shadow:0 4px 0 #0005}
+.timer{font-size:2em;font-weight:bold;background:#0004;padding:4px 18px;border-radius:14px}
+.timer.low{color:#ff5252;animation:pulse .5s infinite alternate}
+@keyframes pulse{to{transform:scale(1.12)}}
+.board{display:flex;justify-content:center;width:100%}
+canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:block}
+.status{font-weight:bold;font-size:1.1em;padding:6px 14px;border-radius:10px}
+.ok{background:#2e7d32}.bad{background:#c62828}
+.dpad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,64px);gap:6px;direction:ltr}
+.dpad button{padding:0;font-size:1.8em}
+.rules{font-size:.98em;text-align:right;line-height:1.6}
+.rules li{margin-bottom:4px}
+.pts{font-size:1.3em;margin:6px 0}
+.emoji{font-size:4em;line-height:1}
+.confetti{position:fixed;top:-20px;width:10px;height:16px;z-index:99;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div id="scorebar">
+  <div class="chip" id="chip0"><span></span><span></span></div>
+  <div class="chip" id="chip1"><span></span><span></span></div>
+</div>
+
+<!-- הגדרות -->
+<div class="screen active" id="s-setup">
+  <h1>🧩 קרב מבוכים</h1>
+  <p>אחד בונה מבוך, השני פותר. מי יצבור יותר נקודות?</p>
+  <div class="card">
+    <label>🔴 שם שחקן ראשון</label>
+    <input type="text" id="name0" maxlength="14" placeholder="שחקן 1">
+    <label>🔵 שם שחקן שני</label>
+    <input type="text" id="name1" maxlength="14" placeholder="שחקן 2">
+    <label>📏 גודל המבוך</label>
+    <div class="row" id="opt-size"></div>
+    <label>🔨 זמן בנייה</label>
+    <div class="row" id="opt-build"></div>
+    <label>🏃 זמן פתירה</label>
+    <div class="row" id="opt-solve"></div>
+    <label>🌑 מבוך חשוך (רואים רק מה שקרוב)</label>
+    <div class="row" id="opt-fog"></div>
+  </div>
+  <div class="card rules">
+    <b>📜 איך משחקים</b>
+    <ul>
+      <li>הבונה מצייר קירות, וחייבת להישאר דרך מההתחלה 🟢 ליעד ⭐.</li>
+      <li>הפותר צריך להגיע ליעד לפני שנגמר הזמן (חיצים, WASD, כפתורים או לחיצה על המבוך).</li>
+      <li><b>הפותר הצליח:</b> הוא מקבל 50 + 2 נקודות על כל שנייה שנשארה. הבונה מקבל נקודה על כל שנייה שהפותר בזבז, ועוד נקודה על כל צעד באורך הדרך הקצרה ביותר.</li>
+      <li><b>הפותר לא הספיק:</b> הבונה מקבל 100 + אורך הדרך הקצרה ביותר.</li>
+      <li><b>הבונה חסם את הדרך:</b> הפותר מקבל 50 מתנה 😅</li>
+    </ul>
+  </div>
+  <button class="big" id="btn-start">יאללה, מתחילים! 🚀</button>
+</div>
+
+<!-- מי בונה -->
+<div class="screen" id="s-choose">
+  <h2 id="choose-title"></h2>
+  <p>מי בונה את המבוך בסיבוב הזה?</p>
+  <div class="row">
+    <button class="pbtn" id="pick0"></button>
+    <button class="pbtn" id="pick1"></button>
+  </div>
+  <p id="choose-hint" style="opacity:.8"></p>
+  <button class="ghost" id="btn-end1">🏆 סיום המשחק</button>
+</div>
+
+<!-- מסך מעבר -->
+<div class="screen" id="s-handoff">
+  <div class="emoji" id="ho-emoji"></div>
+  <h2 id="ho-title"></h2>
+  <p id="ho-text"></p>
+  <button class="big" id="ho-btn"></button>
+</div>
+
+<!-- בנייה -->
+<div class="screen" id="s-build">
+  <div class="row"><h2 id="build-title"></h2><div class="timer"></div></div>
+  <div class="row">
+    <button class="tool sel" data-tool="wall">🧱 קיר</button>
+    <button class="tool" data-tool="erase">🧽 מחק</button>
+    <button class="tool" data-tool="start">🟢 התחלה</button>
+    <button class="tool" data-tool="goal">⭐ יעד</button>
+    <button class="ghost" id="btn-clear">🗑️ נקה</button>
+  </div>
+  <div class="board" id="board-build"></div>
+  <div class="row">
+    <span class="status" id="path-status"></span>
+    <button id="btn-done">✅ סיימתי!</button>
+  </div>
+</div>
+
+<!-- פתירה -->
+<div class="screen" id="s-solve">
+  <div class="row"><h2 id="solve-title"></h2><div class="timer"></div></div>
+  <div class="board" id="board-solve"></div>
+  <div class="row">
+    <span class="status ok" id="steps"></span>
+    <div class="dpad">
+      <span></span><button data-d="up">⬆️</button><span></span>
+      <button data-d="left">⬅️</button><button data-d="down">⬇️</button><button data-d="right">➡️</button>
+    </div>
+  </div>
+</div>
+
+<!-- תוצאה -->
+<div class="screen" id="s-result">
+  <div class="emoji" id="res-emoji"></div>
+  <h2 id="res-title"></h2>
+  <div class="board" id="board-result"></div>
+  <p style="opacity:.8">הקו הצהוב מראה את הדרך הקצרה ביותר</p>
+  <div class="card" id="res-points" style="text-align:center"></div>
+  <div class="row">
+    <button class="big" id="btn-next">סיבוב הבא ➡️</button>
+    <button class="ghost" id="btn-end2">🏆 סיום המשחק</button>
+  </div>
+</div>
+
+<!-- סיום -->
+<div class="screen" id="s-final">
+  <div class="emoji">🏆</div>
+  <h1 id="final-title"></h1>
+  <div class="card" id="final-scores" style="text-align:center;font-size:1.4em"></div>
+  <div class="row">
+    <button class="big" id="btn-again">משחק חדש 🔁</button>
+    <button class="ghost" id="btn-settings">⚙️ הגדרות</button>
+  </div>
+</div>
+
+<canvas id="cv"></canvas>
+
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = ['#ff6b6b', '#4dd0e1'];
+const S = { players:[{name:'',score:0},{name:'',score:0}], size:12, buildTime:90, solveTime:60, fog:false, builder:0, round:0, lastBuilder:-1 };
+let N, grid, start, goal, phase = '', tool = 'wall', paintVal = 1, painting = false;
+let pos, trail, seen, steps, timer = null, endAt = 0, lastLeft = -1;
+let cs = 30, dpr = 1;
+const cv = $('cv'), ctx = cv.getContext('2d');
+
+// ---------- שמירה ----------
+function save(){ try{ localStorage.setItem('mazeBattle', JSON.stringify({names:S.players.map(p=>p.name),size:S.size,buildTime:S.buildTime,solveTime:S.solveTime,fog:S.fog})) }catch(e){} }
+function load(){ try{ const d = JSON.parse(localStorage.getItem('mazeBattle')); if(!d) return;
+  $('name0').value = d.names[0]||''; $('name1').value = d.names[1]||'';
+  Object.assign(S, {size:d.size, buildTime:d.buildTime, solveTime:d.solveTime, fog:d.fog}); }catch(e){} }
+
+// ---------- צלילים ----------
+let ac = null;
+function beep(f, d=0.08, type='square', vol=0.06){
+  try{ ac = ac || new (window.AudioContext||window.webkitAudioContext)();
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime+d);
+    o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime+d); }catch(e){}
+}
+function fanfare(){ [523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.18,'triangle',.1),i*130)); }
+function sadSound(){ [400,330,260].forEach((f,i)=>setTimeout(()=>beep(f,.25,'sawtooth',.06),i*200)); }
+
+// ---------- אפשרויות ----------
+function options(id, list, key){
+  const box = $(id); box.innerHTML = '';
+  list.forEach(([val, txt]) => {
+    const b = document.createElement('button'); b.className = 'opt' + (S[key]===val ? ' sel' : ''); b.textContent = txt;
+    b.onclick = () => { S[key] = val; [...box.children].forEach(x=>x.classList.remove('sel')); b.classList.add('sel'); beep(600); };
+    box.appendChild(b);
+  });
+}
+function buildOptions(){
+  options('opt-size', [[8,'קטן 8×8'],[12,'בינוני 12×12'],[16,'גדול 16×16'],[20,'ענק 20×20']], 'size');
+  options('opt-build', [[60,'דקה'],[90,'דקה וחצי'],[120,'2 דקות'],[180,'3 דקות']], 'buildTime');
+  options('opt-solve', [[30,'30 שניות'],[60,'דקה'],[90,'דקה וחצי'],[120,'2 דקות']], 'solveTime');
+  options('opt-fog', [[false,'☀️ רגיל'],[true,'🌑 חשוך']], 'fog');
+}
+
+// ---------- מסכים ----------
+function show(id){
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+  $('scorebar').classList.toggle('on', id !== 's-setup');
+  updateScores(); window.scrollTo(0,0);
+}
+function updateScores(){
+  S.players.forEach((p,i) => { const c = $('chip'+i); c.style.background = COLORS[i];
+    c.children[0].textContent = p.name; c.children[1].textContent = p.score + ' ⭐'; });
+}
+const other = i => 1 - i;
+const nm = i => S.players[i].name;
+
+function handoff(emoji, title, text, btn, next){
+  $('ho-emoji').textContent = emoji; $('ho-title').textContent = title; $('ho-text').textContent = text;
+  $('ho-btn').textContent = btn; $('ho-btn').onclick = () => { beep(700); next(); };
+  show('s-handoff');
+}
+
+function chooseScreen(){
+  S.round++;
+  $('choose-title').textContent = `סיבוב ${S.round}`;
+  [0,1].forEach(i => { const b = $('pick'+i); b.textContent = '🔨 ' + nm(i); b.style.background = COLORS[i];
+    b.onclick = () => { beep(700); S.builder = i; S.lastBuilder = i;
+      handoff('🙈', `${nm(i)} בונה!`, `${nm(other(i))}, תסתובב/י ואל תציץ/י! יש ${S.buildTime} שניות לבנייה.`, 'מתחילים לבנות 🔨', startBuild); }; });
+  $('choose-hint').textContent = S.lastBuilder >= 0 ? `טיפ: בסיבוב הקודם בנה ${nm(S.lastBuilder)}, אז עכשיו תורו של ${nm(other(S.lastBuilder))} 😉` : '';
+  show('s-choose');
+}
+
+// ---------- טיימר ----------
+function startTimer(sec, onEnd){
+  stopTimer(); endAt = Date.now() + sec*1000; lastLeft = -1; tick();
+  timer = setInterval(() => { tick(); if (Date.now() >= endAt){ stopTimer(); onEnd(); } }, 200);
+}
+function stopTimer(){ if (timer) clearInterval(timer); timer = null; }
+function timeLeft(){ return Math.max(0, Math.ceil((endAt - Date.now())/1000)); }
+function tick(){
+  const l = timeLeft(), m = Math.floor(l/60), s = String(l%60).padStart(2,'0');
+  document.querySelectorAll('.timer').forEach(t => { t.textContent = `⏱️ ${m}:${s}`; t.classList.toggle('low', l <= 10); });
+  if (l !== lastLeft && l <= 10 && l > 0) beep(900, .05);
+  lastLeft = l;
+}
+
+// ---------- מבוך ----------
+const K = (r,c) => r*N + c;
+function bfs(){
+  const prev = new Int32Array(N*N).fill(-1), sk = K(start.r,start.c), gk = K(goal.r,goal.c);
+  const q = [sk]; prev[sk] = sk;
+  for (let i = 0; i < q.length; i++){
+    const k = q[i]; if (k === gk) break;
+    const r = Math.floor(k/N), c = k%N;
+    for (const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nr = r+dr, nc = c+dc; if (nr<0||nc<0||nr>=N||nc>=N) continue;
+      const nk = K(nr,nc); if (grid[nk] || prev[nk] !== -1) continue;
+      prev[nk] = k; q.push(nk);
+    }
+  }
+  if (prev[gk] === -1) return null;
+  const path = [gk]; let k = gk; while (k !== sk){ k = prev[k]; path.push(k); }
+  return path.reverse();
+}
+
+function fitCanvas(boardId){
+  $(boardId).appendChild(cv);
+  const reserve = phase === 'build' ? 250 : phase === 'solve' ? 290 : 330;
+  const w = Math.min(window.innerWidth - 28, 640), h = Math.max(240, window.innerHeight - reserve);
+  cs = Math.max(12, Math.floor(Math.min(w, h) / N));
+  dpr = window.devicePixelRatio || 1;
+  cv.style.width = cv.style.height = cs*N + 'px';
+  cv.width = cv.height = Math.round(cs*N*dpr);
+  draw();
+}
+
+function emojiAt(e, r, c, scale=.78){
+  ctx.font = `${Math.floor(cs*scale)}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(e, c*cs + cs/2, r*cs + cs/2 + cs*.05);
+}
+
+function draw(){
+  if (!grid) return;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle = '#f6f2e6'; ctx.fillRect(0,0,cs*N,cs*N);
+  const solverColor = COLORS[other(S.builder)];
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++){
+    const k = K(r,c), x = c*cs, y = r*cs;
+    if (phase === 'solve' && S.fog && !seen.has(k)){ ctx.fillStyle = '#14142a'; ctx.fillRect(x,y,cs,cs); continue; }
+    if (grid[k]){
+      ctx.fillStyle = '#4a3f6b'; ctx.fillRect(x,y,cs,cs);
+      ctx.fillStyle = '#6b5f96'; ctx.fillRect(x+2,y+2,cs-4,Math.max(2,cs*.25));
+    } else if ((phase === 'solve' || phase === 'reveal') && trail && trail.has(k)){
+      ctx.fillStyle = solverColor + '66'; ctx.fillRect(x,y,cs,cs);
+    }
+  }
+  if (phase === 'build'){
+    ctx.strokeStyle = '#00000018'; ctx.lineWidth = 1;
+    for (let i = 0; i <= N; i++){ ctx.beginPath(); ctx.moveTo(i*cs,0); ctx.lineTo(i*cs,N*cs); ctx.moveTo(0,i*cs); ctx.lineTo(N*cs,i*cs); ctx.stroke(); }
+  }
+  if (phase === 'reveal'){
+    const p = bfs();
+    if (p){ ctx.strokeStyle = '#ffb300'; ctx.lineWidth = Math.max(3, cs*.18); ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.beginPath(); p.forEach((k,i) => { const x = (k%N)*cs+cs/2, y = Math.floor(k/N)*cs+cs/2; i ? ctx.lineTo(x,y) : ctx.moveTo(x,y); }); ctx.stroke(); }
+  }
+  emojiAt('🟢', start.r, start.c, .65);
+  emojiAt('⭐', goal.r, goal.c);
+  if (phase === 'solve' || phase === 'reveal'){
+    const x = pos.c*cs+cs/2, y = pos.r*cs+cs/2;
+    ctx.fillStyle = solverColor; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, cs*.08);
+    ctx.beginPath(); ctx.arc(x, y, cs*.36, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(x-cs*.12, y-cs*.06, cs*.05, 0, 7); ctx.arc(x+cs*.12, y-cs*.06, cs*.05, 0, 7); ctx.fill();
+  }
+}
+
+function cellAt(e){
+  const b = cv.getBoundingClientRect();
+  const c = Math.floor((e.clientX - b.left) / cs), r = Math.floor((e.clientY - b.top) / cs);
+  return (r<0||c<0||r>=N||c>=N) ? null : {r,c};
+}
+
+// ---------- בנייה ----------
+function startBuild(){
+  N = S.size; grid = new Uint8Array(N*N); start = {r:0,c:0}; goal = {r:N-1,c:N-1}; trail = null;
+  phase = 'build'; setTool('wall');
+  $('build-title').innerHTML = `🔨 <span style="color:${COLORS[S.builder]}">${nm(S.builder)}</span> בונה`;
+  show('s-build'); fitCanvas('board-build'); updatePathStatus();
+  startTimer(S.buildTime, finishBuild);
+}
+function setTool(t){ tool = t; document.querySelectorAll('.tool').forEach(b => b.classList.toggle('sel', b.dataset.tool === t)); }
+function updatePathStatus(){
+  const p = bfs(), st = $('path-status');
+  if (p){ st.textContent = `✔️ יש דרך (${p.length-1} צעדים)`; st.className = 'status ok'; }
+  else { st.textContent = '❌ אין דרך ליעד!'; st.className = 'status bad'; }
+  $('btn-done').disabled = !p;
+}
+function applyTool(cell){
+  const {r,c} = cell, k = K(r,c);
+  const isStart = r===start.r && c===start.c, isGoal = r===goal.r && c===goal.c;
+  if (tool === 'wall' || tool === 'erase'){
+    if (isStart || isGoal) return;
+    const v = tool === 'erase' ? 0 : paintVal; if (grid[k] === v) return;
+    grid[k] = v; beep(v ? 300 : 500, .03);
+  } else if (tool === 'start'){ if (isGoal) return; grid[k] = 0; start = {r,c}; beep(650); }
+  else if (tool === 'goal'){ if (isStart) return; grid[k] = 0; goal = {r,c}; beep(800); }
+  updatePathStatus(); draw();
+}
+function finishBuild(){
+  stopTimer();
+  if (!bfs()){ builderBlocked(); return; }
+  beep(700);
+  const s = other(S.builder);
+  handoff('🏃', `${nm(s)}, תורך לפתור!`, `יש לך ${S.solveTime} שניות להגיע ל-⭐. ${nm(S.builder)}, אסור לעזור! 🤐`, 'קדימה! 🚀', startSolve);
+}
+function builderBlocked(){
+  phase = 'reveal'; const s = other(S.builder);
+  pos = {...start}; trail = new Set();
+  S.players[s].score += 50;
+  $('res-emoji').textContent = '🚧'; $('res-title').textContent = 'אופס! המבוך נחסם ואין דרך ליעד';
+  $('res-points').innerHTML = `<div class="pts">${nm(s)}: <b>+50</b> 🎁</div><div class="pts">${nm(S.builder)}: <b>+0</b></div>`;
+  sadSound(); show('s-result'); fitCanvas('board-result');
+}
+
+// ---------- פתירה ----------
+function reveal(){ for (let dr=-2; dr<=2; dr++) for (let dc=-2; dc<=2; dc++){ const r=pos.r+dr, c=pos.c+dc; if (r>=0&&c>=0&&r<N&&c<N) seen.add(K(r,c)); } }
+function startSolve(){
+  phase = 'solve'; pos = {...start}; steps = 0; trail = new Set([K(pos.r,pos.c)]); seen = new Set(); reveal();
+  const s = other(S.builder);
+  $('solve-title').innerHTML = `🏃 <span style="color:${COLORS[s]}">${nm(s)}</span> פותר/ת`;
+  $('steps').textContent = 'צעדים: 0';
+  show('s-solve'); fitCanvas('board-solve');
+  startTimer(S.solveTime, () => endSolve(false));
+}
+function move(dr, dc){
+  if (phase !== 'solve') return;
+  const r = pos.r+dr, c = pos.c+dc;
+  if (r<0||c<0||r>=N||c>=N||grid[K(r,c)]){ beep(120, .06, 'sawtooth', .04); return; }
+  pos = {r,c}; steps++; trail.add(K(r,c)); reveal(); beep(440 + (steps%5)*40, .04, 'triangle');
+  $('steps').textContent = 'צעדים: ' + steps; draw();
+  if (r === goal.r && c === goal.c) endSolve(true);
+}
+function endSolve(solved){
+  const left = timeLeft(); stopTimer(); phase = 'reveal';
+  const s = other(S.builder), b = S.builder, len = bfs().length - 1;
+  let sp, bp, lines;
+  if (solved){
+    sp = 50 + left*2; bp = (S.solveTime - left) + len;
+    $('res-emoji').textContent = '🎉'; $('res-title').textContent = `${nm(s)} פתר/ה את המבוך!`;
+    lines = [`${nm(s)}: <b>+${sp}</b> (50 על הפתרון + ${left*2} על ${left} שניות שנשארו)`,
+             `${nm(b)}: <b>+${bp}</b> (${S.solveTime-left} שניות של בלבול + ${len} באורך הדרך)`];
+    fanfare(); confetti();
+  } else {
+    sp = 0; bp = 100 + len;
+    $('res-emoji').textContent = '⏰'; $('res-title').textContent = `נגמר הזמן! המבוך של ${nm(b)} ניצח`;
+    lines = [`${nm(b)}: <b>+${bp}</b> (100 על ניצחון + ${len} באורך הדרך)`, `${nm(s)}: <b>+0</b>, בפעם הבאה! 💪`];
+    sadSound();
+  }
+  S.players[s].score += sp; S.players[b].score += bp;
+  $('res-points').innerHTML = lines.map(l => `<div class="pts">${l}</div>`).join('') + `<div style="opacity:.8;margin-top:6px">${steps} צעדים</div>`;
+  setTimeout(() => { show('s-result'); fitCanvas('board-result'); }, solved ? 500 : 0);
+}
+
+// ---------- קונפטי ----------
+function confetti(){
+  const cols = ['#ffcc33','#ff6b6b','#4dd0e1','#81c784','#ba68c8'];
+  for (let i = 0; i < 90; i++){
+    const d = document.createElement('div'); d.className = 'confetti';
+    d.style.left = Math.random()*100 + 'vw'; d.style.background = cols[i%cols.length];
+    d.style.animationDuration = (2 + Math.random()*2) + 's'; d.style.animationDelay = Math.random()*.6 + 's';
+    document.body.appendChild(d); setTimeout(() => d.remove(), 5000);
+  }
+}
+
+// ---------- סיום ----------
+function finalScreen(){
+  stopTimer(); const [a,b] = S.players;
+  $('final-title').textContent = a.score === b.score ? 'תיקו! 🤝' : `${(a.score > b.score ? a : b).name} ניצח/ה! 🎉`;
+  $('final-scores').innerHTML = S.players.map((p,i) => `<div style="color:${COLORS[i]};margin:6px 0"><b>${p.name}</b>: ${p.score} ⭐</div>`).join('') + `<div style="opacity:.7;font-size:.7em">${S.round} סיבובים</div>`;
+  fanfare(); confetti(); show('s-final');
+}
+
+// ---------- אירועים ----------
+$('btn-start').onclick = () => {
+  S.players[0].name = $('name0').value.trim() || 'שחקן 1';
+  S.players[1].name = $('name1').value.trim() || 'שחקן 2';
+  S.players.forEach(p => p.score = 0); S.round = 0; S.lastBuilder = -1;
+  save(); beep(700); chooseScreen();
+};
+$('btn-next').onclick = () => { beep(700); chooseScreen(); };
+$('btn-end1').onclick = $('btn-end2').onclick = finalScreen;
+$('btn-again').onclick = () => { S.players.forEach(p => p.score = 0); S.round = 0; S.lastBuilder = -1; chooseScreen(); };
+$('btn-settings').onclick = () => { buildOptions(); show('s-setup'); };
+$('btn-done').onclick = finishBuild;
+$('btn-clear').onclick = () => { grid.fill(0); updatePathStatus(); draw(); beep(250, .15); };
+document.querySelectorAll('.tool').forEach(b => b.onclick = () => { setTool(b.dataset.tool); beep(600); });
+const DIRS = { up:[-1,0], down:[1,0], left:[0,-1], right:[0,1] };
+document.querySelectorAll('.dpad button').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); move(...DIRS[b.dataset.d]); }));
+
+document.addEventListener('keydown', e => {
+  const map = { ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right', w:'up', s:'down', a:'left', d:'right', W:'up', S:'down', A:'left', D:'right' };
+  if (phase === 'solve' && map[e.key]){ e.preventDefault(); move(...DIRS[map[e.key]]); }
+});
+
+cv.addEventListener('pointerdown', e => {
+  const cell = cellAt(e); if (!cell) return;
+  if (phase === 'build'){
+    painting = true; cv.setPointerCapture(e.pointerId);
+    if (tool === 'wall') paintVal = grid[K(cell.r,cell.c)] ? 0 : 1;
+    applyTool(cell);
+  } else if (phase === 'solve'){
+    const dr = cell.r - pos.r, dc = cell.c - pos.c; if (!dr && !dc) return;
+    if (Math.abs(dr) >= Math.abs(dc)) move(Math.sign(dr), 0); else move(0, Math.sign(dc));
+  }
+});
+cv.addEventListener('pointermove', e => {
+  if (!painting || phase !== 'build' || (tool !== 'wall' && tool !== 'erase')) return;
+  const cell = cellAt(e); if (cell) applyTool(cell);
+});
+const stopPaint = () => painting = false;
+cv.addEventListener('pointerup', stopPaint); cv.addEventListener('pointercancel', stopPaint);
+window.addEventListener('resize', () => { if (grid && cv.parentElement) fitCanvas(cv.parentElement.id); });
+
+load(); buildOptions();
+</script>
+</body>
+</html>
