@@ -19,14 +19,129 @@
   <h1>🌍 עולם המשחקים</h1>
   <p>משחקים שמפתחים חשיבה, בלי פרסומות. כל משפחה מקבלת אזור משלה, והילדים צוברים נקודות ומטבעות.</p>
   <div class="card" style="text-align:center">
+    <p style="font-weight:bold">👨‍👩‍👧 הורים</p>
     <button class="big gbtn" id="btn-google"><svg width="26" height="26" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>התחברות עם Google</button>
-    <p id="login-note" style="opacity:.8;margin-top:10px"></p>
-    <div style="margin-top:14px"><button class="ghost" id="btn-guest">🎮 לשחק בלי חשבון</button></div>
-    <p style="opacity:.7;font-size:.95em">בלי חשבון הנקודות והמטבעות לא נשמרים בין משחקים</p>
+    <p id="login-note" style="opacity:.85;margin-top:10px"></p>
   </div>
+  <div class="card" style="text-align:center">
+    <p style="font-weight:bold">👧 ילדים</p>
+    <button class="big" id="btn-kidlogin">כניסה עם קוד משפחה</button>
+    <p style="opacity:.75;font-size:.95em">את קוד המשפחה ההורים רואים באזור ההורים</p>
+  </div>
+  <button class="ghost" id="btn-guest">🎮 לשחק בלי חשבון</button>
   <p style="opacity:.7;font-size:.9em"><a href="/privacy.html">מדיניות פרטיות</a></p>
   <button class="ghost" id="btn-install" style="display:none">📲 התקנה למסך הבית</button>
   <p id="ios-hint" style="display:none;opacity:.8">באייפון: לחצו על כפתור השיתוף ואז "הוסף למסך הבית"</p>
+</div>
+
+<!-- כניסת ילד ממכשיר משלו -->
+<div class="screen" id="s-kidlogin">
+  <h1>👧 כניסת ילדים</h1>
+  <div class="card" id="kl-step1" style="text-align:center">
+    <label for="kl-code">קוד המשפחה</label>
+    <input type="text" id="kl-code" maxlength="6" placeholder="למשל AB3XYZ" style="text-align:center;letter-spacing:.2em;text-transform:uppercase" autocomplete="off">
+    <div class="row" style="margin-top:12px"><button class="big" id="kl-next">המשך</button></div>
+    <p id="kl-err" style="color:#ff8a80"></p>
+  </div>
+  <div id="kl-step2" style="display:none;width:100%">
+    <p>מי את/ה?</p>
+    <div class="kids" id="kl-kids"></div>
+  </div>
+  <button class="ghost" id="kl-back">חזרה</button>
+</div>
+
+<!-- הורה בלי משפחה -->
+<div class="screen" id="s-newfamily">
+  <h1>👨‍👩‍👧 ברוכים הבאים!</h1>
+  <div class="card">
+    <h2>משפחה חדשה</h2>
+    <label for="nf-name">שם המשפחה</label>
+    <input type="text" id="nf-name" maxlength="30" placeholder="למשל: משפחת כהן">
+    <div class="row" style="margin-top:12px"><button class="big" id="nf-create">פתיחת משפחה</button></div>
+  </div>
+  <div class="card">
+    <h2>הצטרפות כהורה שני</h2>
+    <p>ההורה הראשון יוצר קוד הזמנה באזור ההורים</p>
+    <label for="nf-invite">קוד הזמנה</label>
+    <input type="text" id="nf-invite" maxlength="8" style="text-align:center;letter-spacing:.2em;text-transform:uppercase" autocomplete="off">
+    <div class="row" style="margin-top:12px"><button id="nf-join">הצטרפות</button></div>
+  </div>
+  <p id="nf-err" style="color:#ff8a80"></p>
+  <button class="ghost" id="nf-logout">יציאה</button>
+</div>
+
+<!-- בית המשפחה: בוחרים ילד -->
+<div class="screen" id="s-home">
+  <h1 id="home-title"></h1>
+  <p id="home-sub">מי משחק? לחצו על התמונה שלכם</p>
+  <div class="kids" id="home-kids"></div>
+  <p id="home-empty" style="opacity:.8"></p>
+  <div class="row">
+    <button id="btn-together">🎮 משחק משותף</button>
+    <button class="ghost" id="btn-parents">🔒 הורים</button>
+  </div>
+</div>
+
+<!-- אזור הורים -->
+<div class="screen" id="s-parent">
+  <div class="spread">
+    <h2 id="par-title" style="text-align:right"></h2>
+    <button class="ghost xbtn" id="btn-logout">יציאה</button>
+  </div>
+  <button class="big" id="btn-kidsmode">👧 למצב ילדים</button>
+  <div class="kids" id="par-kids"></div>
+  <div class="card">
+    <label for="new-kid">➕ ילד חדש</label>
+    <div class="prow"><input type="text" id="new-kid" maxlength="14" placeholder="שם או כינוי"><button id="btn-addkid">הוסף</button></div>
+    <div class="row" id="color-pick"></div>
+  </div>
+  <div class="card">
+    <h2>⚙️ המשפחה</h2>
+    <p>קוד המשפחה לכניסת ילדים ממכשיר משלהם:</p>
+    <p id="par-code" style="font-size:2em;font-weight:bold;letter-spacing:.2em;color:var(--accent)"></p>
+    <div class="row">
+      <button class="ghost" id="btn-invite">👥 הזמנת הורה שני</button>
+      <button class="ghost" id="btn-pin">🔒 שינוי קוד הורים</button>
+      <button class="ghost" id="btn-hist">📜 היסטוריה</button>
+    </div>
+    <p id="par-invite" style="opacity:.9"></p>
+  </div>
+  <p id="sync-note" style="opacity:.75"></p>
+  <button class="ghost" id="btn-install2" style="display:none">📲 התקנה למסך הבית</button>
+</div>
+
+<!-- האזור האישי של ילד -->
+<div class="screen" id="s-kid">
+  <div class="kid-hero">
+    <div id="kid-avatar"></div>
+    <h1 id="kid-name"></h1>
+    <div class="row" id="kid-stats"></div>
+  </div>
+  <div class="games" id="kid-menu"></div>
+  <button class="ghost" id="kid-exit"></button>
+</div>
+
+<!-- חנות -->
+<div class="screen" id="s-shop">
+  <div class="spread">
+    <h2>🛒 החנות</h2>
+    <button class="ghost" id="shop-back">חזרה</button>
+  </div>
+  <div class="shop-top">
+    <div id="shop-avatar"></div>
+    <div class="coin" id="shop-coins" style="font-size:1.6em"></div>
+  </div>
+  <div class="row" id="shop-tabs"></div>
+  <div class="items" id="shop-items"></div>
+</div>
+
+<!-- היסטוריה -->
+<div class="screen" id="s-history">
+  <div class="spread">
+    <h2 id="hist-title">📜 היסטוריה</h2>
+    <button class="ghost" id="btn-hist-back">חזרה</button>
+  </div>
+  <div class="hist" id="hist"></div>
 </div>
 
 <!-- אורחים: מי משחק -->
@@ -43,37 +158,6 @@
   </div>
 </div>
 
-<!-- אזור המשפחה -->
-<div class="screen" id="s-family">
-  <div class="spread">
-    <h2 id="fam-title" style="text-align:right"></h2>
-    <button class="ghost xbtn" id="btn-logout">יציאה</button>
-  </div>
-  <p>לחצו על הילדים שמשחקים עכשיו (עד 6), ואז נכנסים לעולם</p>
-  <div class="kids" id="kids"></div>
-  <p id="kids-empty" style="opacity:.8"></p>
-  <div class="card">
-    <label>➕ ילד חדש</label>
-    <div class="prow"><input type="text" id="new-kid" maxlength="14" placeholder="שם או כינוי"><button id="btn-addkid">הוסף</button></div>
-    <div class="row" id="color-pick"></div>
-  </div>
-  <div class="row">
-    <button class="big" id="btn-play">🌍 לעולם המשחקים</button>
-    <button class="ghost" id="btn-hist">📜 היסטוריה</button>
-  </div>
-  <p id="sync-note" style="opacity:.75"></p>
-  <button class="ghost" id="btn-install2" style="display:none">📲 התקנה למסך הבית</button>
-</div>
-
-<!-- היסטוריה -->
-<div class="screen" id="s-history">
-  <div class="spread">
-    <h2>📜 היסטוריית משחקים</h2>
-    <button class="ghost" id="btn-hist-back">חזרה</button>
-  </div>
-  <div class="hist" id="hist"></div>
-</div>
-
 <!-- העולם -->
 <div class="screen" id="s-world">
   <div class="world-head">
@@ -82,20 +166,19 @@
   </div>
   <div class="games" id="games"></div>
   <p id="world-note" style="opacity:.75"></p>
-  <div class="row">
-    <button class="ghost" id="btn-world-back"></button>
-  </div>
+  <div class="row"><button class="ghost" id="btn-world-back"></button></div>
 </div>
 
 <!-- כאן המשחק מצייר את המסכים שלו -->
-<div id="game-root" style="width:100%;display:contents"></div>
+<div id="game-root" style="display:contents"></div>
 
 <!-- חלון שאלה -->
 <div class="modal" id="modal" hidden>
   <div class="card">
     <h2 id="m-title"></h2>
     <p id="m-text"></p>
-    <input type="text" id="m-input" maxlength="14">
+    <div id="m-fields"></div>
+    <p id="m-err" style="color:#ff8a80"></p>
     <div class="row" style="margin-top:14px"><button id="m-ok"></button><button class="ghost" id="m-cancel">ביטול</button></div>
   </div>
 </div>

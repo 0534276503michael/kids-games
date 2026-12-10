@@ -91,3 +91,36 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
 .confetti{position:fixed;top:-20px;width:10px;height:16px;z-index:99;pointer-events:none;animation:fall linear forwards}
 @keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* דמות */
+.avatar{position:relative;border-radius:24%;flex:none;box-shadow:0 5px 0 #0005;overflow:visible}
+.av-face{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);border-radius:50%;border:4px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 -6px 0 #0002}
+.av-hat{position:absolute;left:50%;top:2%;transform:translateX(-50%);line-height:1;filter:drop-shadow(0 3px 0 #0004)}
+.av-pet{position:absolute;left:-6%;bottom:-6%;line-height:1;filter:drop-shadow(0 3px 0 #0004)}
+.av-lock{position:absolute;right:-4%;top:-4%;font-size:1.3em}
+
+/* בית ואזור אישי */
+.kidtile{background:var(--panel);border-radius:20px;padding:16px 10px 12px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;border:4px solid transparent;color:#fff;font:inherit;box-shadow:0 6px 0 #0004}
+.kidtile .kn{font-size:1.35em;font-weight:bold}
+.kidtile.sel{border-color:var(--accent)}
+.kidtile.dim{opacity:.45}
+.kid-hero{width:100%;background:linear-gradient(135deg,#3d5a99,#5b3d8f);border-radius:22px;padding:20px;box-shadow:0 6px 0 #0004;display:flex;flex-direction:column;align-items:center;gap:6px}
+.kid-hero h1{margin:4px 0 0}
+.stat{background:#0003;border-radius:999px;padding:6px 16px;font-weight:bold;font-size:1.2em}
+
+/* אזור הורים */
+.pkid{background:var(--panel);border-radius:18px;padding:14px;box-shadow:0 6px 0 #0004;display:flex;flex-direction:column;gap:8px}
+.pkid .top{display:flex;gap:12px;align-items:center}
+.pkid .nm{font-size:1.4em;font-weight:bold}
+.pkid .acts{display:flex;flex-wrap:wrap;gap:6px}
+.pkid .acts button{font-size:.95em;padding:8px 12px}
+
+/* חנות */
+.shop-top{display:flex;align-items:center;gap:20px;justify-content:center}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:12px;width:100%}
+.item{background:var(--panel);border-radius:18px;padding:14px 10px;text-align:center;box-shadow:0 6px 0 #0004;display:flex;flex-direction:column;align-items:center;gap:6px;border:3px solid transparent}
+.item.on{border-color:var(--accent)}
+.item .ii{font-size:2.8em;line-height:1.1;width:70px;height:70px;border-radius:16px;display:flex;align-items:center;justify-content:center}
+.item .in{font-weight:bold;font-size:1.1em}
+.item button{font-size:1em;padding:8px 14px}
+.tab.sel{background:var(--accent);color:#222}

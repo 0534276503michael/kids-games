@@ -1,10 +1,11 @@
-// נקודת הכניסה: כניסה, אורחים, משפחה ועולם
+// נקודת הכניסה: מחברת בין הכניסה, משחק בלי חשבון, חשבון משפחה והעולם
 import './styles.css';
 import { $, COLORS, MAXP, clean, show, el } from './core/ui.js';
 import { store } from './core/store.js';
 import { beep } from './core/fx.js';
 import { Cloud } from './cloud.js';
 import { World } from './world.js';
+import { FamilyUI } from './family-ui.js';
 
 // ---------- לוח הנקודות מופיע רק במסכי משחק ----------
 document.addEventListener('screen', e => {
@@ -38,11 +39,18 @@ $('btn-guest-go').onclick = () => {
 };
 
 // ---------- חשבון משפחה ----------
-$('btn-google').onclick = () => { beep(700); Cloud.signIn(); };
+$('btn-google').onclick = async () => { beep(700); const err = await Cloud.signIn(); if (err) $('login-note').textContent = 'ההתחברות לא הצליחה: ' + err; };
+FamilyUI.bind();
 Cloud.init({
-  signedOut: () => show('s-login'),
-  play: players => World.open(players, { cloud: true, onBack: () => { Cloud.showFamily(); Cloud.load(); } }),
-  updated: () => World.refresh()
+  ready: fresh => FamilyUI.ready(fresh),
+  noFamily: () => show('s-newfamily'),
+  updated: () => FamilyUI.refresh(),
+  signedOut: reason => {
+    if (reason === 'start') return;               // פתיחה רגילה בלי חשבון: מסך הכניסה כבר מוצג
+    $('login-note').textContent = reason === 'kidRemoved' ? 'ההורים שינו את הסיסמה. היכנסו שוב עם קוד המשפחה והסיסמה החדשה.' : '';
+    show('s-login');
+  },
+  offline: () => { $('login-note').textContent = 'אין חיבור לאינטרנט כרגע. אפשר לשחק בלי חשבון.'; }
 });
 
 // ---------- התקנה למסך הבית ----------

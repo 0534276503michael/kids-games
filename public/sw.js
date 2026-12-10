@@ -1,6 +1,6 @@
 // שומר את קבצי האפליקציה כדי שתיפתח מהר ותעבוד גם בלי אינטרנט.
 // קודם רשת (כדי לקבל עדכונים), ואם אין רשת, מהזיכרון. בקשות ל-Supabase ול-Google עוברות כרגיל.
-const CACHE = 'kg-v3';
+const CACHE = 'kg-v4';
 const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', e => {

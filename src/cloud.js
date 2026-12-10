@@ -1,176 +1,219 @@
-// חשבונות משפחה: התחברות, ילדים, תוצאות, ארנק מטבעות ותור אופליין (Supabase)
+// שכבת הנתונים: התחברות, משפחה ותפקיד, ילדים, תוצאות, מטבעות, חנות ותור אופליין (Supabase).
+// המסכים נמצאים ב-family-ui.js; כאן אין עיצוב, רק נתונים.
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { $, COLORS, MAXP, clean, show, ask, el } from './core/ui.js';
+import { clean } from './core/ui.js';
 import { store } from './core/store.js';
-import { beep } from './core/fx.js';
 
-const MODE_LABEL = { build: '🔨 בנה מבוך', solve: '🏃 פתר מבוך שבנו לו', ready: '🗺️ מבוך מוכן', bonus: '⚡ בונוס מהירות', play: '🎮 שיחק' };
+const msg = e => (e && (e.message || e.error_description)) || 'משהו השתבש. נסו שוב בעוד רגע.';
 
 export const Cloud = {
-  sb: null, user: null, kids: [], bests: {}, sel: new Set(), newColor: COLORS[0], flushing: false,
-  handlers: {},
+  sb: null, user: null, member: null,
+  kids: [], items: [], owned: {}, bests: {},
+  flushing: false, claiming: false, fresh: false, handlers: {},
 
+  // ---------- התחברות ----------
   init(handlers){
     this.handlers = handlers;
+    // אחרי חזרה מ-Google הכתובת מכילה קוד התחברות: זו התחברות טרייה של הורה
+    this.fresh = /access_token|[?&]code=/.test(location.hash + location.search);
     try{
-      // בבדיקות אוטומטיות מזריקים לקוח מדומה
       this.sb = window.__kgTestClient || createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
-    }catch(e){
-      $('btn-google').style.display = 'none';
-      $('login-note').textContent = 'אין חיבור לאינטרנט, אפשר לשחק בלי חשבון';
+    }catch(e){ handlers.offline?.(); return; }
+    this.sb.auth.onAuthStateChange((ev, session) => setTimeout(() => this.onSession(ev, session), 0));
+    window.addEventListener('online', () => this.flush());
+  },
+  async onSession(ev, session){
+    if (this.claiming) return;            // באמצע כניסת ילד: מטפלים בזה ב-kidLogin
+    const u = session ? session.user : null;
+    if (!u){ const had = !!this.user; this.user = null; this.member = null; this.handlers.signedOut?.(had ? null : 'start'); return; }
+    if (this.user && this.user.id === u.id && this.member) return; // רענון טוקן
+    this.user = u;
+    await this.resolveMember();
+  },
+  async resolveMember(){
+    const { data, error } = await this.sb.rpc('my_membership');
+    if (error){
+      const cached = store.get('kgMember_' + this.user.id, null);
+      if (cached){ this.member = cached; this.loadCache(); this.handlers.ready?.(false); return; }
+      this.handlers.offline?.(); return;
+    }
+    const m = (data && data[0]) || null;
+    if (!m){
+      if (this.user.is_anonymous){ await this.sb.auth.signOut(); this.user = null; this.handlers.signedOut?.('kidRemoved'); }
+      else this.handlers.noFamily?.();
       return;
     }
-    this.sb.auth.onAuthStateChange((ev, session) => setTimeout(() => this.onSession(session), 0));
-    window.addEventListener('online', () => this.flush());
-    this.bindUI();
-  },
-  onSession(session){
-    const u = session ? session.user : null;
-    if (u){ if (!this.user || this.user.id !== u.id){ this.user = u; this.enter(); } }
-    else if (this.user){ this.user = null; this.handlers.signedOut?.(); }
-  },
-  async signIn(){
-    const redirectTo = location.origin + location.pathname;
-    const { error } = await this.sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
-    if (error) $('login-note').textContent = 'ההתחברות לא הצליחה: ' + error.message;
-  },
-  async signOut(){
-    const ok = await ask({ title: 'לצאת מהחשבון?', text: 'הנקודות והמטבעות שמורים, ותראו אותם כשתתחברו שוב.', ok: 'יציאה' });
-    if (!ok) return;
-    await this.sb.auth.signOut(); this.user = null; this.handlers.signedOut?.();
-  },
-  bindUI(){
-    $('btn-logout').onclick = () => this.signOut();
-    $('btn-addkid').onclick = () => this.addKid();
-    $('new-kid').addEventListener('keydown', e => { if (e.key === 'Enter') this.addKid(); });
-    $('btn-hist').onclick = () => this.history();
-    $('btn-hist-back').onclick = () => this.showFamily();
-    $('btn-play').onclick = () => {
-      const players = this.kids.filter(k => this.sel.has(k.id)).map(k => ({ id: k.id, name: k.name, color: k.color, score: 0 }));
-      if (players.length){ beep(700); this.handlers.play?.(players); }
-    };
-  },
-
-  cacheKey(){ return 'kgFamily_' + this.user.id; },
-  async enter(){
-    const meta = this.user.user_metadata || {};
-    const first = clean((meta.full_name || meta.name || this.user.email || '').split(/[ @]/)[0]);
-    $('fam-title').textContent = `👨‍👩‍👧 המשפחה של ${first}`;
-    const cached = store.get(this.cacheKey(), null);
-    if (cached){ this.kids = cached.kids || []; this.bests = cached.bests || {}; }
-    this.showFamily();
+    this.member = { ...m, family_name: clean(m.family_name) };
+    store.set('kgMember_' + this.user.id, this.member);
+    this.loadCache();
+    const fresh = this.fresh; this.fresh = false;
+    this.handlers.ready?.(fresh);
     await this.flush();
     await this.load();
   },
-  showFamily(){ this.renderFamily(); show('s-family'); },
+  get isParent(){ return this.member?.role === 'parent'; },
+  get isKidDevice(){ return this.member?.role === 'kid'; },
 
+  async signIn(){
+    const redirectTo = location.origin + location.pathname;
+    const { error } = await this.sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
+    return error ? msg(error) : null;
+  },
+  async signOut(){
+    if (this.isKidDevice) await this.sb.rpc('leave_family_as_kid');
+    await this.sb.auth.signOut();
+    this.user = null; this.member = null;
+  },
+
+  // ---------- משפחה ----------
+  async createFamily(name){
+    const { error } = await this.sb.rpc('create_family', { fname: name });
+    if (error) return msg(error);
+    await this.resolveMember(); return null;
+  },
+  async joinFamily(code){
+    const { error } = await this.sb.rpc('join_family', { invite: code });
+    if (error) return msg(error);
+    await this.resolveMember(); return null;
+  },
+  async invite(){
+    const { data, error } = await this.sb.rpc('create_parent_invite');
+    return error ? { error: msg(error) } : { code: data };
+  },
+  async verifyPin(pin){
+    const { data, error } = await this.sb.rpc('verify_parent_pin', { pin });
+    if (error) return msg(error);
+    return data ? null : 'הקוד לא נכון';
+  },
+  async setPin(newPin, oldPin){
+    const { error } = await this.sb.rpc('set_parent_pin', { new_pin: newPin, old_pin: oldPin || null });
+    if (error) return msg(error);
+    this.member.has_parent_pin = true; store.set('kgMember_' + this.user.id, this.member);
+    return null;
+  },
+
+  // ---------- כניסת ילד ממכשיר משלו ----------
+  async familyKids(code){
+    const { data, error } = await this.sb.rpc('family_kids_by_code', { fcode: code });
+    if (error) return { error: msg(error) };
+    if (!data.length) return { error: 'לא מצאנו משפחה עם הקוד הזה' };
+    return { kids: data.map(k => ({ ...k, name: clean(k.name) })) };
+  },
+  async kidLogin(code, kidId, pass){
+    this.claiming = true;
+    try{
+      const { error: e1 } = await this.sb.auth.signInAnonymously();
+      if (e1) return msg(e1);
+      const { error } = await this.sb.rpc('kid_claim', { fcode: code, k: kidId, pass: pass || '' });
+      if (error){ await this.sb.auth.signOut(); return msg(error); }
+      const { data } = await this.sb.auth.getUser();
+      this.user = data.user;
+    } finally { this.claiming = false; }
+    await this.resolveMember();
+    return null;
+  },
+
+  // ---------- טעינה ----------
+  cacheKey(){ return 'kgFamily_' + this.member.family_id; },
+  loadCache(){
+    const c = store.get(this.cacheKey(), null);
+    if (c){ this.kids = c.kids || []; this.bests = c.bests || {}; this.items = c.items || []; this.owned = c.owned || {}; }
+  },
+  saveCache(){ if (this.member) store.set(this.cacheKey(), { kids: this.kids, bests: this.bests, items: this.items, owned: this.owned }); },
   async load(){
     try{
-      const [k, st, bs, w] = await Promise.all([
-        this.sb.from('kids').select('id,name,color,created_at').order('created_at'),
+      const [k, st, bs, w, it, own] = await Promise.all([
+        this.sb.from('kids').select('id,name,color,avatar,has_password,created_at').order('created_at'),
         this.sb.from('kid_stats').select('id,total,games'),
         this.sb.from('kid_bests').select('kid_id,maze_size,best'),
-        this.sb.from('kid_wallet').select('kid_id,coins')
+        this.sb.from('kid_wallet').select('kid_id,coins'),
+        this.sb.from('shop_items').select('id,category,name,icon,style,price,sort').order('sort'),
+        this.sb.from('kid_items').select('kid_id,item_id')
       ]);
-      const err = k.error || st.error || bs.error || w.error;
+      const err = k.error || st.error || bs.error || w.error || it.error || own.error;
       if (err) throw err;
       const stat = Object.fromEntries(st.data.map(x => [x.id, x]));
       const coins = Object.fromEntries(w.data.map(x => [x.kid_id, x.coins]));
       const pending = this.queue();
       this.kids = k.data.map(x => {
         const extra = pending.filter(q => q.kid_id === x.id);
-        return { id: x.id, name: clean(x.name), color: x.color, coins: coins[x.id] || 0,
+        return { id: x.id, name: clean(x.name), color: x.color, avatar: x.avatar || {}, has_password: x.has_password, coins: coins[x.id] || 0,
           total: (stat[x.id]?.total || 0) + extra.reduce((a, q) => a + q.points, 0),
-          games: (stat[x.id]?.games || 0) + extra.filter(q => q.mode !== 'build' && q.mode !== 'bonus').length };
+          games: (stat[x.id]?.games || 0) + extra.filter(q => q.mode === 'solve' || q.mode === 'ready').length };
       });
       this.bests = {};
       bs.data.forEach(b => { (this.bests[b.kid_id] = this.bests[b.kid_id] || {})[b.maze_size] = b.best; });
-      this.saveCache(); this.renderFamily();
-      this.handlers.updated?.();
-      if ($('sync-note').textContent.startsWith('📴')) $('sync-note').textContent = '';
+      this.items = it.data;
+      this.owned = {};
+      own.data.forEach(o => (this.owned[o.kid_id] = this.owned[o.kid_id] || []).push(o.item_id));
+      this.saveCache();
+      this.handlers.updated?.(true);
     }catch(e){
-      $('sync-note').textContent = '📴 אין חיבור כרגע. מוצגים הנתונים האחרונים שנשמרו במכשיר.';
+      this.handlers.updated?.(false);
     }
   },
-  saveCache(){ if (this.user) store.set(this.cacheKey(), { kids: this.kids, bests: this.bests }); },
   kid(id){ return this.kids.find(k => k.id === id); },
+  owns(kidId, itemId){ return (this.owned[kidId] || []).includes(itemId); },
 
-  renderFamily(){
-    const box = $('kids'); box.innerHTML = '';
-    this.sel = new Set([...this.sel].filter(id => this.kids.some(k => k.id === id)));
-    this.kids.forEach(k => {
-      const on = this.sel.has(k.id);
-      const bests = this.bests[k.id] || {}, top = Object.keys(bests).map(Number).sort((a, b) => b - a)[0];
-      const stat = `⭐ ${k.total} נקודות\n🪙 ${k.coins || 0} מטבעות\n🎮 ${k.games} משחקים` + (top ? `\n🏅 שיא מבוך ${top}×${top}: ${bests[top]}` : '');
-      const card = el('div', { class: 'kid' + (on ? ' sel' : '') },
-        el('div', { class: 'kname' }, k.name),
-        el('div', { class: 'kstat' }, stat),
-        el('div', { class: 'kact' },
-          el('button', { class: 'ghost', title: 'שינוי שם', 'aria-label': 'שינוי שם', onclick: e => { e.stopPropagation(); this.rename(k); } }, '✏️'),
-          el('button', { class: 'ghost', title: 'מחיקה', 'aria-label': 'מחיקה', onclick: e => { e.stopPropagation(); this.remove(k); } }, '🗑️')),
-        el('div', { class: 'tick' }, on ? '✔️' : ''));
-      card.style.setProperty('--c', k.color);
-      card.onclick = () => {
-        if (this.sel.has(k.id)) this.sel.delete(k.id);
-        else if (this.sel.size >= MAXP){ beep(150, .1, 'sawtooth'); return; }
-        else this.sel.add(k.id);
-        beep(600); this.renderFamily();
-      };
-      box.appendChild(card);
-    });
-    $('kids-empty').textContent = this.kids.length ? '' : 'עוד אין ילדים. הוסיפו את הילד הראשון כאן למטה 👇';
-    $('btn-play').disabled = !this.sel.size;
-    $('btn-play').textContent = this.sel.size > 1 ? `🌍 לעולם המשחקים (${this.sel.size})` : '🌍 לעולם המשחקים';
-    const used = new Set(this.kids.map(k => k.color));
-    if (used.has(this.newColor)) this.newColor = COLORS.find(c => !used.has(c)) || COLORS[this.kids.length % COLORS.length];
-    const cp = $('color-pick'); cp.innerHTML = '';
-    COLORS.forEach(c => cp.appendChild(el('button', { class: 'cdot' + (c === this.newColor ? ' sel' : ''), style: { background: c }, 'aria-label': 'צבע',
-      onclick: () => { this.newColor = c; this.renderFamily(); } })));
-    const q = this.queue().length;
-    if (q) $('sync-note').textContent = `⏳ ${q} תוצאות ממתינות לסנכרון, יישלחו כשיהיה אינטרנט`;
-    else if ($('sync-note').textContent.startsWith('⏳')) $('sync-note').textContent = '';
+  // ---------- פעולות הורים ----------
+  async addKid(name, color){
+    const { data, error } = await this.sb.from('kids').insert({ name: clean(name), color }).select('id,name,color,avatar,has_password').single();
+    if (error) return msg(error);
+    this.kids.push({ ...data, name: clean(data.name), avatar: data.avatar || {}, total: 0, games: 0, coins: 0 });
+    this.saveCache(); return null;
   },
-  async addKid(){
-    const name = clean($('new-kid').value);
-    if (!name){ $('new-kid').focus(); return; }
-    $('btn-addkid').disabled = true;
-    const { data, error } = await this.sb.from('kids').insert({ name, color: this.newColor }).select('id,name,color').single();
-    $('btn-addkid').disabled = false;
-    if (error){ await ask({ title: 'לא הצלחנו להוסיף', text: 'צריך חיבור לאינטרנט כדי להוסיף ילד. נסו שוב בעוד רגע.' }); return; }
-    this.kids.push({ id: data.id, name: clean(data.name), color: data.color, total: 0, games: 0, coins: 0 });
-    this.sel.add(data.id); $('new-kid').value = ''; beep(800);
-    this.saveCache(); this.renderFamily();
+  async renameKid(k, name){
+    const { error } = await this.sb.from('kids').update({ name: clean(name) }).eq('id', k.id);
+    if (error) return msg(error);
+    k.name = clean(name); this.saveCache(); return null;
   },
-  async rename(k){
-    const v = await ask({ title: 'שינוי שם', input: k.name, ok: 'שמירה' });
-    const name = clean(v); if (!name || name === k.name) return;
-    const { error } = await this.sb.from('kids').update({ name }).eq('id', k.id);
-    if (error){ await ask({ title: 'השינוי לא נשמר', text: 'בדקו את החיבור לאינטרנט ונסו שוב.' }); return; }
-    k.name = name; this.saveCache(); this.renderFamily();
-  },
-  async remove(k){
-    const ok = await ask({ title: `למחוק את ${k.name}?`, text: `כל ${k.total} הנקודות, ${k.coins || 0} המטבעות, השיאים וההיסטוריה של ${k.name} יימחקו, ואי אפשר לשחזר אותם.`, ok: 'מחיקה' });
-    if (!ok) return;
+  async removeKid(k){
     const { error } = await this.sb.from('kids').delete().eq('id', k.id);
-    if (error){ await ask({ title: 'המחיקה לא הצליחה', text: 'בדקו את החיבור לאינטרנט ונסו שוב.' }); return; }
-    this.kids = this.kids.filter(x => x.id !== k.id); this.sel.delete(k.id);
-    this.saveCache(); this.renderFamily();
+    if (error) return msg(error);
+    this.kids = this.kids.filter(x => x.id !== k.id); this.saveCache(); return null;
+  },
+  async setKidPassword(k, pass){
+    const { error } = await this.sb.rpc('set_kid_password', { k: k.id, pass: pass || '' });
+    if (error) return msg(error);
+    k.has_password = !!pass; this.saveCache(); return null;
+  },
+  async adjust(k, points, coins, why){
+    const { error } = await this.sb.rpc('parent_adjust', { k: k.id, points_delta: points, coins_delta: coins, why: why || null });
+    if (error) return msg(error);
+    await this.load(); return null;
   },
 
-  // תור התוצאות נשמר במכשיר, כך ששום נקודה לא הולכת לאיבוד גם בלי אינטרנט.
-  // את המטבעות מחשב השרת כשהתוצאה מגיעה אליו.
+  // ---------- ילדים ----------
+  async checkKidPassword(k, pass){
+    const { data, error } = await this.sb.rpc('check_kid_password', { k: k.id, pass });
+    if (error) return msg(error);
+    return data ? null : 'הסיסמה לא נכונה';
+  },
+  async buy(k, item){
+    const { data, error } = await this.sb.rpc('buy_item', { k: k.id, item: item.id });
+    if (error) return msg(error);
+    k.coins = data; (this.owned[k.id] = this.owned[k.id] || []).push(item.id);
+    this.saveCache(); return null;
+  },
+  async equip(k, cat, itemId){
+    const { data, error } = await this.sb.rpc('equip_item', { k: k.id, cat, item: itemId });
+    if (error) return msg(error);
+    k.avatar = data || {}; this.saveCache(); return null;
+  },
+
+  // ---------- תוצאות: נשמרות קודם במכשיר, כך ששום נקודה לא הולכת לאיבוד ----------
   queue(){ return this.user ? store.get('kgQueue_' + this.user.id, []) : []; },
   setQueue(q){ store.set('kgQueue_' + this.user.id, q); },
   record(entry){
     if (!this.user) return;
     const q = this.queue(); q.push(entry); this.setQueue(q);
     const k = this.kid(entry.kid_id);
-    if (k){ k.total += entry.points; if (entry.mode !== 'build' && entry.mode !== 'bonus') k.games++; this.saveCache(); }
+    if (k){ k.total += entry.points; if (entry.mode === 'solve' || entry.mode === 'ready') k.games++; this.saveCache(); }
     this.flush();
   },
   async flush(){
-    if (!this.sb || !this.user || this.flushing) return;
+    if (!this.sb || !this.user || !this.member || this.flushing) return;
     const q = this.queue(); if (!q.length) return;
     this.flushing = true;
     let sent = false;
@@ -180,13 +223,13 @@ export const Cloud = {
       const { error } = await this.sb.from('results').insert(batch);
       if (!error){ this.setQueue(this.queue().slice(batch.length)); sent = true; }
       else if (error.code === '23503' || error.code === '42501'){
-        // תוצאות של ילד שנמחק בינתיים: מוותרים עליהן
-        this.setQueue(this.queue().filter(x => known.has(x.kid_id)));
+        // תוצאות של ילד שנמחק בינתיים או שאין הרשאה אליו: מוותרים עליהן
+        this.setQueue(this.queue().filter(x => known.has(x.kid_id) && (this.isParent || x.kid_id === this.member.kid_id)));
       }
     }catch(e){}
     this.flushing = false;
     if (sent) await this.refreshWallet();
-    if ($('s-family').classList.contains('active')) this.renderFamily();
+    this.handlers.updated?.(true);
     if (this.queue().length && navigator.onLine) setTimeout(() => this.flush(), 15000);
   },
   async refreshWallet(){
@@ -194,32 +237,24 @@ export const Cloud = {
       const { data, error } = await this.sb.from('kid_wallet').select('kid_id,coins');
       if (error) return;
       data.forEach(w => { const k = this.kid(w.kid_id); if (k) k.coins = w.coins; });
-      this.saveCache(); this.handlers.updated?.();
+      this.saveCache();
     }catch(e){}
   },
   best(kidId, key){ return (this.bests[kidId] || {})[key] || 0; },
   setBest(kidId, key, pts){ (this.bests[kidId] = this.bests[kidId] || {})[key] = pts; this.saveCache(); },
 
-  async history(){
-    const box = $('hist'); box.textContent = 'טוען…'; show('s-history');
-    const [r, c] = await Promise.all([
-      this.sb.from('results').select('id,created_at,game,mode,points,maze_size,solved,kid_id').order('created_at', { ascending: false }).limit(100),
-      this.sb.from('coin_ledger').select('result_id,amount').not('result_id', 'is', null).order('created_at', { ascending: false }).limit(200)
-    ]);
-    box.innerHTML = '';
-    if (r.error){ box.textContent = 'אין חיבור כרגע, נסו שוב כשיהיה אינטרנט.'; return; }
-    if (!r.data.length){ box.textContent = 'עוד לא שיחקו. זה הזמן להתחיל! 🚀'; return; }
-    const coinsFor = Object.fromEntries((c.data || []).map(x => [x.result_id, x.amount]));
-    const fmt = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
-    r.data.forEach(x => {
-      const k = this.kid(x.kid_id) || { name: '?', color: '#fff' };
-      const what = (MODE_LABEL[x.mode] || x.mode) + (x.solved === true ? ' ✔️' : x.solved === false ? ' ✖️' : '');
-      const where = x.maze_size ? ` · מבוך ${x.maze_size}×${x.maze_size}` : '';
-      const coin = coinsFor[x.id] ? ` · 🪙 +${coinsFor[x.id]}` : '';
-      box.appendChild(el('div', { class: 'hrow' },
-        el('div', {}, el('b', { style: { color: k.color } }, k.name), ' · ' + what),
-        el('div', { class: 'hp' }, '+' + x.points),
-        el('div', { class: 'hm' }, fmt.format(new Date(x.created_at)) + where + coin)));
-    });
+  // היסטוריה: תוצאות משחקים + תנועות מטבעות שלא קשורות למשחק (קניות, עריכות הורים)
+  async history(kidId){
+    let r = this.sb.from('results').select('id,created_at,game,mode,points,maze_size,solved,kid_id,note').order('created_at', { ascending: false }).limit(100);
+    let c = this.sb.from('coin_ledger').select('result_id,amount,reason,note,kid_id,created_at').order('created_at', { ascending: false }).limit(300);
+    if (kidId){ r = r.eq('kid_id', kidId); c = c.eq('kid_id', kidId); }
+    const [res, led] = await Promise.all([r, c]);
+    if (res.error) return { error: 'אין חיבור כרגע, נסו שוב כשיהיה אינטרנט.' };
+    const ledger = led.data || [];
+    const coinsFor = Object.fromEntries(ledger.filter(x => x.result_id).map(x => [x.result_id, x.amount]));
+    const rows = res.data.map(x => ({ ...x, coins: coinsFor[x.id] || 0, kind: 'result' }))
+      .concat(ledger.filter(x => !x.result_id).map(x => ({ ...x, kind: 'coins' })));
+    rows.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    return { rows: rows.slice(0, 120) };
   }
 };

@@ -15,22 +15,50 @@ export function show(id){
   window.scrollTo(0, 0);
 }
 
-// חלון שאלה במקום alert/confirm/prompt
-export function ask({ title, text = '', input = null, ok = 'אישור' }){
+// חלון שאלה במקום alert/confirm/prompt.
+// ask({title, text, ok})                    -> true / null
+// ask({title, input:'ערך', type, label})    -> מחרוזת / null
+// askForm({title, fields:[{key,label,type,value,placeholder}], validate}) -> {key:value} / null
+export function askForm({ title, text = '', fields = [], ok = 'אישור', validate = null }){
   return new Promise(res => {
-    $('m-title').textContent = title; $('m-text').textContent = text; $('m-ok').textContent = ok;
-    const inp = $('m-input'); inp.style.display = input === null ? 'none' : ''; inp.value = input || '';
-    $('modal').hidden = false; if (input !== null) setTimeout(() => inp.focus(), 50);
-    const done = v => { $('modal').hidden = true; $('m-ok').onclick = $('m-cancel').onclick = inp.onkeydown = null; res(v); };
-    $('m-ok').onclick = () => done(input === null ? true : inp.value);
+    $('m-title').textContent = title; $('m-text').textContent = text; $('m-ok').textContent = ok; $('m-err').textContent = '';
+    const box = $('m-fields'); box.innerHTML = '';
+    const inputs = fields.map(f => {
+      const inp = el('input', { type: f.type === 'pin' ? 'password' : (f.type || 'text'), maxlength: String(f.max || 20), placeholder: f.placeholder || '', autocomplete: 'off' });
+      if (f.type === 'pin' || f.type === 'number'){ inp.setAttribute('inputmode', 'numeric'); }
+      if (f.type === 'pin') inp.style.cssText = 'text-align:center;letter-spacing:.4em;font-size:1.6em';
+      if (f.type === 'number') inp.type = 'text';
+      inp.value = f.value ?? '';
+      box.append(f.label ? el('label', {}, f.label) : '', inp);
+      return inp;
+    });
+    $('modal').hidden = false; if (inputs[0]) setTimeout(() => inputs[0].focus(), 50);
+    const done = v => { $('modal').hidden = true; $('m-ok').onclick = $('m-cancel').onclick = null; inputs.forEach(i => i.onkeydown = null); res(v); };
+    const submit = async () => {
+      const v = Object.fromEntries(fields.map((f, i) => [f.key, inputs[i].value.trim()]));
+      if (validate){
+        $('m-ok').disabled = true;
+        const err = await validate(v);
+        $('m-ok').disabled = false;
+        if (err){ $('m-err').textContent = err; inputs[0]?.select(); return; }
+      }
+      done(v);
+    };
+    $('m-ok').onclick = submit;
     $('m-cancel').onclick = () => done(null);
-    inp.onkeydown = e => { if (e.key === 'Enter') done(inp.value); };
+    inputs.forEach(i => i.onkeydown = e => { if (e.key === 'Enter') submit(); });
   });
+}
+export async function ask({ title, text = '', input = null, ok = 'אישור', type, label, validate }){
+  if (input === null) return askForm({ title, text, ok });
+  const v = await askForm({ title, text, ok, fields: [{ key: 'v', value: input, type, label }], validate: validate ? x => validate(x.v) : null });
+  return v ? v.v : null;
 }
 
 export function el(tag, props = {}, ...kids){
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)){
+    if (v === null || v === undefined || v === false) continue;
     if (k === 'style' && typeof v === 'object') Object.assign(e.style, v);
     else if (k.startsWith('on')) e[k] = v;
     else if (k === 'class') e.className = v;
