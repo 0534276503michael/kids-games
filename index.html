@@ -119,17 +119,21 @@
     <h2>🛠️ אזור מפתח</h2>
     <button class="ghost" id="dev-back">חזרה</button>
   </div>
-  <div class="card" id="dev-env"></div>
-  <div class="card"><div class="spread"><h2>📊 סטטיסטיקות</h2><button class="ghost xbtn" id="dev-refresh">🔄 רענון</button></div><div id="dev-stats"></div></div>
-  <div class="card">
-    <h2>📢 הודעה לכל המשתמשים</h2>
-    <p style="opacity:.8">מופיעה בראש האתר אצל כולם (גם אורחים), עד שמוחקים אותה. כל משתמש יכול לסגור אותה אצלו.</p>
-    <div class="prow"><input type="text" id="dev-ann" maxlength="140" placeholder="למשל: 🎉 משחק חדש בעולם: כבישי החלל!"></div>
-    <div class="row"><button id="dev-ann-save">פרסום</button><button class="ghost" id="dev-ann-clear">מחיקת ההודעה</button></div>
+  <div class="row dev-tools">
+    <button class="ghost xbtn" id="dev-open-all">📂 לפתוח הכול</button>
+    <button class="ghost xbtn" id="dev-close-all">📁 לקפל הכול</button>
+    <button class="ghost xbtn" id="dev-refresh">🔄 רענון</button>
   </div>
-  <div class="card"><h2>🎮 משחקים</h2><p style="opacity:.8">משחק כבוי לא מופיע למשתמשים. אתה עדיין רואה אותו (עם תווית "כבוי") כדי לבדוק.</p><div id="dev-games"></div></div>
-  <div class="card"><h2>🛒 החנות</h2><p style="opacity:.8">שינוי נשמר בלחיצה על 💾. פריט כבוי נעלם מהחנות, אבל מי שכבר קנה אותו שומר אותו.</p><div id="dev-shop"></div></div>
-  <div class="card"><h2>👨‍👩‍👧 משפחות</h2><div id="dev-families"></div></div>
+  <details class="card dsec" data-sec="env"><summary><span class="dt">🌐 סביבות וקישורים</span><span class="dsum" id="dsum-env"></span></summary><div class="dbody" id="dev-env"></div></details>
+  <details class="card dsec" data-sec="stats"><summary><span class="dt">📊 סטטיסטיקות</span><span class="dsum" id="dsum-stats"></span></summary><div class="dbody" id="dev-stats"></div></details>
+  <details class="card dsec" data-sec="ann"><summary><span class="dt">📢 הודעה לכל המשתמשים</span><span class="dsum" id="dsum-ann"></span></summary><div class="dbody">
+    <p style="opacity:.8">מופיעה בראש האתר אצל כולם (גם אורחים), עד שמוחקים אותה. כל משתמש יכול לסגור אותה אצלו.</p>
+    <div class="prow"><input type="text" id="dev-ann" maxlength="140" placeholder="למשל: 🎉 משחק חדש בעולם: זיכרון!"></div>
+    <div class="row"><button id="dev-ann-save">פרסום</button><button class="ghost" id="dev-ann-clear">מחיקת ההודעה</button></div>
+  </div></details>
+  <details class="card dsec" data-sec="games"><summary><span class="dt">🎮 משחקים</span><span class="dsum" id="dsum-games"></span></summary><div class="dbody"><p style="opacity:.8">משחק כבוי לא מופיע למשתמשים. אתה עדיין רואה אותו (עם תווית "כבוי") כדי לבדוק.</p><div id="dev-games"></div></div></details>
+  <details class="card dsec" data-sec="shop"><summary><span class="dt">🛒 החנות</span><span class="dsum" id="dsum-shop"></span></summary><div class="dbody"><p style="opacity:.8">שינוי נשמר בלחיצה על 💾. פריט כבוי נעלם מהחנות, אבל מי שכבר קנה אותו שומר אותו.</p><div id="dev-shop"></div></div></details>
+  <details class="card dsec" data-sec="families"><summary><span class="dt">👨‍👩‍👧 משפחות</span><span class="dsum" id="dsum-families"></span></summary><div class="dbody" id="dev-families"></div></details>
 </div>
 
 <!-- האזור האישי של ילד -->

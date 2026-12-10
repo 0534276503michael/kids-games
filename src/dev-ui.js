@@ -14,6 +14,7 @@ const LINKS = [
 ];
 const CATS = [['hat', '🎩 כובע'], ['pet', '🐾 חיה'], ['bg', '🖼️ רקע']];
 const GAME_NAME = Object.fromEntries(GAMES.map(g => [g.id, `${g.icon} ${g.title}`]));
+const sum = (id, text) => { const e = $('dsum-' + id); if (e) e.textContent = text; };
 const fmt = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'numeric', year: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 export const DevUI = {
@@ -22,6 +23,7 @@ export const DevUI = {
   async open(back){
     if (!Cloud.isAdmin) return;
     this.back = back;
+    document.querySelectorAll('#s-dev details').forEach(d => d.open = false);
     show('s-dev');
     this.renderEnv(); this.renderAnn(); this.renderGames();
     await Promise.all([this.renderStats(), this.renderShop(), this.renderFamilies()]);
@@ -30,18 +32,20 @@ export const DevUI = {
   renderEnv(){
     const test = isTestEnv();
     $('dev-env').replaceChildren(
-      el('h2', {}, test ? '🧪 אתה בגרסת הבדיקה' : '🌍 אתה באתר הראשי'),
+      el('h3', {}, test ? '🧪 אתה בגרסת הבדיקה' : '🌍 אתה באתר הראשי'),
       el('p', { style: { opacity: .8 } }, test ? 'שינויים כאן עוד לא אצל הילדים. מסד הנתונים משותף לשתי הסביבות.' : 'זו הגרסה שהילדים רואים. מסד הנתונים משותף לשתי הסביבות.'),
       el('div', { class: 'dev-links' },
         el('a', { href: PROD_URL, class: test ? '' : 'main' }, '🌍 אתר ראשי'),
         el('a', { href: TEST_URL, class: test ? 'main' : '' }, '🧪 גרסת בדיקה')),
       el('div', { class: 'dev-links' }, ...LINKS.map(([t, u]) => el('a', { href: u, target: '_blank', rel: 'noopener' }, t))));
+    sum('env', test ? '🧪 גרסת בדיקה' : '🌍 אתר ראשי');
   },
 
   async renderStats(){
     const box = $('dev-stats'); box.textContent = 'טוען…';
     const { data: s, error } = await Cloud.sb.rpc('admin_stats');
-    if (error){ box.textContent = error.message; return; }
+    if (error){ box.textContent = error.message; sum('stats', '⚠️ שגיאה'); return; }
+    sum('stats', `${s.families} משפחות · ${s.kids} ילדים · ${s.plays_today} משחקים היום`);
     const stat = (n, label) => el('div', { class: 'dev-stat' }, el('b', {}, String(n)), label);
     const byGame = Object.entries(s.by_game_7d || {}).sort((a, b) => b[1] - a[1]);
     const items = Object.fromEntries(Cloud.items.map(i => [i.id, `${i.icon} ${i.name}`]));
@@ -56,6 +60,7 @@ export const DevUI = {
 
   renderAnn(){
     $('dev-ann').value = AppSettings.announcement.text || '';
+    sum('ann', AppSettings.announcement.text ? '🟢 מפורסמת' : 'אין הודעה');
     $('dev-ann-save').onclick = async () => {
       const text = $('dev-ann').value.trim();
       if (!text){ $('dev-ann').focus(); return; }
@@ -66,7 +71,7 @@ export const DevUI = {
   async setSetting(key, value){
     const { error } = await Cloud.sb.rpc('set_app_setting', { k: key, v: value });
     if (error){ await ask({ title: 'לא נשמר', text: error.message }); return false; }
-    beep(800); await AppSettings.load(Cloud.sb); this.renderGames(); return true;
+    beep(800); await AppSettings.load(Cloud.sb); this.renderGames(); this.renderAnn(); return true;
   },
 
   renderGames(){
@@ -82,6 +87,8 @@ export const DevUI = {
         el('label', { class: 'switch grow' }, cb, `${g.icon} ${g.title}`),
         el('span', { style: { opacity: .8 } }, cb.checked ? 'פעיל' : 'כבוי')));
     });
+    const live = GAMES.filter(g => !g.soon), off = live.filter(g => AppSettings.isDisabled(g.id)).length;
+    sum('games', `${live.length - off} פעילים` + (off ? ` · ${off} כבויים` : ''));
     box.appendChild(el('p', { style: { opacity: .7, fontSize: '.95em' } }, 'משחקים שמסומנים "בקרוב" עוד לא קיימים, ולכן לא מופיעים כאן.'));
   },
 
@@ -111,9 +118,16 @@ export const DevUI = {
       return el('div', { class: 'dev-row' }, id, icon, name, cat, el('span', {}, '🪙'), price,
         el('label', { class: 'switch' }, active, 'פעיל'), style, save);
     };
-    data.forEach(it => box.appendChild(row(it, false)));
-    box.appendChild(el('h3', { style: { margin: '14px 0 6px' } }, '➕ פריט חדש'));
-    box.appendChild(row({ category: 'hat', price: 50, sort: 99, active: true }, true));
+    const offItems = data.filter(i => i.active === false).length;
+    sum('shop', `${data.length} פריטים` + (offItems ? ` · ${offItems} כבויים` : ''));
+    // כל קטגוריה מקופלת בנפרד
+    CATS.forEach(([c, title]) => {
+      const list = data.filter(i => i.category === c);
+      if (!list.length) return;
+      box.appendChild(el('details', { class: 'dsub' }, el('summary', {}, `${title} (${list.length})`), ...list.map(it => row(it, false))));
+    });
+    data.filter(i => !CATS.some(([c]) => c === i.category)).forEach(it => box.appendChild(row(it, false)));
+    box.appendChild(el('details', { class: 'dsub' }, el('summary', {}, '➕ פריט חדש'), row({ category: 'hat', price: 50, sort: 99, active: true }, true)));
   },
 
   async renderFamilies(){
@@ -121,6 +135,7 @@ export const DevUI = {
     const { data, error } = await Cloud.sb.rpc('admin_families');
     if (error){ box.textContent = error.message; return; }
     box.innerHTML = '';
+    sum('families', `${data.length} משפחות`);
     if (!data.length){ box.textContent = 'אין עדיין משפחות.'; return; }
     data.forEach(f => box.appendChild(el('div', { class: 'dev-row' },
       el('b', { class: 'grow' }, clean(f.name) + (f.id === Cloud.member?.family_id ? ' (שלך)' : '')),
@@ -133,6 +148,9 @@ export const DevUI = {
 
   bind(){
     $('dev-back').onclick = () => { beep(500); this.back?.(); };
-    $('dev-refresh').onclick = () => { beep(600); this.renderStats(); this.renderFamilies(); };
+    $('dev-refresh').onclick = () => { beep(600); this.renderStats(); this.renderFamilies(); this.renderShop(); };
+    const all = open => document.querySelectorAll('#s-dev details').forEach(d => d.open = open);
+    $('dev-open-all').onclick = () => { beep(600); all(true); };
+    $('dev-close-all').onclick = () => { beep(500); all(false); };
   }
 };
