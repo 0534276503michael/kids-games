@@ -1,7 +1,7 @@
 // שומר את קבצי האפליקציה כדי שתיפתח מהר ותעבוד גם בלי אינטרנט.
 // קבצי האתר: קודם רשת (כדי לקבל עדכונים), ואם אין רשת, מהזיכרון.
-const CACHE = 'kg-v1';
-const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
+const CACHE = 'kg-v2';
+const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js';
 const SHELL = ['./', './index.html', './config.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
