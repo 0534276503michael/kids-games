@@ -1,7 +1,7 @@
 {
-  "name": "קרב מבוכים",
-  "short_name": "מבוכים",
-  "description": "משחק מבוכים למשפחה, בלי פרסומות",
+  "name": "עולם המשחקים",
+  "short_name": "משחקים",
+  "description": "עולם משחקים חינוכיים למשפחה, בלי פרסומות",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

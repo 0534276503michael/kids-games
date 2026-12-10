@@ -1,0 +1,99 @@
+// לובי העולם: מי משחק, כמה נקודות ומטבעות יש לכל אחד, ואילו משחקים אפשר לפתוח.
+// כאן גם נמצא ה"חוזה" בין העולם למשחקים (ctx). ראו docs/ARCHITECTURE.md
+import { $, show, el } from './core/ui.js';
+import { store } from './core/store.js';
+import { beep } from './core/fx.js';
+import { Cloud } from './cloud.js';
+import { GAMES } from './games/registry.js';
+
+export const World = {
+  players: [], cloud: false, game: null, unmount: null,
+  onBack: null,
+
+  open(players, { cloud, onBack }){
+    this.players = players; this.cloud = cloud; this.onBack = onBack;
+    this.render(); show('s-world');
+  },
+  refresh(){ if ($('s-world').classList.contains('active')) this.render(); },
+
+  render(){
+    const party = $('party'); party.innerHTML = '';
+    this.players.forEach(p => {
+      const kid = this.cloud && p.id ? Cloud.kid(p.id) : null;
+      const stars = kid ? kid.total : p.total || 0;
+      party.appendChild(el('div', { class: 'member' },
+        el('span', { class: 'av', style: { background: p.color } }),
+        el('span', {}, p.name),
+        el('span', {}, `⭐ ${stars}`),
+        kid ? el('span', { class: 'coin' }, `🪙 ${kid.coins || 0}`) : null));
+    });
+    const box = $('games'); box.innerHTML = '';
+    GAMES.forEach(g => {
+      const tooFew = !g.soon && this.players.length < (g.minPlayers || 1);
+      box.appendChild(el('button', { class: 'game' + (g.soon ? ' soon' : ''), onclick: () => this.launch(g), ...(g.soon ? { 'aria-disabled': 'true' } : {}) },
+        el('div', { class: 'gi' }, g.icon),
+        el('div', { class: 'gt' }, g.title),
+        el('div', { class: 'gd' }, g.desc),
+        g.soon ? el('span', { class: 'tag' }, 'בקרוב') : tooFew ? el('span', { class: 'tag' }, `צריך ${g.minPlayers} ילדים`) : null));
+    });
+    $('world-note').textContent = this.cloud ? 'כל 10 נקודות = מטבע 🪙 (עד 100 מטבעות ביום בכל משחק)' : 'במשחק בלי חשבון המטבעות לא נשמרים. התחברו עם Google כדי לצבור אותם.';
+    $('btn-world-back').textContent = this.cloud ? '👨‍👩‍👧 לאזור המשפחה' : '🚪 יציאה';
+    $('btn-world-back').onclick = () => { beep(500); this.onBack?.(); };
+  },
+
+  async launch(g){
+    if (g.soon){ beep(300, .08); return; }
+    if (this.players.length < (g.minPlayers || 1)){ beep(150, .1, 'sawtooth'); return; }
+    beep(700);
+    const mod = await g.load();
+    this.game = g;
+    this.players.forEach(p => p.score = 0);
+    const root = $('game-root'); root.innerHTML = '';
+    this.unmount = mod.mount(root, this.ctx(g));
+  },
+
+  ctx(g){
+    const W = this;
+    return {
+      players: W.players,
+      cloud: W.cloud,
+      // "הילד i הרוויח נקודות": מעדכנים את הלוח ושולחים לשרת, שמחשב את המטבעות
+      award(i, points, meta = {}){
+        const p = W.players[i]; if (!p) return;
+        p.score += points; p.total = (p.total || 0) + points;
+        W.scorebar();
+        if (W.cloud && p.id) Cloud.record({
+          kid_id: p.id, game: g.id, mode: meta.mode || 'play', points,
+          maze_size: meta.size ?? null, level: meta.level ?? null,
+          solved: meta.solved ?? null, seconds_left: meta.left ?? null, steps: meta.steps ?? null
+        });
+      },
+      best(i, key){
+        const p = W.players[i];
+        if (W.cloud && p.id) return Cloud.best(p.id, key);
+        return +store.get(g.id === 'maze' ? 'mazeBest_' + key : `kgBest_${g.id}_${key}`, 0) || 0;
+      },
+      setBest(i, key, v){
+        const p = W.players[i];
+        if (W.cloud && p.id) Cloud.setBest(p.id, key, v);
+        else store.set(g.id === 'maze' ? 'mazeBest_' + key : `kgBest_${g.id}_${key}`, v);
+      },
+      scorebar: () => W.scorebar(),
+      exit: () => W.exit()
+    };
+  },
+
+  exit(){
+    try{ this.unmount?.(); }catch(e){}
+    this.unmount = null; this.game = null;
+    $('game-root').innerHTML = '';
+    if (this.cloud) Cloud.load();
+    this.render(); show('s-world');
+  },
+
+  scorebar(){
+    const bar = $('scorebar'); bar.innerHTML = '';
+    this.players.forEach(p => bar.appendChild(el('div', { class: 'chip', style: { background: p.color } },
+      el('span', {}, p.name), el('span', {}, p.score + ' ⭐'))));
+  }
+};

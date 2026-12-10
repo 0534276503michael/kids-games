@@ -1,0 +1,93 @@
+:root{--accent:#ffcc33;--panel:#2b3a66;--panel2:#33457a;--coin:#ffd54f}
+html{background:#2a2a55}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:linear-gradient(160deg,#1e2a4a,#3a2a5e) fixed;color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center;overflow-x:hidden;user-select:none}
+.screen{display:none;width:100%;max-width:820px;padding:14px;flex-direction:column;align-items:center;gap:12px}
+.screen.active{display:flex}
+h1{font-size:2.6em;margin:8px 0 0;color:var(--accent);text-shadow:3px 3px 0 #0006;text-align:center}
+h2{margin:4px 0;font-size:1.7em;text-align:center}
+p{margin:4px 0;text-align:center;font-size:1.1em;line-height:1.5}
+a{color:var(--accent)}
+.card{background:var(--panel);border-radius:18px;padding:16px 18px;width:100%;box-shadow:0 6px 0 #0004}
+label{display:block;margin:12px 0 6px;font-weight:bold;font-size:1.1em}
+input[type=text]{flex:1;width:100%;padding:10px 12px;font-size:1.2em;border-radius:10px;border:none;font-family:inherit;user-select:text}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+.spread{display:flex;gap:8px;justify-content:space-between;align-items:center;width:100%}
+.prow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.dot{width:22px;height:22px;border-radius:50%;flex:none;border:3px solid #fff}
+button{font-size:1.15em;padding:11px 20px;border:none;border-radius:14px;background:var(--accent);color:#222;font-weight:bold;cursor:pointer;box-shadow:0 4px 0 #0006;font-family:inherit;transition:transform .05s}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #0006}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button.ghost{background:#ffffff26;color:#fff}
+button.xbtn{padding:8px 13px;font-size:1em}
+button.opt{background:#ffffff26;color:#fff;font-size:1em;padding:9px 14px}
+button.opt.sel{background:var(--accent);color:#222}
+button.big{font-size:1.5em;padding:16px 34px}
+button.tool.sel{outline:4px solid #fff}
+button.gbtn{background:#fff;color:#333;display:inline-flex;align-items:center;gap:12px}
+.pbtn{font-size:1.3em;padding:14px 22px;color:#fff;min-width:140px}
+.pbtn.dim,.pbtn.off{opacity:.35}
+.cdot{width:36px;height:36px;border-radius:50%;padding:0;border:3px solid transparent;box-shadow:0 3px 0 #0006}
+.cdot.sel{border-color:#fff;transform:scale(1.15)}
+.coin{color:var(--coin);font-weight:bold;white-space:nowrap}
+
+/* לוח הנקודות במשחק */
+#scorebar{display:none;width:100%;max-width:820px;flex-wrap:wrap;padding:10px 14px 0;gap:8px}
+#scorebar.on{display:flex}
+.chip{flex:1;min-width:120px;border-radius:14px;padding:8px 12px;font-weight:bold;font-size:1.1em;display:flex;justify-content:space-between;gap:8px;box-shadow:0 4px 0 #0005}
+
+/* אזור המשפחה */
+.kids{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px;width:100%}
+.kid{background:var(--panel);border-radius:18px;padding:14px;border:4px solid transparent;cursor:pointer;box-shadow:0 6px 0 #0004;position:relative;opacity:.6}
+.kid.sel{opacity:1;border-color:var(--c)}
+.kid .kname{font-size:1.5em;font-weight:bold;color:var(--c);margin-bottom:4px}
+.kid .kstat{font-size:1.05em;line-height:1.6;white-space:pre-line}
+.kid .kact{position:absolute;top:10px;left:10px;display:flex;gap:6px}
+.kid .kact button{padding:6px 9px;font-size:.95em}
+.kid .tick{position:absolute;bottom:10px;left:12px;font-size:1.6em}
+
+/* העולם */
+.world-head{width:100%;background:linear-gradient(135deg,#3d5a99,#5b3d8f);border-radius:22px;padding:18px;box-shadow:0 6px 0 #0004;text-align:center}
+.world-head h1{margin:0;font-size:2.2em}
+.party{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
+.member{display:flex;align-items:center;gap:8px;background:#0003;border-radius:999px;padding:6px 14px 6px 8px;font-weight:bold}
+.member .av{width:30px;height:30px;border-radius:50%;border:3px solid #fff;flex:none}
+.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:14px;width:100%}
+.game{background:var(--panel);border-radius:20px;padding:18px 16px;text-align:center;box-shadow:0 6px 0 #0004;cursor:pointer;border:3px solid transparent;color:#fff;font:inherit;display:flex;flex-direction:column;gap:6px;align-items:center}
+.game:hover{border-color:var(--accent)}
+.game .gi{font-size:3.2em;line-height:1.1}
+.game .gt{font-size:1.35em;font-weight:bold}
+.game .gd{opacity:.8;font-size:.98em;line-height:1.4}
+.game.soon{opacity:.5;cursor:default}
+.game.soon:hover{border-color:transparent}
+.tag{display:inline-block;background:#ffffff26;border-radius:999px;padding:2px 10px;font-size:.85em}
+
+/* היסטוריה */
+.hist{width:100%;display:flex;flex-direction:column;gap:6px}
+.hrow{background:var(--panel);border-radius:12px;padding:10px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center}
+.hrow .hp{font-weight:bold;font-size:1.3em;color:var(--accent);grid-row:span 2;text-align:left}
+.hrow .hm{opacity:.8;font-size:.95em}
+
+/* חלון שאלה */
+.modal{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.modal[hidden]{display:none}
+.modal .card{max-width:420px;text-align:center}
+
+/* משחק: חלקים משותפים */
+.timer{font-size:2em;font-weight:bold;background:#0004;padding:4px 18px;border-radius:14px}
+.timer.low{color:#ff5252;animation:pulse .5s infinite alternate}
+@keyframes pulse{to{transform:scale(1.12)}}
+.board{display:flex;justify-content:center;width:100%;overflow-x:auto}
+canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:block}
+.status{font-weight:bold;font-size:1.1em;padding:6px 14px;border-radius:10px}
+.ok{background:#2e7d32}.bad{background:#c62828}
+.dpad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,64px);gap:6px;direction:ltr}
+.dpad button{padding:0;font-size:1.8em}
+.rules{font-size:.98em;text-align:right;line-height:1.6}
+.rules li{margin-bottom:4px}
+.pts{font-size:1.3em;margin:6px 0}
+.emoji{font-size:4em;line-height:1}
+.confetti{position:fixed;top:-20px;width:10px;height:16px;z-index:99;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
