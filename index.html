@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>קרב מבוכים</title>
-<meta name="claude:search" content="משחק מבוכים לשני שחקנים: אחד בונה מבוך על לוח משבצות בזמן מוגבל והשני מנסה לפתור אותו לפני שהזמן נגמר. יש ניקוד תחרותי, מצב מבוך חשוך, צלילים וקונפטי. Two-player maze builder and solver party game for kids.">
+<meta name="claude:search" content="משחק מבוכים לשני שחקנים: אחד בונה מבוך על לוח משבצות בזמן מוגבל והשני מנסה לפתור אותו, או ששניהם פותרים מבוך ענק שהמחשב מייצר. יש ניקוד תחרותי, מצב מבוך חשוך, צלילים וקונפטי. Two-player maze builder and solver party game for kids.">
 <style>
 :root{--accent:#ffcc33;--panel:#2b3a66;}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -33,7 +33,7 @@ button.tool.sel{outline:4px solid #fff}
 .timer{font-size:2em;font-weight:bold;background:#0004;padding:4px 18px;border-radius:14px}
 .timer.low{color:#ff5252;animation:pulse .5s infinite alternate}
 @keyframes pulse{to{transform:scale(1.12)}}
-.board{display:flex;justify-content:center;width:100%}
+.board{display:flex;justify-content:center;width:100%;overflow-x:auto}
 canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:block}
 .status{font-weight:bold;font-size:1.1em;padding:6px 14px;border-radius:10px}
 .ok{background:#2e7d32}.bad{background:#c62828}
@@ -58,7 +58,7 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
 <!-- הגדרות -->
 <div class="screen active" id="s-setup">
   <h1>🧩 קרב מבוכים</h1>
-  <p>אחד בונה מבוך, השני פותר. מי יצבור יותר נקודות?</p>
+  <p>בונים מבוכים, פותרים מבוכים ענקיים, וצוברים נקודות!</p>
   <div class="card">
     <label>🔴 שם שחקן ראשון</label>
     <input type="text" id="name0" maxlength="14" placeholder="שחקן 1">
@@ -70,6 +70,10 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
     <div class="row" id="opt-build"></div>
     <label>🏃 זמן פתירה</label>
     <div class="row" id="opt-solve"></div>
+    <label>🗺️ גודל מבוך מוכן</label>
+    <div class="row" id="opt-rsize"></div>
+    <label>⏳ זמן פתירה למבוך מוכן</label>
+    <div class="row" id="opt-rtime"></div>
     <label>🌑 מבוך חשוך (רואים רק מה שקרוב)</label>
     <div class="row" id="opt-fog"></div>
   </div>
@@ -81,6 +85,7 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
       <li><b>הפותר הצליח:</b> הוא מקבל 50 + 2 נקודות על כל שנייה שנשארה. הבונה מקבל נקודה על כל שנייה שהפותר בזבז, ועוד נקודה על כל צעד באורך הדרך הקצרה ביותר.</li>
       <li><b>הפותר לא הספיק:</b> הבונה מקבל 100 + אורך הדרך הקצרה ביותר.</li>
       <li><b>הבונה חסם את הדרך:</b> הפותר מקבל 50 מתנה 😅</li>
+      <li><b>🗺️ מבוך מוכן:</b> המחשב מייצר מבוך ענק ושני השחקנים פותרים את אותו מבוך, אחד אחרי השני. מי שמגיע ליעד מקבל 50 + 2 על כל שנייה שנשארה. מי שלא הספיק מקבל עד 40 נקודות לפי כמה התקרב. הכי מהיר מקבל עוד 25 בונוס.</li>
     </ul>
   </div>
   <button class="big" id="btn-start">יאללה, מתחילים! 🚀</button>
@@ -89,12 +94,23 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
 <!-- מי בונה -->
 <div class="screen" id="s-choose">
   <h2 id="choose-title"></h2>
-  <p>מי בונה את המבוך בסיבוב הזה?</p>
-  <div class="row">
-    <button class="pbtn" id="pick0"></button>
-    <button class="pbtn" id="pick1"></button>
+  <div class="card" style="text-align:center">
+    <h2>🔨 בונים ופותרים</h2>
+    <p>מי בונה את המבוך בסיבוב הזה?</p>
+    <div class="row">
+      <button class="pbtn" id="pick0"></button>
+      <button class="pbtn" id="pick1"></button>
+    </div>
+    <p id="choose-hint" style="opacity:.8"></p>
   </div>
-  <p id="choose-hint" style="opacity:.8"></p>
+  <div class="card" style="text-align:center">
+    <h2>🗺️ מבוך מוכן</h2>
+    <p>המחשב בונה מבוך ענק, ושניכם פותרים אותו. מי פותר ראשון?</p>
+    <div class="row">
+      <button class="pbtn" id="rpick0"></button>
+      <button class="pbtn" id="rpick1"></button>
+    </div>
+  </div>
   <button class="ghost" id="btn-end1">🏆 סיום המשחק</button>
 </div>
 
@@ -141,7 +157,7 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
   <div class="emoji" id="res-emoji"></div>
   <h2 id="res-title"></h2>
   <div class="board" id="board-result"></div>
-  <p style="opacity:.8">הקו הצהוב מראה את הדרך הקצרה ביותר</p>
+  <p style="opacity:.8" id="res-hint">הקו הצהוב מראה את הדרך הקצרה ביותר</p>
   <div class="card" id="res-points" style="text-align:center"></div>
   <div class="row">
     <button class="big" id="btn-next">סיבוב הבא ➡️</button>
@@ -165,17 +181,17 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
 <script>
 const $ = id => document.getElementById(id);
 const COLORS = ['#ff6b6b', '#4dd0e1'];
-const S = { players:[{name:'',score:0},{name:'',score:0}], size:12, buildTime:90, solveTime:60, fog:false, builder:0, round:0, lastBuilder:-1 };
+const S = { players:[{name:'',score:0},{name:'',score:0}], size:12, buildTime:90, solveTime:60, fog:false, builder:0, solver:1, round:0, lastBuilder:-1, mode:'build', rsize:41, rtime:180, rOrder:[0,1], rIdx:0, rRes:[] };
 let N, grid, start, goal, phase = '', tool = 'wall', paintVal = 1, painting = false;
 let pos, trail, seen, steps, timer = null, endAt = 0, lastLeft = -1;
 let cs = 30, dpr = 1;
 const cv = $('cv'), ctx = cv.getContext('2d');
 
 // ---------- שמירה ----------
-function save(){ try{ localStorage.setItem('mazeBattle', JSON.stringify({names:S.players.map(p=>p.name),size:S.size,buildTime:S.buildTime,solveTime:S.solveTime,fog:S.fog})) }catch(e){} }
+function save(){ try{ localStorage.setItem('mazeBattle', JSON.stringify({names:S.players.map(p=>p.name),size:S.size,buildTime:S.buildTime,solveTime:S.solveTime,fog:S.fog,rsize:S.rsize,rtime:S.rtime})) }catch(e){} }
 function load(){ try{ const d = JSON.parse(localStorage.getItem('mazeBattle')); if(!d) return;
   $('name0').value = d.names[0]||''; $('name1').value = d.names[1]||'';
-  Object.assign(S, {size:d.size, buildTime:d.buildTime, solveTime:d.solveTime, fog:d.fog}); }catch(e){} }
+  Object.assign(S, {size:d.size, buildTime:d.buildTime, solveTime:d.solveTime, fog:d.fog, rsize:d.rsize||41, rtime:d.rtime||180}); }catch(e){} }
 
 // ---------- צלילים ----------
 let ac = null;
@@ -201,6 +217,8 @@ function buildOptions(){
   options('opt-size', [[8,'קטן 8×8'],[12,'בינוני 12×12'],[16,'גדול 16×16'],[20,'ענק 20×20']], 'size');
   options('opt-build', [[60,'דקה'],[90,'דקה וחצי'],[120,'2 דקות'],[180,'3 דקות']], 'buildTime');
   options('opt-solve', [[30,'30 שניות'],[60,'דקה'],[90,'דקה וחצי'],[120,'2 דקות']], 'solveTime');
+  options('opt-rsize', [[21,'בינוני 21×21'],[31,'גדול 31×31'],[41,'ענק כפול 41×41']], 'rsize');
+  options('opt-rtime', [[120,'2 דקות'],[180,'3 דקות'],[300,'5 דקות'],[600,'10 דקות']], 'rtime');
   options('opt-fog', [[false,'☀️ רגיל'],[true,'🌑 חשוך']], 'fog');
 }
 
@@ -229,6 +247,8 @@ function chooseScreen(){
   [0,1].forEach(i => { const b = $('pick'+i); b.textContent = '🔨 ' + nm(i); b.style.background = COLORS[i];
     b.onclick = () => { beep(700); S.builder = i; S.lastBuilder = i;
       handoff('🙈', `${nm(i)} בונה!`, `${nm(other(i))}, תסתובב/י ואל תציץ/י! יש ${S.buildTime} שניות לבנייה.`, 'מתחילים לבנות 🔨', startBuild); }; });
+  [0,1].forEach(i => { const b = $('rpick'+i); b.textContent = '🏃 ' + nm(i); b.style.background = COLORS[i];
+    b.onclick = () => { beep(700); startReady(i); }; });
   $('choose-hint').textContent = S.lastBuilder >= 0 ? `טיפ: בסיבוב הקודם בנה ${nm(S.lastBuilder)}, אז עכשיו תורו של ${nm(other(S.lastBuilder))} 😉` : '';
   show('s-choose');
 }
@@ -249,8 +269,9 @@ function tick(){
 
 // ---------- מבוך ----------
 const K = (r,c) => r*N + c;
-function bfs(){
-  const prev = new Int32Array(N*N).fill(-1), sk = K(start.r,start.c), gk = K(goal.r,goal.c);
+function bfs(from){
+  from = from || start;
+  const prev = new Int32Array(N*N).fill(-1), sk = K(from.r,from.c), gk = K(goal.r,goal.c);
   const q = [sk]; prev[sk] = sk;
   for (let i = 0; i < q.length; i++){
     const k = q[i]; if (k === gk) break;
@@ -270,7 +291,7 @@ function fitCanvas(boardId){
   $(boardId).appendChild(cv);
   const reserve = phase === 'build' ? 250 : phase === 'solve' ? 290 : 330;
   const w = Math.min(window.innerWidth - 28, 640), h = Math.max(240, window.innerHeight - reserve);
-  cs = Math.max(12, Math.floor(Math.min(w, h) / N));
+  cs = Math.max(N > 25 ? 8 : 12, Math.floor(Math.min(w, h) / N));
   dpr = window.devicePixelRatio || 1;
   cv.style.width = cv.style.height = cs*N + 'px';
   cv.width = cv.height = Math.round(cs*N*dpr);
@@ -287,7 +308,7 @@ function draw(){
   if (!grid) return;
   ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.fillStyle = '#f6f2e6'; ctx.fillRect(0,0,cs*N,cs*N);
-  const solverColor = COLORS[other(S.builder)];
+  const solverColor = COLORS[S.solver];
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++){
     const k = K(r,c), x = c*cs, y = r*cs;
     if (phase === 'solve' && S.fog && !seen.has(k)){ ctx.fillStyle = '#14142a'; ctx.fillRect(x,y,cs,cs); continue; }
@@ -325,6 +346,7 @@ function cellAt(e){
 
 // ---------- בנייה ----------
 function startBuild(){
+  S.mode = 'build'; S.solver = other(S.builder);
   N = S.size; grid = new Uint8Array(N*N); start = {r:0,c:0}; goal = {r:N-1,c:N-1}; trail = null;
   phase = 'build'; setTool('wall');
   $('build-title').innerHTML = `🔨 <span style="color:${COLORS[S.builder]}">${nm(S.builder)}</span> בונה`;
@@ -361,6 +383,7 @@ function builderBlocked(){
   pos = {...start}; trail = new Set();
   S.players[s].score += 50;
   $('res-emoji').textContent = '🚧'; $('res-title').textContent = 'אופס! המבוך נחסם ואין דרך ליעד';
+  showBoard(true);
   $('res-points').innerHTML = `<div class="pts">${nm(s)}: <b>+50</b> 🎁</div><div class="pts">${nm(S.builder)}: <b>+0</b></div>`;
   sadSound(); show('s-result'); fitCanvas('board-result');
 }
@@ -369,11 +392,11 @@ function builderBlocked(){
 function reveal(){ for (let dr=-2; dr<=2; dr++) for (let dc=-2; dc<=2; dc++){ const r=pos.r+dr, c=pos.c+dc; if (r>=0&&c>=0&&r<N&&c<N) seen.add(K(r,c)); } }
 function startSolve(){
   phase = 'solve'; pos = {...start}; steps = 0; trail = new Set([K(pos.r,pos.c)]); seen = new Set(); reveal();
-  const s = other(S.builder);
+  const s = S.solver;
   $('solve-title').innerHTML = `🏃 <span style="color:${COLORS[s]}">${nm(s)}</span> פותר/ת`;
   $('steps').textContent = 'צעדים: 0';
   show('s-solve'); fitCanvas('board-solve');
-  startTimer(S.solveTime, () => endSolve(false));
+  startTimer(S.mode === 'ready' ? S.rtime : S.solveTime, () => endSolve(false));
 }
 function move(dr, dc){
   if (phase !== 'solve') return;
@@ -384,7 +407,9 @@ function move(dr, dc){
   if (r === goal.r && c === goal.c) endSolve(true);
 }
 function endSolve(solved){
+  if (S.mode === 'ready') return endReady(solved);
   const left = timeLeft(); stopTimer(); phase = 'reveal';
+  showBoard(true);
   const s = other(S.builder), b = S.builder, len = bfs().length - 1;
   let sp, bp, lines;
   if (solved){
@@ -402,6 +427,64 @@ function endSolve(solved){
   S.players[s].score += sp; S.players[b].score += bp;
   $('res-points').innerHTML = lines.map(l => `<div class="pts">${l}</div>`).join('') + `<div style="opacity:.8;margin-top:6px">${steps} צעדים</div>`;
   setTimeout(() => { show('s-result'); fitCanvas('board-result'); }, solved ? 500 : 0);
+}
+
+// ---------- מבוך מוכן ----------
+function genMaze(n){
+  const g = new Uint8Array(n*n).fill(1), m = (n-1)/2;
+  const stack = [[0,0]], vis = new Uint8Array(m*m); vis[0] = 1; g[1*n+1] = 0;
+  while (stack.length){
+    const [r,c] = stack[stack.length-1];
+    const nb = [[1,0],[-1,0],[0,1],[0,-1]].map(([dr,dc]) => [r+dr,c+dc,dr,dc]).filter(([a,b]) => a>=0&&b>=0&&a<m&&b<m&&!vis[a*m+b]);
+    if (!nb.length){ stack.pop(); continue; }
+    const [a,b,dr,dc] = nb[Math.floor(Math.random()*nb.length)];
+    vis[a*m+b] = 1; g[(2*r+1+dr)*n + (2*c+1+dc)] = 0; g[(2*a+1)*n + (2*b+1)] = 0; stack.push([a,b]);
+  }
+  // פותחים כמה קירות כדי שיהיו גם לולאות ודרכים מבלבלות
+  for (let i = 0; i < m*m*0.06; i++){
+    const r = 1 + Math.floor(Math.random()*(n-2)), c = 1 + Math.floor(Math.random()*(n-2));
+    if (g[r*n+c] && ((r%2===1 && c%2===0) || (r%2===0 && c%2===1))) g[r*n+c] = 0;
+  }
+  return g;
+}
+function startReady(first){
+  S.mode = 'ready'; S.rOrder = [first, other(first)]; S.rIdx = 0; S.rRes = [];
+  N = S.rsize; grid = genMaze(N); start = {r:1,c:1}; goal = {r:N-2,c:N-2};
+  readyHandoff();
+}
+function readyHandoff(){
+  const p = S.rOrder[S.rIdx], o = other(p); S.solver = p;
+  handoff('🗺️', `${nm(p)}, תורך לפתור את המבוך הענק!`,
+    `יש לך ${Math.round(S.rtime/60*10)/10} דקות. ${nm(o)}, ${S.rIdx === 0 ? 'אל תציץ/י! אחר כך זה תורך באותו מבוך 🙈' : 'עכשיו אפשר לעודד 📣'}`,
+    'קדימה! 🚀', startSolve);
+}
+function endReady(solved){
+  const left = timeLeft(); stopTimer(); phase = 'reveal';
+  const p = S.solver, total = bfs().length - 1;
+  let pts, line;
+  if (solved){ pts = 50 + left*2; line = `${nm(p)} הגיע/ה ליעד! <b>+${pts}</b> (50 + ${left*2} על ${left} שניות שנשארו)`; fanfare(); confetti(); }
+  else {
+    const remain = bfs(pos).length - 1, prog = Math.max(0, 1 - remain/total);
+    pts = Math.round(40*prog);
+    line = `${nm(p)} עבר/ה ${Math.round(prog*100)}% מהדרך: <b>+${pts}</b>`; sadSound();
+  }
+  S.players[p].score += pts; S.rRes.push({p, solved, left, pts, line, steps});
+  const first = S.rIdx === 0;
+  $('res-emoji').textContent = solved ? '🎉' : '⏰';
+  $('res-title').textContent = solved ? `${nm(p)} יצא/ה מהמבוך!` : 'נגמר הזמן!';
+  let html = S.rRes.map(r => `<div class="pts">${r.line}</div>`).join('');
+  if (!first){
+    const [a,b] = S.rRes, fa = a.solved ? a.left : -1, fb = b.solved ? b.left : -1;
+    if (fa !== fb && Math.max(fa,fb) >= 0){ const w = fa > fb ? a : b; S.players[w.p].score += 25; html += `<div class="pts">⚡ בונוס מהירות ל${nm(w.p)}: <b>+25</b></div>`; }
+  }
+  $('res-points').innerHTML = html + `<div style="opacity:.8;margin-top:6px">${steps} צעדים</div>`;
+  showBoard(!first);
+  $('btn-next').textContent = first ? `עכשיו תור של ${nm(other(p))} ➡️` : 'סיבוב הבא ➡️';
+  setTimeout(() => { show('s-result'); if (!first) fitCanvas('board-result'); }, solved ? 500 : 0);
+}
+function showBoard(on){
+  $('board-result').style.display = $('res-hint').style.display = on ? '' : 'none';
+  if (!on) $('btn-next').textContent = 'סיבוב הבא ➡️';
 }
 
 // ---------- קונפטי ----------
@@ -430,7 +513,9 @@ $('btn-start').onclick = () => {
   S.players.forEach(p => p.score = 0); S.round = 0; S.lastBuilder = -1;
   save(); beep(700); chooseScreen();
 };
-$('btn-next').onclick = () => { beep(700); chooseScreen(); };
+$('btn-next').onclick = () => { beep(700);
+  if (S.mode === 'ready' && S.rIdx === 0){ S.rIdx = 1; readyHandoff(); }
+  else { $('btn-next').textContent = 'סיבוב הבא ➡️'; chooseScreen(); } };
 $('btn-end1').onclick = $('btn-end2').onclick = finalScreen;
 $('btn-again').onclick = () => { S.players.forEach(p => p.score = 0); S.round = 0; S.lastBuilder = -1; chooseScreen(); };
 $('btn-settings').onclick = () => { buildOptions(); show('s-setup'); };
