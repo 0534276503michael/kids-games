@@ -18,8 +18,13 @@ const TEMPLATE = `
 <div class="screen gscreen" id="sk-play" style="max-width:1100px">
   <div class="spread">
     <h2 id="sk-title">🚀 כבישי החלל</h2>
-    <button class="ghost xbtn" id="sk-exit">🌍 חזרה לעולם</button>
+    <div class="row">
+      <button class="xbtn" id="sk-full">⛶ מסך מלא</button>
+      <button class="ghost xbtn" id="sk-exit">🌍 חזרה לעולם</button>
+    </div>
   </div>
+  <div class="sk-stage" id="sk-stage">
+  <button class="sk-unfull" id="sk-unfull" aria-label="יציאה ממסך מלא">✕</button>
   <div class="sk-frame" id="sk-frame-box"></div>
   <p id="sk-toast" class="pts" style="min-height:1.4em"></p>
   <div class="sk-pad" id="sk-pad">
@@ -38,6 +43,7 @@ const TEMPLATE = `
       <button data-k="enter" aria-label="בחירה">✔️</button>
       <button data-k="back" aria-label="חזרה">↩️</button>
     </div>
+  </div>
   </div>
   <div class="card rules" style="font-size:.95em">
     <b>🎮 איך משחקים</b>: נוסעים קדימה כל הזמן. <b>רווח</b> = קפיצה, <b>חיצים ימינה ושמאלה</b> = לזוז, <b>חץ למעלה/למטה</b> = מהר/לאט.
@@ -103,11 +109,41 @@ export function mount(root, ctx){
   window.addEventListener('message', onMessage);
 
   $('sk-frame-box').addEventListener('click', focusGame);
+
+  // מסך מלא: במחשב ובאנדרואיד דרך Fullscreen API. באייפון אין תמיכה, אז ממלאים את החלון עם CSS
+  const stage = $('sk-stage');
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  function setFull(on){
+    stage.classList.toggle('full', on);
+    document.body.classList.toggle('sk-noscroll', on);
+    $('sk-full').textContent = on ? '⛶ יציאה ממסך מלא' : '⛶ מסך מלא';
+    setTimeout(focusGame, 100);
+  }
+  async function enterFull(){
+    beep(600);
+    const req = stage.requestFullscreen || stage.webkitRequestFullscreen;
+    if (req){ try{ await req.call(stage); setFull(true); return; }catch(e){} }
+    setFull(true);
+  }
+  function exitFull(){
+    beep(500);
+    if (fsEl()){ (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+    setFull(false);
+  }
+  const onFsChange = () => { if (!fsEl() && stage.classList.contains('full')) setFull(false); };
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
+  $('sk-full').onclick = () => stage.classList.contains('full') ? exitFull() : enterFull();
+  $('sk-unfull').onclick = exitFull;
   $('sk-exit').onclick = $('sk-who-back').onclick = () => { beep(500); ctx.exit(); };
 
   chooseDriver();
   return () => {
     window.removeEventListener('message', onMessage);
+    document.removeEventListener('fullscreenchange', onFsChange);
+    document.removeEventListener('webkitfullscreenchange', onFsChange);
+    if (fsEl()) try{ (document.exitFullscreen || document.webkitExitFullscreen).call(document); }catch(e){}
+    document.body.classList.remove('sk-noscroll');
     clearTimeout(toastTimer);
     if (frame){ try{ frame.src = 'about:blank'; }catch(e){} frame.remove(); frame = null; }
   };
