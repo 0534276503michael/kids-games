@@ -6,6 +6,7 @@ import { beep, fanfare, sadSound, confetti } from '../../core/fx.js';
 
 const TEMPLATE = `
 <div class="screen gscreen" id="mz-choose">
+  <div class="topnav"><button class="ghost xbtn" data-exit>🌍 לעולם</button></div>
   <h2 id="mz-choose-title"></h2>
   <div class="card" style="text-align:center">
     <h2>🗺️ מבוך מוכן</h2>

@@ -6,18 +6,18 @@ import { STORIES } from './stories.js';
 
 const TEMPLATE = `
 <div class="screen gscreen" id="rd-who">
+  <div class="topnav"><button class="ghost xbtn" id="rd-who-back">🌍 לעולם</button></div>
   <h1>📖 הבנת הנקרא</h1>
   <p>מי קורא עכשיו?</p>
   <div class="row" id="rd-who-list"></div>
-  <button class="ghost" id="rd-who-back">🌍 חזרה לעולם</button>
 </div>
 
 <div class="screen gscreen" id="rd-list">
+  <div class="topnav"><button class="ghost xbtn" id="rd-list-back">🌍 לעולם</button></div>
   <h1>📖 הבנת הנקרא</h1>
   <p id="rd-list-sub"></p>
   <div class="games" id="rd-stories"></div>
   <p id="rd-voice-note" style="opacity:.8"></p>
-  <button class="ghost" id="rd-list-back">🌍 חזרה לעולם</button>
 </div>
 
 <div class="screen gscreen" id="rd-read">

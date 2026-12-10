@@ -8,6 +8,7 @@ import { World } from './world.js';
 import { FamilyUI } from './family-ui.js';
 import { DevUI } from './dev-ui.js';
 import { AppSettings } from './app-settings.js';
+import { showReward } from './reward.js';
 
 // ---------- לוח הנקודות מופיע רק במסכי משחק ----------
 document.addEventListener('screen', e => {
@@ -50,6 +51,7 @@ Cloud.init({
   ready: fresh => FamilyUI.ready(fresh),
   noFamily: () => show('s-newfamily'),
   updated: () => FamilyUI.refresh(),
+  reward: r => showReward(r),
   signedOut: reason => {
     if (reason === 'start') return;               // פתיחה רגילה בלי חשבון: מסך הכניסה כבר מוצג
     $('login-note').textContent = reason === 'kidRemoved' ? 'ההורים שינו את הסיסמה. היכנסו שוב עם קוד המשפחה והסיסמה החדשה.' : '';

@@ -10,7 +10,7 @@ const msg = e => (e && (e.message || e.error_description)) || 'משהו השתב
 
 export const Cloud = {
   sb: null, user: null, member: null, isAdmin: false,
-  kids: [], items: [], owned: {}, bests: {},
+  kids: [], items: [], owned: {}, bests: {}, tasks: [], limits: {},
   flushing: false, claiming: false, fresh: false, handlers: {},
 
   // ---------- התחברות ----------
@@ -122,9 +122,9 @@ export const Cloud = {
   cacheKey(){ return 'kgFamily_' + this.member.family_id; },
   loadCache(){
     const c = store.get(this.cacheKey(), null);
-    if (c){ this.kids = c.kids || []; this.bests = c.bests || {}; this.items = c.items || []; this.owned = c.owned || {}; }
+    if (c){ this.kids = c.kids || []; this.bests = c.bests || {}; this.items = c.items || []; this.owned = c.owned || {}; this.tasks = c.tasks || []; this.limits = c.limits || {}; }
   },
-  saveCache(){ if (this.member) store.set(this.cacheKey(), { kids: this.kids, bests: this.bests, items: this.items, owned: this.owned }); },
+  saveCache(){ if (this.member) store.set(this.cacheKey(), { kids: this.kids, bests: this.bests, items: this.items, owned: this.owned, tasks: this.tasks, limits: this.limits }); },
   async load(){
     try{
       const [k, st, bs, w, it, own] = await Promise.all([
@@ -151,12 +151,26 @@ export const Cloud = {
       this.items = it.data;
       this.owned = {};
       own.data.forEach(o => (this.owned[o.kid_id] = this.owned[o.kid_id] || []).push(o.item_id));
+      await this.loadExtras();
       this.saveCache();
       this.handlers.updated?.(true);
     }catch(e){
       this.handlers.updated?.(false);
     }
   },
+  // משימות והגבלות זמן (אם הטבלאות עוד לא קיימות בשרת, פשוט אין)
+  async loadExtras(){
+    try{
+      const [t, l] = await Promise.all([
+        this.sb.from('kid_task_status').select('id,kid_id,game,goal,target,reward,repeat,note,created_at,progress,done').order('created_at'),
+        this.sb.from('kid_limits').select('kid_id,daily_minutes,session_minutes,break_minutes')
+      ]);
+      if (!t.error) this.tasks = t.data;
+      if (!l.error) this.limits = Object.fromEntries(l.data.map(x => [x.kid_id, x]));
+    }catch(e){}
+  },
+  tasksOf(kidId){ return this.tasks.filter(t => t.kid_id === kidId); },
+  hasLimits(kidId){ const l = this.limits[kidId]; return !!(l && (l.daily_minutes || l.session_minutes)); },
   kid(id){ return this.kids.find(k => k.id === id); },
   owns(kidId, itemId){ return (this.owned[kidId] || []).includes(itemId); },
 
@@ -186,6 +200,35 @@ export const Cloud = {
     const { error } = await this.sb.rpc('parent_adjust', { k: k.id, points_delta: points, coins_delta: coins, why: why || null });
     if (error) return msg(error);
     await this.load(); return null;
+  },
+
+  // ---------- משימות וזמן ----------
+  async addTask(k, t){
+    const { error } = await this.sb.rpc('add_kid_task', { k: k.id, g: t.game, gl: t.goal, tgt: t.target, rew: t.reward, rep: t.repeat, nt: t.note || null });
+    if (error) return msg(error);
+    await this.loadExtras(); this.saveCache(); return null;
+  },
+  async deleteTask(id){
+    const { error } = await this.sb.rpc('delete_kid_task', { task: id });
+    if (error) return msg(error);
+    this.tasks = this.tasks.filter(t => t.id !== id); this.saveCache(); return null;
+  },
+  async setLimits(k, daily, sess, brk){
+    const { error } = await this.sb.rpc('set_kid_limits', { k: k.id, daily, sess, brk });
+    if (error) return msg(error);
+    this.limits[k.id] = { kid_id: k.id, daily_minutes: daily, session_minutes: sess, break_minutes: brk }; this.saveCache(); return null;
+  },
+  async giveTime(k, minutes){
+    const { data, error } = await this.sb.rpc('give_play_time', { k: k.id, minutes });
+    return error ? { error: msg(error) } : { status: data };
+  },
+  // מצב הזמן של ילד. בלי חיבור: לא חוסמים (null)
+  async playStatus(kidId){
+    if (!this.hasLimits(kidId)) return null;
+    try{ const { data, error } = await this.sb.rpc('play_status', { k: kidId }); return error ? null : data; }catch(e){ return null; }
+  },
+  async playTick(kidId, secs){
+    try{ const { data, error } = await this.sb.rpc('play_tick', { k: kidId, seconds_played: secs }); return error ? null : data; }catch(e){ return null; }
   },
 
   // ---------- ילדים ----------
@@ -232,7 +275,16 @@ export const Cloud = {
       }
     }catch(e){}
     this.flushing = false;
-    if (sent) await this.refreshWallet();
+    if (sent){
+      const before = Object.fromEntries(this.kids.map(k => [k.id, k.coins || 0]));
+      const doneBefore = new Set(this.tasks.filter(t => t.done).map(t => t.id));
+      await this.refreshWallet();
+      await this.loadExtras(); this.saveCache();
+      const coins = {};
+      this.kids.forEach(k => { const d = (k.coins || 0) - (before[k.id] ?? (k.coins || 0)); if (d > 0) coins[k.id] = d; });
+      const tasks = this.tasks.filter(t => t.done && !doneBefore.has(t.id));
+      if (Object.keys(coins).length || tasks.length) this.handlers.reward?.({ coins, tasks });
+    }
     this.handlers.updated?.(true);
     if (this.queue().length && navigator.onLine) setTimeout(() => this.flush(), 15000);
   },

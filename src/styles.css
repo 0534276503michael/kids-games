@@ -227,3 +227,50 @@ body.sk-noscroll{overflow:hidden}
 .dsub>summary::before{content:'◀ ';font-size:.7em;opacity:.7}
 .dsub[open]>summary::before{content:'▼ '}
 .dsub[open]{padding-bottom:8px}
+
+/* ניווט: כפתור חזרה תמיד למעלה */
+.topnav{display:flex;justify-content:flex-end;width:100%;min-height:42px}
+/* כפתור מסוכן */
+button.danger{background:#e53935;color:#fff;margin-top:6px}
+.err{color:#ff8a80;min-height:1.2em;margin:6px 0}
+
+/* משימות */
+.tasks{width:100%;display:flex;flex-direction:column;gap:8px}
+.tasks h3{margin:4px 0}
+.task{background:var(--panel);border-radius:14px;padding:10px 12px;box-shadow:0 4px 0 #0004;text-align:right}
+.dbody .task{background:#0002;box-shadow:none}
+.task .tk-top{display:flex;gap:8px;align-items:center}
+.task .tk-txt{flex:1;font-weight:bold}
+.task .tk-rew{background:#ffd54f33;color:var(--accent);border-radius:999px;padding:2px 10px;font-weight:bold;white-space:nowrap}
+.task .tk-bar{height:10px;background:#0004;border-radius:999px;overflow:hidden;margin:8px 0 4px}
+.task .tk-bar i{display:block;height:100%;background:linear-gradient(90deg,#66bb6a,#ffd54f);border-radius:999px;transition:width .5s}
+.task .tk-sub{font-size:.9em;opacity:.8}
+.task.done{opacity:.75}
+.task.done .tk-bar i{background:#66bb6a}
+.tag.task-tag{background:#ffd54f;color:#222}
+.kid-time{margin:6px 0 0;font-weight:bold;min-height:1em}
+
+/* הורים: כרטיס ילד כולו כפתור */
+button.pkid{color:#fff;text-align:right;font-size:1em;cursor:pointer;width:100%}
+button.pkid .grow{flex:1}
+.pk-meta{opacity:.8;font-size:.9em;margin-top:2px}
+.pkid .chev{font-size:2em;opacity:.6}
+.pk-head{display:flex;gap:14px;align-items:center;text-align:right}
+.pk-head .nm{font-size:1.5em;font-weight:bold}
+.pk-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:10px;text-align:right}
+.pk-form label{display:flex;flex-direction:column;gap:4px;font-weight:bold;font-size:.95em;margin:0}
+.pk-form input,.pk-form select{font-size:1.05em;padding:8px 10px;border-radius:10px;border:none;font-family:inherit;width:100%;box-sizing:border-box}
+.pk-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+/* הודעה קופצת */
+.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#222c;color:#fff;padding:12px 20px;border-radius:14px;font-weight:bold;z-index:60;box-shadow:0 6px 20px #0006;animation:tin .3s;max-width:90vw;text-align:center}
+.toast.out{opacity:0;transition:opacity .5s}
+@keyframes tin{from{transform:translate(-50%,-20px);opacity:0}}
+
+/* חגיגת מטבעות */
+.reward{position:fixed;left:50%;top:24%;transform:translate(-50%,-50%);background:linear-gradient(160deg,#ffd54f,#ffb300);color:#3e2700;padding:16px 26px;border-radius:22px;font-weight:bold;font-size:1.35em;z-index:61;box-shadow:0 10px 30px #0008;text-align:center;pointer-events:none;animation:rpop .45s cubic-bezier(.2,1.6,.4,1);display:flex;flex-direction:column;gap:6px;max-width:90vw}
+.reward.big{font-size:1.2em;background:linear-gradient(160deg,#a5d6a7,#ffd54f)}
+.reward.out{opacity:0;transform:translate(-50%,-80%);transition:all .6s}
+@keyframes rpop{from{transform:translate(-50%,-50%) scale(.3);opacity:0}}
+.coinfly{position:fixed;top:45%;font-size:2em;z-index:62;pointer-events:none;animation:cfly 1.5s ease-in forwards}
+@keyframes cfly{0%{transform:translate(0,0) scale(.6);opacity:0}15%{opacity:1;transform:translate(calc(var(--dx)*.3),-30px) scale(1.2)}100%{transform:translate(var(--dx),-45vh) scale(.5);opacity:0}}

@@ -9,10 +9,10 @@ const KEY = { left: 37, up: 38, right: 39, down: 40, jump: 32, enter: 13, back: 
 
 const TEMPLATE = `
 <div class="screen gscreen" id="sk-who">
+  <div class="topnav"><button class="ghost xbtn" id="sk-who-back">🌍 לעולם</button></div>
   <h1>🚀 כבישי החלל</h1>
   <p>מי נוהג עכשיו?</p>
   <div class="row" id="sk-who-list"></div>
-  <button class="ghost" id="sk-who-back">🌍 חזרה לעולם</button>
 </div>
 
 <div class="screen gscreen" id="sk-play" style="max-width:1100px">

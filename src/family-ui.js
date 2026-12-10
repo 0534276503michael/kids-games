@@ -5,11 +5,22 @@ import { Cloud } from './cloud.js';
 import { World } from './world.js';
 import { avatar } from './avatar.js';
 import { DevUI } from './dev-ui.js';
+import { PlayTime, showTimeout, fmtLeft } from './playtime.js';
+import { taskCard, taskGames } from './tasks.js';
 
 const MODE_LABEL = { build: '🔨 בנה מבוך', solve: '🏃 פתר מבוך שבנו לו', ready: '🗺️ מבוך מוכן', bonus: '⚡ בונוס מהירות', play: '🎮 שיחק', adjust: '✏️ עריכת הורים' };
 const COIN_LABEL = { purchase: '🛒 קנה', parent: '✏️ עריכת מטבעות', daily: '🎁 מתנה יומית' };
 const CATS = [['hat', '🎩 כובעים'], ['pet', '🐾 חיות'], ['bg', '🖼️ רקעים']];
 const isPin = v => /^[0-9]{4,8}$/.test(v);
+// מה מצב הזמן, במילים
+function timeText(st, kid = false){
+  if (!st) return '';
+  if (st.blocked) return st.reason === 'daily' ? '🌙 נגמר זמן המשחק להיום.' : `🧃 בהפסקה עד ${new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit' }).format(new Date(st.wait_until))}.`;
+  const parts = [];
+  if (st.daily_left !== null && st.daily_left !== undefined) parts.push(`${fmtLeft(st.daily_left)} להיום`);
+  if (st.session_left !== null && st.session_left !== undefined) parts.push(`${fmtLeft(st.session_left)} עד ההפסקה`);
+  return parts.length ? (kid ? '⏳ נשארו לך ' : '⏳ נשארו ') + parts.join(' · ') : '';
+}
 
 export const FamilyUI = {
   current: null,        // המסך הנוכחי, כדי לרענן אותו כשמגיעים נתונים
@@ -28,6 +39,7 @@ export const FamilyUI = {
     else if (this.current === 'parent') this.renderParent();
     else if (this.current === 'kid') this.renderKid();
     else if (this.current === 'shop') this.renderShop();
+    else if (this.current === 'pkid') this.renderPKid(false);
     World.refresh();
   },
 
@@ -68,6 +80,9 @@ export const FamilyUI = {
         validate: v => Cloud.checkKidPassword(k, v) });
       if (ok === null || !this.together) return;
     }
+    const stop = await PlayTime.blocked([k.id]);
+    if (stop){ await ask({ title: `⏳ ${k.name} לא יכול/ה להצטרף עכשיו`, text: timeText(stop.status) }); return; }
+    if (!this.together) return;
     this.together.add(k.id); beep(800); this.renderHome();
   },
   togetherBtn(){
@@ -105,13 +120,21 @@ export const FamilyUI = {
     const card = (icon, title, desc, fn) => el('button', { class: 'game', onclick: () => { beep(700); fn(); } },
       el('div', { class: 'gi' }, icon), el('div', { class: 'gt' }, title), el('div', { class: 'gd' }, desc));
     $('kid-menu').replaceChildren(
-      card('🌍', 'לשחק', 'כל המשחקים בעולם. כל 10 נקודות = מטבע.', () => {
+      card('🌍', 'לשחק', 'כל המשחקים בעולם. כל 10 נקודות = מטבע.', async () => {
+        const stop = await PlayTime.blocked([k.id]);
+        if (stop) return showTimeout(k, stop.status, () => this.showKid(k.id));
         this.current = 'world';
         World.open([{ id: k.id, name: k.name, color: k.color, score: 0 }], { cloud: true, onBack: () => this.showKid(k.id) });
       }),
       card('🛒', 'החנות', 'כובעים, חיות ורקעים לדמות שלך.', () => this.showShop('hat')),
       card('📜', 'מה עשיתי', 'כל המשחקים, הנקודות והקניות שלך.', () => this.history(k.id, () => this.showKid(k.id))));
-    $('kid-exit').textContent = Cloud.isKidDevice ? '🚪 התנתקות' : '🏠 חזרה לבית';
+    // משימות מההורים: קודם הפתוחות
+    const tasks = Cloud.tasksOf(k.id).slice().sort((a, b) => a.done - b.done);
+    $('kid-tasks').replaceChildren(...(tasks.length ? [el('h3', {}, '📋 המשימות שלי'), ...tasks.map(t => taskCard(t))] : []));
+    // כמה זמן משחק נשאר
+    $('kid-time').textContent = '';
+    if (Cloud.hasLimits(k.id)) Cloud.playStatus(k.id).then(st => { if (st && this.kidId === k.id) $('kid-time').textContent = timeText(st, true); });
+    $('kid-exit').textContent = Cloud.isKidDevice ? '🚪 התנתקות' : '🏠 חזרה';
     $('kid-exit').onclick = async () => {
       beep(500);
       if (!Cloud.isKidDevice) return this.showHome();
@@ -165,18 +188,15 @@ export const FamilyUI = {
     $('btn-dev').hidden = !Cloud.isAdmin;
     const box = $('par-kids'); box.innerHTML = '';
     Cloud.kids.forEach(k => {
-      const b = (txt, fn, ghost = true) => el('button', { class: ghost ? 'ghost' : '', onclick: () => fn(k) }, txt);
-      box.appendChild(el('div', { class: 'pkid' },
+      const open = Cloud.tasksOf(k.id).filter(t => !t.done).length, lim = Cloud.limits[k.id];
+      const limTxt = lim && (lim.daily_minutes || lim.session_minutes)
+        ? '⏳ ' + [lim.daily_minutes && `${lim.daily_minutes} דק׳ ביום`, lim.session_minutes && `${lim.session_minutes} ברצף`].filter(Boolean).join(' · ') : '⏳ בלי הגבלה';
+      box.appendChild(el('button', { class: 'pkid', onclick: () => { beep(600); this.showPKid(k.id); } },
         el('div', { class: 'top' }, avatar(k, Cloud.items, 64),
-          el('div', {}, el('div', { class: 'nm', style: { color: k.color } }, k.name),
+          el('div', { class: 'grow' }, el('div', { class: 'nm', style: { color: k.color } }, k.name),
             el('div', {}, `⭐ ${k.total} · 🪙 ${k.coins || 0} · 🎮 ${k.games}`),
-            el('div', { style: { opacity: .8, fontSize: '.95em' } }, k.has_password ? '🔑 יש סיסמה' : '🔓 בלי סיסמה'))),
-        el('div', { class: 'acts' },
-          b('✏️ נקודות ומטבעות', x => this.adjust(x), false),
-          b('🔑 סיסמה', x => this.password(x)),
-          b('📜', x => this.history(x.id, () => this.showParent())),
-          b('🖊️ שם', x => this.rename(x)),
-          b('🗑️', x => this.remove(x)))));
+            el('div', { class: 'pk-meta' }, `${k.has_password ? '🔑' : '🔓'} · 📋 ${open ? open + ' משימות פתוחות' : 'אין משימות'} · ${limTxt}`)),
+          el('span', { class: 'chev' }, '‹'))));
     });
     const used = new Set(Cloud.kids.map(k => k.color));
     if (used.has(this.newColor)) this.newColor = COLORS.find(c => !used.has(c)) || COLORS[Cloud.kids.length % COLORS.length];
@@ -185,6 +205,69 @@ export const FamilyUI = {
     const q = Cloud.queue().length;
     $('sync-note').textContent = q ? `⏳ ${q} תוצאות ממתינות לסנכרון, יישלחו כשיהיה אינטרנט` : '';
   },
+  // ---------- הורים: הכרטיס של ילד ----------
+  pkId: null,
+  showPKid(id){ this.pkId = id; this.current = 'pkid'; this.renderPKid(true); show('s-pkid'); },
+  renderPKid(fresh){
+    const k = Cloud.kid(this.pkId); if (!k) return this.showParent();
+    $('pk-title').textContent = `👧 ${k.name}`;
+    $('pk-head').replaceChildren(avatar(k, Cloud.items, 72), el('div', {},
+      el('div', { class: 'nm', style: { color: k.color } }, k.name),
+      el('div', {}, `⭐ ${k.total} נקודות · 🪙 ${k.coins || 0} מטבעות · 🎮 ${k.games} משחקים`),
+      el('div', { style: { opacity: .8 } }, k.has_password ? '🔑 יש סיסמה' : '🔓 בלי סיסמה')));
+    // משימות
+    const tasks = Cloud.tasksOf(k.id);
+    $('pk-sum-tasks').textContent = tasks.length ? `${tasks.filter(t => !t.done).length} פתוחות · ${tasks.filter(t => t.done).length} הושלמו` : 'אין';
+    $('pk-tasks').replaceChildren(...(tasks.length ? tasks.map(t => taskCard(t, el('button', { class: 'ghost xbtn', 'aria-label': 'מחיקה', onclick: () => this.delTask(t) }, '✕')))
+      : [el('p', { style: { opacity: .75 } }, 'עוד אין משימות. משימה שהושלמה נותנת לילד את הפרס אוטומטית.')]));
+    if (fresh){
+      $('tk-game').replaceChildren(...taskGames().map(([v, t]) => el('option', { value: v }, t)));
+      $('tk-err').textContent = $('lim-err').textContent = '';
+      const l = Cloud.limits[k.id] || {};
+      $('lim-daily').value = l.daily_minutes || ''; $('lim-sess').value = l.session_minutes || ''; $('lim-break').value = l.break_minutes || '';
+    }
+    const l = Cloud.limits[k.id];
+    $('pk-sum-time').textContent = Cloud.hasLimits(k.id) ? [l.daily_minutes && `${l.daily_minutes} דק׳ ביום`, l.session_minutes && `${l.session_minutes} ברצף, הפסקה ${l.break_minutes}`].filter(Boolean).join(' · ') : 'בלי הגבלה';
+    $('pk-time-now').textContent = '';
+    if (Cloud.hasLimits(k.id)) Cloud.playStatus(k.id).then(st => { if (st && this.pkId === k.id) $('pk-time-now').textContent = `היום שיחק/ה ${fmtLeft(st.used_today)}. ` + timeText(st); });
+  },
+  async addTask(){
+    const k = Cloud.kid(this.pkId); if (!k) return;
+    const target = parseInt($('tk-target').value, 10), reward = $('tk-reward').value.trim() === '' ? 0 : parseInt($('tk-reward').value, 10);
+    if (!(target >= 1 && target <= 10000)){ $('tk-err').textContent = 'כמה פעמים / נקודות: מספר בין 1 ל-10000'; return; }
+    if (!(reward >= 0 && reward <= 500)){ $('tk-err').textContent = 'הפרס: בין 0 ל-500 מטבעות'; return; }
+    $('tk-add').disabled = true;
+    const err = await Cloud.addTask(k, { game: $('tk-game').value, goal: $('tk-goal').value, target, reward, repeat: $('tk-repeat').value, note: clean($('tk-note').value) });
+    $('tk-add').disabled = false;
+    $('tk-err').textContent = err || '';
+    if (!err){ beep(800); $('tk-note').value = ''; this.renderPKid(false); }
+  },
+  async delTask(t){
+    const ok = await ask({ title: 'למחוק את המשימה?', text: 'פרסים שכבר התקבלו נשארים אצל הילד.', ok: 'מחיקה' });
+    if (!ok) return;
+    const err = await Cloud.deleteTask(t.id);
+    if (err) await ask({ title: 'לא נמחקה', text: err });
+    this.renderPKid(false);
+  },
+  async saveLimits(){
+    const k = Cloud.kid(this.pkId); if (!k) return;
+    const num = (id, max) => { const v = $(id).value.trim(); if (v === '') return null; const n = parseInt(v, 10); return n >= 1 && n <= max ? n : NaN; };
+    const daily = num('lim-daily', 1440), sess = num('lim-sess', 600), brk = num('lim-break', 1440);
+    if ([daily, sess, brk].some(Number.isNaN)){ $('lim-err').textContent = 'רק מספרים שלמים של דקות (או ריק = בלי הגבלה)'; return; }
+    if (sess && !brk){ $('lim-err').textContent = 'כשמגבילים דקות ברצף, צריך לקבוע גם כמה דקות הפסקה'; return; }
+    $('lim-save').disabled = true;
+    const err = await Cloud.setLimits(k, daily, sess, sess ? brk : null);
+    $('lim-save').disabled = false;
+    $('lim-err').textContent = err || '';
+    if (!err){ beep(800); this.renderPKid(false); }
+  },
+  async giftTime(){
+    const k = Cloud.kid(this.pkId); if (!k) return;
+    const r = await Cloud.giveTime(k, 15);
+    if (r.error){ $('lim-err').textContent = r.error; return; }
+    beep(800); $('lim-err').textContent = ''; this.renderPKid(false);
+  },
+
   async addKid(){
     const name = clean($('new-kid').value);
     if (!name){ $('new-kid').focus(); return; }
@@ -199,21 +282,21 @@ export const FamilyUI = {
     if (!clean(v) || clean(v) === k.name) return;
     const err = await Cloud.renameKid(k, v);
     if (err) await ask({ title: 'השינוי לא נשמר', text: err });
-    this.renderParent();
+    this.refresh();
   },
   async remove(k){
     const ok = await ask({ title: `למחוק את ${k.name}?`, text: `כל ${k.total} הנקודות, ${k.coins || 0} המטבעות, הפריטים, השיאים וההיסטוריה של ${k.name} יימחקו, ואי אפשר לשחזר אותם.`, ok: 'מחיקה' });
     if (!ok) return;
     const err = await Cloud.removeKid(k);
-    if (err) await ask({ title: 'המחיקה לא הצליחה', text: err });
-    this.renderParent();
+    if (err){ await ask({ title: 'המחיקה לא הצליחה', text: err }); return; }
+    this.showParent();
   },
   async password(k){
     const v = await askForm({ title: `🔑 הסיסמה של ${k.name}`, ok: 'שמירה',
       text: (k.has_password ? 'אפשר לקבוע סיסמה חדשה, או להשאיר ריק כדי לבטל את הסיסמה. ' : 'סיסמה של 4 תווים לפחות. ') + 'שינוי סיסמה מנתק את הילד מהמכשירים שלו.',
       fields: [{ key: 'p', label: 'סיסמה', type: 'text', max: 20 }],
       validate: async v => (v.p && v.p.length < 4) ? 'לפחות 4 תווים' : await Cloud.setKidPassword(k, v.p) });
-    if (v) this.renderParent();
+    if (v) this.refresh();
   },
   async adjust(k){
     const num = s => (s === '' ? 0 : Number(s));
@@ -228,7 +311,7 @@ export const FamilyUI = {
         if (!p && !c) return 'כתבו כמה להוסיף או להוריד';
         return await Cloud.adjust(k, p, c, v.why);
       } });
-    if (v){ beep(800); this.renderParent(); }
+    if (v){ beep(800); this.refresh(); }
   },
   async invite(){
     beep(600);
@@ -321,6 +404,17 @@ export const FamilyUI = {
     $('btn-invite').onclick = () => this.invite();
     $('btn-pin').onclick = () => this.changePin();
     $('btn-hist').onclick = () => this.history(null, () => this.showParent());
+    const pk = fn => () => { const k = Cloud.kid(this.pkId); if (k) fn(k); };
+    $('pk-back').onclick = () => { beep(500); this.showParent(); };
+    $('pk-adjust').onclick = pk(k => this.adjust(k));
+    $('pk-pass').onclick = pk(k => this.password(k));
+    $('pk-rename').onclick = pk(k => this.rename(k));
+    $('pk-hist').onclick = pk(k => this.history(k.id, () => this.showPKid(k.id)));
+    $('pk-remove').onclick = pk(k => this.remove(k));
+    $('tk-add').onclick = () => this.addTask();
+    $('tk-goal').onchange = () => { $('tk-target-l').textContent = $('tk-goal').value === 'plays' ? 'כמה פעמים' : 'כמה נקודות'; $('tk-target').value = $('tk-goal').value === 'plays' ? '3' : '100'; };
+    $('lim-save').onclick = () => this.saveLimits();
+    $('lim-gift').onclick = () => this.giftTime();
     $('btn-dev').onclick = () => { beep(600); this.current = 'dev'; DevUI.open(() => this.showParent()); };
     $('shop-back').onclick = () => { beep(500); this.showKid(this.kidId); };
     $('btn-logout').onclick = async () => {

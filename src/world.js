@@ -6,6 +6,7 @@ import { beep } from './core/fx.js';
 import { Cloud } from './cloud.js';
 import { GAMES } from './games/registry.js';
 import { AppSettings } from './app-settings.js';
+import { PlayTime, showTimeout } from './playtime.js';
 
 export const World = {
   players: [], cloud: false, game: null, unmount: null,
@@ -34,10 +35,13 @@ export const World = {
     GAMES.filter(g => (!AppSettings.isDisabled(g.id) || Cloud.isAdmin) && (!group || g.multi)).forEach(g => {
       const off = AppSettings.isDisabled(g.id);
       const tooFew = !g.soon && this.players.length < (g.minPlayers || 1);
+      // משימות פתוחות של מי שמשחק עכשיו, במשחק הזה
+      const open = this.cloud && !g.soon ? Cloud.tasks.filter(t => !t.done && (t.game === g.id || t.game === 'any') && this.players.some(p => p.id === t.kid_id)) : [];
       box.appendChild(el('button', { class: 'game' + (g.soon ? ' soon' : ''), onclick: () => this.launch(g), ...(g.soon ? { 'aria-disabled': 'true' } : {}) },
         el('div', { class: 'gi' }, g.icon),
         el('div', { class: 'gt' }, g.title),
         el('div', { class: 'gd' }, g.desc),
+        open.length ? el('span', { class: 'tag task-tag' }, `📋 ${open.length > 1 ? open.length + ' משימות' : 'משימה'}`) : null,
         g.soon ? el('span', { class: 'tag' }, 'בקרוב') : off ? el('span', { class: 'tag' }, '🔒 כבוי למשתמשים') : tooFew ? el('span', { class: 'tag' }, `צריך ${g.minPlayers} ילדים`) : null));
     });
     $('world-note').textContent = (group ? `🎮 משחק משותף של ${this.players.length} ילדים: מוצגים רק משחקים לכמה ילדים. ` : '') + (this.cloud ? 'כל 10 נקודות = מטבע 🪙 (עד 100 מטבעות ביום בכל משחק)' : 'במשחק בלי חשבון המטבעות לא נשמרים. התחברו עם Google כדי לצבור אותם.');
@@ -50,11 +54,17 @@ export const World = {
     if (this.players.length < (g.minPlayers || 1)){ beep(150, .1, 'sawtooth'); return; }
     if (this.players.length > 1 && !g.multi){ beep(150, .1, 'sawtooth'); return; }
     beep(700);
+    const ids = this.cloud ? this.players.map(p => p.id).filter(Boolean) : [];
+    const stop = ids.length ? await PlayTime.blocked(ids) : null;
+    if (stop) return showTimeout(stop.kid, stop.status, () => { this.render(); show('s-world'); });
     const mod = await g.load();
     this.game = g;
     this.players.forEach(p => p.score = 0);
     const root = $('game-root'); root.innerHTML = '';
     this.unmount = mod.mount(root, this.ctx(g));
+    root.querySelectorAll('[data-exit]').forEach(b => b.onclick = () => { beep(500); this.exit(); });
+    // נגמר הזמן באמצע משחק: סוגרים את המשחק ומראים למה
+    if (ids.length) PlayTime.start(ids, (kid, st) => { this.close(); showTimeout(kid, st, () => { this.render(); show('s-world'); }); });
   },
 
   ctx(g){
@@ -88,13 +98,14 @@ export const World = {
     };
   },
 
-  exit(){
+  close(){
+    PlayTime.stop();
     try{ this.unmount?.(); }catch(e){}
     this.unmount = null; this.game = null;
     $('game-root').innerHTML = '';
     if (this.cloud) Cloud.load();
-    this.render(); show('s-world');
   },
+  exit(){ this.close(); this.render(); show('s-world'); },
 
   scorebar(){
     const bar = $('scorebar'); bar.innerHTML = '';

@@ -138,13 +138,67 @@
 
 <!-- האזור האישי של ילד -->
 <div class="screen" id="s-kid">
+  <div class="topnav"><button class="ghost xbtn" id="kid-exit"></button></div>
   <div class="kid-hero">
     <div id="kid-avatar"></div>
     <h1 id="kid-name"></h1>
     <div class="row" id="kid-stats"></div>
   </div>
+  <p id="kid-time" class="kid-time"></p>
+  <div id="kid-tasks" class="tasks"></div>
   <div class="games" id="kid-menu"></div>
-  <button class="ghost" id="kid-exit"></button>
+</div>
+
+<!-- נגמר הזמן / הפסקה -->
+<div class="screen" id="s-timeout">
+  <div class="emoji" id="to-emoji">🧃</div>
+  <h1 id="to-title"></h1>
+  <p id="to-text" style="max-width:520px"></p>
+  <p id="to-count" class="pts"></p>
+  <button class="big" id="to-back">חזרה</button>
+</div>
+
+<!-- הורים: הכרטיס של ילד אחד -->
+<div class="screen" id="s-pkid">
+  <div class="spread">
+    <h2 id="pk-title"></h2>
+    <button class="ghost xbtn" id="pk-back">חזרה</button>
+  </div>
+  <div class="card pk-head" id="pk-head"></div>
+  <details class="card dsec" id="pk-sec-tasks"><summary><span class="dt">📋 משימות</span><span class="dsum" id="pk-sum-tasks"></span></summary><div class="dbody">
+    <div id="pk-tasks" class="tasks"></div>
+    <h3 style="margin:14px 0 6px">➕ משימה חדשה</h3>
+    <div class="pk-form">
+      <label>משחק<select id="tk-game"></select></label>
+      <label>מה צריך<select id="tk-goal"><option value="plays">לשחק כמה פעמים</option><option value="points">לצבור נקודות</option></select></label>
+      <label><span id="tk-target-l">כמה פעמים</span><input id="tk-target" inputmode="numeric" maxlength="5" value="3"></label>
+      <label>פרס 🪙 (לא חובה)<input id="tk-reward" inputmode="numeric" maxlength="3" value="10"></label>
+      <label>תדירות<select id="tk-repeat"><option value="once">פעם אחת</option><option value="daily">כל יום</option></select></label>
+      <label>הסבר לילד (לא חובה)<input id="tk-note" maxlength="40" placeholder="למשל: לתרגל קריאה"></label>
+    </div>
+    <p class="err" id="tk-err"></p>
+    <button id="tk-add">➕ הוספת המשימה</button>
+  </div></details>
+  <details class="card dsec" id="pk-sec-time"><summary><span class="dt">⏳ זמן משחק</span><span class="dsum" id="pk-sum-time"></span></summary><div class="dbody">
+    <p id="pk-time-now" style="opacity:.9"></p>
+    <div class="pk-form">
+      <label>דקות ביום<input id="lim-daily" inputmode="numeric" maxlength="4" placeholder="בלי הגבלה"></label>
+      <label>דקות ברצף<input id="lim-sess" inputmode="numeric" maxlength="3" placeholder="בלי הגבלה"></label>
+      <label>הפסקה בין רצף לרצף (דקות)<input id="lim-break" inputmode="numeric" maxlength="4" placeholder="למשל 15"></label>
+    </div>
+    <p style="opacity:.75;font-size:.95em">הזמן נספר רק בתוך משחק (לא בחנות ובתפריטים). שדה ריק = בלי הגבלה. אחרי הפסקה הרצף מתחיל מחדש.</p>
+    <p class="err" id="lim-err"></p>
+    <div class="row"><button id="lim-save">💾 שמירה</button><button class="ghost" id="lim-gift">🎁 עוד 15 דקות להיום</button></div>
+  </div></details>
+  <div class="card">
+    <div class="pk-acts">
+      <button id="pk-adjust">✏️ נקודות ומטבעות</button>
+      <button class="ghost" id="pk-pass">🔑 סיסמה</button>
+      <button class="ghost" id="pk-rename">🖊️ שינוי שם</button>
+      <button class="ghost" id="pk-hist">📜 היסטוריה</button>
+    </div>
+  </div>
+  <button class="danger" id="pk-remove">🗑️ מחיקת הילד</button>
 </div>
 
 <!-- חנות -->
@@ -172,6 +226,7 @@
 
 <!-- אורחים: מי משחק -->
 <div class="screen" id="s-guest">
+  <div class="topnav"><button class="ghost xbtn" id="btn-guest-back">חזרה</button></div>
   <h1>🎮 מי משחק?</h1>
   <div class="card">
     <label>👧👦 שמות הילדים (1 עד 6)</label>
@@ -180,19 +235,18 @@
   </div>
   <div class="row">
     <button class="big" id="btn-guest-go">לעולם המשחקים 🌍</button>
-    <button class="ghost" id="btn-guest-back">חזרה</button>
   </div>
 </div>
 
 <!-- העולם -->
 <div class="screen" id="s-world">
+  <div class="topnav"><button class="ghost xbtn" id="btn-world-back"></button></div>
   <div class="world-head">
     <h1>🌍 עולם המשחקים</h1>
     <div class="party" id="party"></div>
   </div>
   <div class="games" id="games"></div>
   <p id="world-note" style="opacity:.75"></p>
-  <div class="row"><button class="ghost" id="btn-world-back"></button></div>
 </div>
 
 <!-- כאן המשחק מצייר את המסכים שלו -->
