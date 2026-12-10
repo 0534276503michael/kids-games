@@ -16,8 +16,11 @@ export const GAMES = [
     desc: 'הקלאסיקה משנות ה-90: נוסעים בחלל וקופצים בין קטעי מסלול. רווח קופץ, חיצים מזיזים.',
     load: () => import('./skyroads/skyroads.js')
   },
+  {
+    id: 'memory', icon: '🃏', title: 'זיכרון', minPlayers: 1,
+    desc: 'מחפשים זוגות: חיות, אגדות, חלל, אוכל ותחבורה. לבד או כמה ילדים בתורות.',
+    load: () => import('./memory/memory.js')
+  },
   { id: 'math', icon: '➕', title: 'חשבון מהיר', soon: true, desc: 'תרגילים בזמן, ברמות שעולות לאט לאט.' },
-  { id: 'memory', icon: '🃏', title: 'זיכרון', soon: true, desc: 'זוגות קלפים. אפשר גם עם תמונות של המשפחה.' },
-  { id: 'robot', icon: '🤖', title: 'תכנת את הרובוט', soon: true, desc: 'מסדרים פקודות כדי להוביל רובוט ליעד.' },
-  { id: 'shop', icon: '🛒', title: 'החנות', soon: true, desc: 'קונים פריטים לדמות עם המטבעות שצברתם.' }
+  { id: 'robot', icon: '🤖', title: 'תכנת את הרובוט', soon: true, desc: 'מסדרים פקודות כדי להוביל רובוט ליעד.' }
 ];
