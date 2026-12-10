@@ -5,7 +5,7 @@ import { store } from '../../core/store.js';
 import { beep, fanfare, sadSound, confetti } from '../../core/fx.js';
 
 const TEMPLATE = `
-<div class="screen game" id="mz-choose">
+<div class="screen gscreen" id="mz-choose">
   <h2 id="mz-choose-title"></h2>
   <div class="card" style="text-align:center">
     <h2>🗺️ מבוך מוכן</h2>
@@ -43,14 +43,14 @@ const TEMPLATE = `
   <button class="big" id="mz-settings-done">שמירה ✔️</button>
 </div>
 
-<div class="screen game" id="mz-handoff">
+<div class="screen gscreen" id="mz-handoff">
   <div class="emoji" id="ho-emoji"></div>
   <h2 id="ho-title"></h2>
   <p id="ho-text"></p>
   <button class="big" id="ho-btn"></button>
 </div>
 
-<div class="screen game" id="mz-build">
+<div class="screen gscreen" id="mz-build">
   <div class="row"><h2 id="build-title"></h2><div class="timer"></div></div>
   <div class="row">
     <button class="tool sel" data-tool="wall">🧱 קיר</button>
@@ -63,7 +63,7 @@ const TEMPLATE = `
   <div class="row"><span class="status" id="path-status"></span><button id="btn-done">✅ סיימתי!</button></div>
 </div>
 
-<div class="screen game" id="mz-solve">
+<div class="screen gscreen" id="mz-solve">
   <div class="row"><h2 id="solve-title"></h2><div class="timer"></div></div>
   <div class="board" id="board-solve"></div>
   <div class="row">
@@ -75,7 +75,7 @@ const TEMPLATE = `
   </div>
 </div>
 
-<div class="screen game" id="mz-result">
+<div class="screen gscreen" id="mz-result">
   <div class="emoji" id="res-emoji"></div>
   <h2 id="res-title"></h2>
   <div class="board" id="board-result"></div>
@@ -84,7 +84,7 @@ const TEMPLATE = `
   <div class="row"><button class="big" id="btn-next">סיבוב הבא ➡️</button><button class="ghost" id="mz-end2">🏆 סיום המשחק</button></div>
 </div>
 
-<div class="screen game" id="mz-final">
+<div class="screen gscreen" id="mz-final">
   <div class="emoji">🏆</div>
   <h1 id="final-title"></h1>
   <div class="card" id="final-scores" style="text-align:center;font-size:1.4em"></div>

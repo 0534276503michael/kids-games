@@ -7,11 +7,11 @@ export const MAXP = 6;
 export const clean = n => String(n || '').replace(/[<>&"']/g, '').trim().slice(0, 14);
 export const mins = s => s < 60 ? `${s} שניות` : s === 60 ? 'דקה' : `${s / 60} דקות`;
 
-// מסך במשחק מסומן במחלקה game, ואז מופיע לוח הנקודות למעלה
+// מסך במשחק מסומן במחלקה gscreen, ואז מופיע לוח הנקודות למעלה
 export function show(id){
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
   const el = $(id);
-  document.dispatchEvent(new CustomEvent('screen', { detail: { id, game: !!el && el.classList.contains('game') } }));
+  document.dispatchEvent(new CustomEvent('screen', { detail: { id, game: !!el && el.classList.contains('gscreen') } }));
   window.scrollTo(0, 0);
 }
 
