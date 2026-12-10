@@ -29,7 +29,9 @@ export const World = {
         kid ? el('span', { class: 'coin' }, `🪙 ${kid.coins || 0}`) : null));
     });
     const box = $('games'); box.innerHTML = '';
-    GAMES.filter(g => !AppSettings.isDisabled(g.id) || Cloud.isAdmin).forEach(g => {
+    // כמה ילדים ביחד: רק משחקים שבנויים לתורות / קרב
+    const group = this.players.length > 1;
+    GAMES.filter(g => (!AppSettings.isDisabled(g.id) || Cloud.isAdmin) && (!group || g.multi)).forEach(g => {
       const off = AppSettings.isDisabled(g.id);
       const tooFew = !g.soon && this.players.length < (g.minPlayers || 1);
       box.appendChild(el('button', { class: 'game' + (g.soon ? ' soon' : ''), onclick: () => this.launch(g), ...(g.soon ? { 'aria-disabled': 'true' } : {}) },
@@ -38,7 +40,7 @@ export const World = {
         el('div', { class: 'gd' }, g.desc),
         g.soon ? el('span', { class: 'tag' }, 'בקרוב') : off ? el('span', { class: 'tag' }, '🔒 כבוי למשתמשים') : tooFew ? el('span', { class: 'tag' }, `צריך ${g.minPlayers} ילדים`) : null));
     });
-    $('world-note').textContent = this.cloud ? 'כל 10 נקודות = מטבע 🪙 (עד 100 מטבעות ביום בכל משחק)' : 'במשחק בלי חשבון המטבעות לא נשמרים. התחברו עם Google כדי לצבור אותם.';
+    $('world-note').textContent = (group ? `🎮 משחק משותף של ${this.players.length} ילדים: מוצגים רק משחקים לכמה ילדים. ` : '') + (this.cloud ? 'כל 10 נקודות = מטבע 🪙 (עד 100 מטבעות ביום בכל משחק)' : 'במשחק בלי חשבון המטבעות לא נשמרים. התחברו עם Google כדי לצבור אותם.');
     $('btn-world-back').textContent = this.cloud ? '👨‍👩‍👧 לאזור המשפחה' : '🚪 יציאה';
     $('btn-world-back').onclick = () => { beep(500); this.onBack?.(); };
   },
@@ -46,6 +48,7 @@ export const World = {
   async launch(g){
     if (g.soon){ beep(300, .08); return; }
     if (this.players.length < (g.minPlayers || 1)){ beep(150, .1, 'sawtooth'); return; }
+    if (this.players.length > 1 && !g.multi){ beep(150, .1, 'sawtooth'); return; }
     beep(700);
     const mod = await g.load();
     this.game = g;

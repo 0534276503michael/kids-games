@@ -2,7 +2,7 @@
 // משחק חדש = תיקייה חדשה ב-src/games ושורה כאן. ראו docs/ARCHITECTURE.md
 export const GAMES = [
   {
-    id: 'maze', icon: '🧩', title: 'קרב מבוכים', minPlayers: 1,
+    id: 'maze', icon: '🧩', title: 'קרב מבוכים', minPlayers: 1, multi: true,
     desc: 'בונים מבוך לאחים או פותרים מבוך ענק. מתכננים, זוכרים, לא מתייאשים.',
     load: () => import('./maze/maze.js')
   },
@@ -17,7 +17,7 @@ export const GAMES = [
     load: () => import('./skyroads/skyroads.js')
   },
   {
-    id: 'memory', icon: '🃏', title: 'זיכרון', minPlayers: 1,
+    id: 'memory', icon: '🃏', title: 'זיכרון', minPlayers: 1, multi: true,
     desc: 'מחפשים זוגות: חיות, אגדות, חלל, אוכל ותחבורה. לבד או כמה ילדים בתורות.',
     load: () => import('./memory/memory.js')
   },
