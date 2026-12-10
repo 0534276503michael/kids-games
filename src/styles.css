@@ -124,3 +124,21 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
 .item .in{font-weight:bold;font-size:1.1em}
 .item button{font-size:1em;padding:8px 14px}
 .tab.sel{background:var(--accent);color:#222}
+
+/* הבנת הנקרא */
+.story-font,.story-text{font-family:"Noto Sans Hebrew","Arial Hebrew","Segoe UI",Arial,sans-serif}
+.story-text{font-size:1.75em;line-height:2.1;text-align:right}
+.story-text .w{cursor:pointer;border-radius:8px;padding:0 2px;transition:background .15s}
+.story-text .w:hover{background:#ffffff22}
+.story-text .w.on{background:var(--accent);color:#222}
+.scene{width:100%;height:clamp(150px,30vh,240px);border-radius:22px;box-shadow:0 6px 0 #0004;position:relative;overflow:hidden}
+.scene span{position:absolute;line-height:1;filter:drop-shadow(0 6px 0 #0003)}
+.scene .sc0{font-size:clamp(70px,14vh,110px);right:14%;bottom:12%}
+.scene .sc1{font-size:clamp(60px,12vh,96px);left:50%;top:50%;transform:translate(-50%,-50%)}
+.scene .sc2{font-size:clamp(50px,10vh,80px);left:12%;top:14%}
+.answers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;width:100%}
+.ans{background:var(--panel);color:#fff;font-size:1.45em;padding:16px 14px;text-align:center}
+.ans.right{background:#2e7d32}
+.ans.wrong{background:#c62828;opacity:.8}
+.ans:disabled{opacity:1}
+.ans.wrong:disabled{opacity:.7}

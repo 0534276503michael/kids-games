@@ -6,6 +6,11 @@ export const GAMES = [
     desc: 'בונים מבוך לאחים או פותרים מבוך ענק. מתכננים, זוכרים, לא מתייאשים.',
     load: () => import('./maze/maze.js')
   },
+  {
+    id: 'reading', icon: '📖', title: 'הבנת הנקרא', minPlayers: 1,
+    desc: 'סיפורים קצרים עם ניקוד ותמונות, ושאלות בסוף. לוחצים על מילה ושומעים אותה.',
+    load: () => import('./reading/reading.js')
+  },
   { id: 'math', icon: '➕', title: 'חשבון מהיר', soon: true, desc: 'תרגילים בזמן, ברמות שעולות לאט לאט.' },
   { id: 'memory', icon: '🃏', title: 'זיכרון', soon: true, desc: 'זוגות קלפים. אפשר גם עם תמונות של המשפחה.' },
   { id: 'robot', icon: '🤖', title: 'תכנת את הרובוט', soon: true, desc: 'מסדרים פקודות כדי להוביל רובוט ליעד.' },
