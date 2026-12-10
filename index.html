@@ -98,6 +98,7 @@
   </div>
   <button class="big" id="btn-kidsmode">👧 למצב ילדים</button>
   <div class="kids" id="par-kids"></div>
+  <details class="card dsec"><summary><span class="dt">📊 השבוע שלנו</span><span class="dsum" id="par-week-sum"></span></summary><div class="dbody" id="par-week"></div></details>
   <div class="card">
     <label for="new-kid">➕ ילד חדש</label>
     <div class="prow"><input type="text" id="new-kid" maxlength="14" placeholder="שם או כינוי"><button id="btn-addkid">הוסף</button></div>
@@ -150,6 +151,7 @@
     <h1 id="kid-name"></h1>
     <div class="row" id="kid-stats"></div>
   </div>
+  <div class="row" id="kid-daily"></div>
   <p id="kid-time" class="kid-time"></p>
   <div id="kid-tasks" class="tasks"></div>
   <div class="games" id="kid-menu"></div>
@@ -218,6 +220,7 @@
     <div class="coin" id="shop-coins" style="font-size:1.6em"></div>
   </div>
   <div class="row" id="shop-tabs"></div>
+  <p id="shop-note" style="opacity:.8;margin:0"></p>
   <div class="items" id="shop-items"></div>
 </div>
 
@@ -251,12 +254,14 @@
     <h1>🌍 עולם המשחקים</h1>
     <div class="party" id="party"></div>
   </div>
-  <div class="games" id="games"></div>
+  <div class="games world-games" id="games"></div>
+  <div class="soon-row" id="games-soon"></div>
   <p id="world-note" style="opacity:.75"></p>
 </div>
 
 <!-- כאן המשחק מצייר את המסכים שלו -->
 <div id="game-root" style="display:contents"></div>
+<button id="mute" class="mute" aria-label="צלילים">🔊</button>
 
 <!-- חלון שאלה -->
 <div class="modal" id="modal" hidden>

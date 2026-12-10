@@ -200,7 +200,7 @@ export function mount(root, ctx){
     stop();
     const n = story.questions.length, all = firstTry === n;
     if (all) score += 20;
-    ctx.award(who, score, { mode: 'play', level: STORIES.indexOf(story) + 1, solved: all });
+    ctx.award(who, score, { mode: 'play', level: STORIES.indexOf(story) + 1, solved: all, key: 'story-' + story.id });
     const key = 'story-' + story.id, best = ctx.best(who, key);
     if (score > best) ctx.setBest(who, key, score);
     $('rd-done-emoji').textContent = all ? '🏆' : firstTry >= n / 2 ? '🎉' : '💪';

@@ -141,6 +141,7 @@ export function mount(root, ctx){
     if (next) S.round++;
     $('mz-choose-title').textContent = `🧩 קרב מבוכים · סיבוב ${S.round}`;
     const n = P.length, box = $('mz-build-box');
+    box.style.display = n < 2 ? 'none' : '';   // לבד אין "בונים ופותרים"
     box.innerHTML = '<h2>🔨 בונים ופותרים</h2>';
     if (n < 2){
       box.appendChild(el('p', {}, 'צריך לפחות 2 ילדים כדי שאחד יבנה ואחר יפתור 🙂'));

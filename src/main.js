@@ -2,7 +2,7 @@
 import './styles.css';
 import { $, COLORS, MAXP, clean, show, el } from './core/ui.js';
 import { store } from './core/store.js';
-import { beep } from './core/fx.js';
+import { beep, isMuted, setMuted } from './core/fx.js';
 import { Cloud } from './cloud.js';
 import { World } from './world.js';
 import { FamilyUI } from './family-ui.js';
@@ -12,7 +12,9 @@ import { showReward } from './reward.js';
 
 // ---------- לוח הנקודות מופיע רק במסכי משחק ----------
 document.addEventListener('screen', e => {
-  $('scorebar').classList.toggle('on', e.detail.game);
+  // לוח הנקודות רק כשמשחקים כמה ילדים; לבד הנקודות מופיעות במסך הסיום
+  $('scorebar').classList.toggle('on', e.detail.game && World.players.length > 1);
+  $('mute').hidden = e.detail.id === 'sk-play';   // בכבישי החלל הכפתור מפריע לשליטה
   if (e.detail.game) World.scorebar();
 });
 
@@ -63,6 +65,11 @@ const start = Cloud.init({
 if (start === 'ready') FamilyUI.ready(false);
 else if (start === 'none' || !start) show('s-login');
 else setTimeout(() => { if ($('s-loading').classList.contains('active')) show('s-login'); }, 10000);
+
+// ---------- השתקת צלילים ----------
+const muteIcon = () => { $('mute').textContent = isMuted() ? '🔇' : '🔊'; $('mute').title = isMuted() ? 'הצלילים כבויים' : 'הצלילים פועלים'; };
+$('mute').onclick = () => { setMuted(!isMuted()); muteIcon(); beep(700); };
+muteIcon();
 
 // ---------- התקנה למסך הבית ----------
 let installEvt = null;

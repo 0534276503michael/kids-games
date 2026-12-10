@@ -21,7 +21,7 @@ export const PlayTime = {
   },
   start(ids, onBlock){
     this.stop(false);
-    this.ids = ids.filter(id => Cloud.hasLimits(id));
+    this.ids = ids;   // זמן נספר לכל ילד (לסיכום השבועי), וחוסמים רק מי שיש לו הגבלה
     if (!this.ids.length) return;
     this.onBlock = onBlock; this.last = Date.now(); this.warned = {};
     this.timer = setInterval(() => this.tick(), EVERY);

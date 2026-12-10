@@ -2,6 +2,7 @@
 // ערכות נושא: חיות, אגדות וקסמים, חלל, אוכל, תחבורה, או הכול מעורבב.
 import { $, show, el } from '../../core/ui.js';
 import { beep, fanfare, confetti } from '../../core/fx.js';
+import { store } from '../../core/store.js';
 
 const THEMES = [
   { id: 'animals', icon: '🦁', name: 'חיות', cards: [['🐶','כלב'],['🐱','חתול'],['🦁','אריה'],['🐘','פיל'],['🦒','ג׳ירפה'],['🐵','קוף'],['🐼','פנדה'],['🐯','נמר'],['🐸','צפרדע'],['🐧','פינגווין'],['🦊','שועל'],['🐰','ארנב'],['🐻','דוב'],['🦓','זברה'],['🐢','צב'],['🦉','ינשוף']] },
@@ -60,14 +61,18 @@ const shuffle = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i-
 export function mount(root, ctx){
   root.innerHTML = TEMPLATE;
   const P = ctx.players, multi = P.length > 1;
-  let theme = THEMES[0], pairs = 8, first = 0;
+  // זוכרים את הבחירה האחרונה
+  const saved = store.get('kgMemory', {});
+  let theme = THEMES.find(t => t.id === saved.theme) || THEMES[0], pairs = SIZES.some(s => s[0] === saved.pairs) ? saved.pairs : 8, first = 0;
+  // 🏅 על ערכה שכבר הצלחתם בה (לבד)
+  const medal = t => !multi && SIZES.some(([n]) => ctx.best(0, `mem-${t.id}-${n}`) > 0);
   let deck = [], open = [], lock = false, turn = 0, found = [], moves = 0, misses = 0, startAt = 0, tick = null, done = 0;
 
   // ---------- הגדרות ----------
   function setup(){
     stopClock();
     $('mm-themes').replaceChildren(...THEMES.map(t => el('button', { class: 'theme' + (t === theme ? ' sel' : ''),
-      onclick: () => { beep(600); theme = t; setup(); } }, el('span', { class: 'ti' }, t.icon), t.name)));
+      onclick: () => { beep(600); theme = t; setup(); } }, el('span', { class: 'ti' }, t.icon), t.name + (medal(t) ? ' 🏅' : ''))));
     $('mm-sizes').replaceChildren(...SIZES.map(([n, label, sub]) => el('button', { class: 'opt' + (n === pairs ? ' sel' : ''),
       onclick: () => { beep(600); pairs = n; setup(); } }, `${label} · ${sub}`)));
     $('mm-order-wrap').style.display = multi ? '' : 'none';
@@ -80,7 +85,7 @@ export function mount(root, ctx){
 
   // ---------- משחק ----------
   function start(){
-    beep(700);
+    beep(700); store.set('kgMemory', { theme: theme.id, pairs });
     const pool = theme.cards || shuffle(THEMES.filter(t => t.cards).flatMap(t => t.cards));
     const chosen = shuffle(pool).slice(0, pairs);
     deck = shuffle(chosen.flatMap((c, i) => [{ id: i, icon: c[0], name: c[1] }, { id: i, icon: c[0], name: c[1] }]))
@@ -151,7 +156,7 @@ export function mount(root, ctx){
       // 10 לכל זוג + בונוס על מעט טעויות (המינימום האפשרי הוא תור אחד לכל זוג)
       const bonus = Math.max(0, pairs * 2 - misses) * 3;
       const pts = pairs * 10 + bonus;
-      ctx.award(0, pts, { mode: 'play', level: pairs, solved: true, left: s, steps: moves });
+      ctx.award(0, pts, { mode: 'play', level: pairs, solved: true, left: s, steps: moves, key: `mem-${theme.id}-${pairs}` });
       const key = `mem-${theme.id}-${pairs}`, best = ctx.best(0, key);
       if (pts > best) ctx.setBest(0, key, pts);
       $('mm-done-emoji').textContent = misses <= pairs / 2 ? '🏆' : '🎉';

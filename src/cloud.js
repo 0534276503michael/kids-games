@@ -10,7 +10,7 @@ const msg = e => (e && (e.message || e.error_description)) || 'משהו השתב
 
 export const Cloud = {
   sb: null, user: null, member: null, isAdmin: false,
-  kids: [], items: [], owned: {}, bests: {}, tasks: [], limits: {},
+  kids: [], items: [], owned: {}, bests: {}, tasks: [], limits: {}, daily: {},
   flushing: false, claiming: false, fresh: false, handlers: {},
 
   // ---------- התחברות ----------
@@ -144,9 +144,9 @@ export const Cloud = {
   cacheKey(){ return 'kgFamily_' + this.member.family_id; },
   loadCache(){
     const c = store.get(this.cacheKey(), null);
-    if (c){ this.kids = c.kids || []; this.bests = c.bests || {}; this.items = c.items || []; this.owned = c.owned || {}; this.tasks = c.tasks || []; this.limits = c.limits || {}; }
+    if (c){ this.kids = c.kids || []; this.bests = c.bests || {}; this.items = c.items || []; this.owned = c.owned || {}; this.tasks = c.tasks || []; this.limits = c.limits || {}; this.daily = c.daily || {}; }
   },
-  saveCache(){ if (this.member) store.set(this.cacheKey(), { kids: this.kids, bests: this.bests, items: this.items, owned: this.owned, tasks: this.tasks, limits: this.limits }); },
+  saveCache(){ if (this.member) store.set(this.cacheKey(), { kids: this.kids, bests: this.bests, items: this.items, owned: this.owned, tasks: this.tasks, limits: this.limits, daily: this.daily }); },
   async load(){
     try{
       const [k, st, bs, w, it, own] = await Promise.all([
@@ -183,12 +183,17 @@ export const Cloud = {
   // משימות והגבלות זמן (אם הטבלאות עוד לא קיימות בשרת, פשוט אין)
   async loadExtras(){
     try{
-      const [t, l] = await Promise.all([
+      const [t, l, gb, dy] = await Promise.all([
         this.sb.from('kid_task_status').select('id,kid_id,game,goal,target,reward,repeat,note,created_at,progress,done').order('created_at'),
-        this.sb.from('kid_limits').select('kid_id,daily_minutes,session_minutes,break_minutes')
+        this.sb.from('kid_limits').select('kid_id,daily_minutes,session_minutes,break_minutes'),
+        this.sb.from('kid_game_bests').select('kid_id,game,best_key,best'),
+        this.sb.from('kid_daily').select('kid_id,streak,played_today,games_today,daily_done')
       ]);
       if (!t.error) this.tasks = t.data;
       if (!l.error) this.limits = Object.fromEntries(l.data.map(x => [x.kid_id, x]));
+      // שיאים של כל המשחקים (חוץ מהמבוך, שיש לו תצוגה משלו)
+      if (!gb.error) gb.data.forEach(b => { const m = (this.bests[b.kid_id] = this.bests[b.kid_id] || {}), key = `${b.game}:${b.best_key}`; m[key] = Math.max(m[key] || 0, b.best); });
+      if (!dy.error) this.daily = Object.fromEntries(dy.data.map(x => [x.kid_id, x]));
     }catch(e){}
   },
   tasksOf(kidId){ return this.tasks.filter(t => t.kid_id === kidId); },
@@ -265,6 +270,15 @@ export const Cloud = {
     k.coins = data; (this.owned[k.id] = this.owned[k.id] || []).push(item.id);
     this.saveCache(); return null;
   },
+  async setBase(k, base){
+    const { data, error } = await this.sb.rpc('set_avatar_base', { k: k.id, b: base });
+    if (error) return msg(error);
+    k.avatar = data || {}; this.saveCache(); return null;
+  },
+  async week(){
+    const { data, error } = await this.sb.rpc('family_week');
+    return error ? { error: msg(error) } : { data: data || {} };
+  },
   async equip(k, cat, itemId){
     const { data, error } = await this.sb.rpc('equip_item', { k: k.id, cat, item: itemId });
     if (error) return msg(error);
@@ -289,7 +303,9 @@ export const Cloud = {
     try{
       const known = new Set(this.kids.map(k => k.id));
       const batch = q.slice(0, 200);
-      const { error } = await this.sb.from('results').insert(batch);
+      let { error } = await this.sb.from('results').insert(batch);
+      // שרת שעוד לא מכיר את עמודת השיא: שולחים בלעדיה
+      if (error && /best_key/.test(error.message || '')) ({ error } = await this.sb.from('results').insert(batch.map(({ best_key, ...x }) => x)));
       if (!error){ this.setQueue(this.queue().slice(batch.length)); sent = true; }
       else if (error.code === '23503' || error.code === '42501'){
         // תוצאות של ילד שנמחק בינתיים או שאין הרשאה אליו: מוותרים עליהן
