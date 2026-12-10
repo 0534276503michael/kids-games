@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>קרב מבוכים</title>
-<meta name="claude:search" content="משחק מבוכים לשני שחקנים: אחד בונה מבוך על לוח משבצות בזמן מוגבל והשני מנסה לפתור אותו, או ששניהם פותרים מבוך ענק שהמחשב מייצר. יש ניקוד תחרותי, מצב מבוך חשוך, צלילים וקונפטי. Two-player maze builder and solver party game for kids.">
+<meta name="claude:search" content="משחק מבוכים לשני שחקנים: אחד בונה מבוך על לוח משבצות בזמן מוגבל והשני מנסה לפתור אותו, או שכל אחד פותר מבוך ענק שהמחשב מייצר. יש ניקוד תחרותי, מצב מבוך חשוך, צלילים וקונפטי. Two-player maze builder and solver party game for kids.">
 <style>
 :root{--accent:#ffcc33;--panel:#2b3a66;}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -85,7 +85,7 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
       <li><b>הפותר הצליח:</b> הוא מקבל 50 + 2 נקודות על כל שנייה שנשארה. הבונה מקבל נקודה על כל שנייה שהפותר בזבז, ועוד נקודה על כל צעד באורך הדרך הקצרה ביותר.</li>
       <li><b>הפותר לא הספיק:</b> הבונה מקבל 100 + אורך הדרך הקצרה ביותר.</li>
       <li><b>הבונה חסם את הדרך:</b> הפותר מקבל 50 מתנה 😅</li>
-      <li><b>🗺️ מבוך מוכן:</b> המחשב מייצר מבוך ענק ושני השחקנים פותרים את אותו מבוך, אחד אחרי השני. מי שמגיע ליעד מקבל 50 + 2 על כל שנייה שנשארה. מי שלא הספיק מקבל עד 40 נקודות לפי כמה התקרב. הכי מהיר מקבל עוד 25 בונוס.</li>
+      <li><b>🗺️ מבוך מוכן:</b> המחשב מייצר מבוך ענק וכל שחקן מקבל בתורו מבוך אחר באותה רמת קושי. מי שמגיע ליעד מקבל 50 + 2 על כל שנייה שנשארה. מי שלא הספיק מקבל עד 40 נקודות לפי כמה התקרב. הכי מהיר מקבל עוד 25 בונוס.</li>
     </ul>
   </div>
   <button class="big" id="btn-start">יאללה, מתחילים! 🚀</button>
@@ -105,7 +105,7 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
   </div>
   <div class="card" style="text-align:center">
     <h2>🗺️ מבוך מוכן</h2>
-    <p>המחשב בונה מבוך ענק, ושניכם פותרים אותו. מי פותר ראשון?</p>
+    <p>המחשב בונה לכל אחד מבוך ענק משלו, באותה רמת קושי. מי פותר ראשון?</p>
     <div class="row">
       <button class="pbtn" id="rpick0"></button>
       <button class="pbtn" id="rpick1"></button>
@@ -447,15 +447,33 @@ function genMaze(n){
   }
   return g;
 }
+function deadEnds(g){
+  let n = 0;
+  for (let r = 1; r < N-1; r++) for (let c = 1; c < N-1; c++){
+    const k = r*N + c; if (g[k]) continue;
+    if (!g[k-1] + !g[k+1] + !g[k-N] + !g[k+N] === 1) n++;
+  }
+  return n;
+}
 function startReady(first){
   S.mode = 'ready'; S.rOrder = [first, other(first)]; S.rIdx = 0; S.rRes = [];
-  N = S.rsize; grid = genMaze(N); start = {r:1,c:1}; goal = {r:N-2,c:N-2};
+  N = S.rsize; start = {r:1,c:1}; goal = {r:N-2,c:N-2};
+  // מייצרים כמה מבוכים ובוחרים שניים שאורך הדרך שלהם הכי קרוב, כדי שהקושי יהיה שווה
+  const cands = [];
+  for (let i = 0; i < 16; i++){ grid = genMaze(N); cands.push({g:grid, len:bfs().length - 1, dead:deadEnds(grid)}); }
+  cands.sort((a,b) => a.len - b.len);
+  let best = 0, bestD = Infinity;
+  for (let i = 0; i < cands.length-1; i++){
+    const d = Math.abs(cands[i].len - cands[i+1].len) / cands[i].len + Math.abs(cands[i].dead - cands[i+1].dead) / Math.max(1, cands[i].dead);
+    if (d < bestD){ bestD = d; best = i; }
+  }
+  S.rMazes = [cands[best].g, cands[best+1].g];
   readyHandoff();
 }
 function readyHandoff(){
-  const p = S.rOrder[S.rIdx], o = other(p); S.solver = p;
+  const p = S.rOrder[S.rIdx], o = other(p); S.solver = p; grid = S.rMazes[S.rIdx];
   handoff('🗺️', `${nm(p)}, תורך לפתור את המבוך הענק!`,
-    `יש לך ${Math.round(S.rtime/60*10)/10} דקות. ${nm(o)}, ${S.rIdx === 0 ? 'אל תציץ/י! אחר כך זה תורך באותו מבוך 🙈' : 'עכשיו אפשר לעודד 📣'}`,
+    `יש לך ${Math.round(S.rtime/60*10)/10} דקות. ${nm(o)}, ${S.rIdx === 0 ? 'אחר כך תקבל/י מבוך אחר באותה רמת קושי 💪' : 'עכשיו אפשר לעודד 📣'}`,
     'קדימה! 🚀', startSolve);
 }
 function endReady(solved){
@@ -478,9 +496,9 @@ function endReady(solved){
     if (fa !== fb && Math.max(fa,fb) >= 0){ const w = fa > fb ? a : b; S.players[w.p].score += 25; html += `<div class="pts">⚡ בונוס מהירות ל${nm(w.p)}: <b>+25</b></div>`; }
   }
   $('res-points').innerHTML = html + `<div style="opacity:.8;margin-top:6px">${steps} צעדים</div>`;
-  showBoard(!first);
+  showBoard(true);
   $('btn-next').textContent = first ? `עכשיו תור של ${nm(other(p))} ➡️` : 'סיבוב הבא ➡️';
-  setTimeout(() => { show('s-result'); if (!first) fitCanvas('board-result'); }, solved ? 500 : 0);
+  setTimeout(() => { show('s-result'); fitCanvas('board-result'); }, solved ? 500 : 0);
 }
 function showBoard(on){
   $('board-result').style.display = $('res-hint').style.display = on ? '' : 'none';
