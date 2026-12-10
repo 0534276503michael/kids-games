@@ -4,11 +4,12 @@ import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { clean } from './core/ui.js';
 import { store } from './core/store.js';
+import { AppSettings } from './app-settings.js';
 
 const msg = e => (e && (e.message || e.error_description)) || 'משהו השתבש. נסו שוב בעוד רגע.';
 
 export const Cloud = {
-  sb: null, user: null, member: null,
+  sb: null, user: null, member: null, isAdmin: false,
   kids: [], items: [], owned: {}, bests: {},
   flushing: false, claiming: false, fresh: false, handlers: {},
 
@@ -20,13 +21,14 @@ export const Cloud = {
     try{
       this.sb = window.__kgTestClient || createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
     }catch(e){ handlers.offline?.(); return; }
+    AppSettings.load(this.sb);
     this.sb.auth.onAuthStateChange((ev, session) => setTimeout(() => this.onSession(ev, session), 0));
     window.addEventListener('online', () => this.flush());
   },
   async onSession(ev, session){
     if (this.claiming) return;            // באמצע כניסת ילד: מטפלים בזה ב-kidLogin
     const u = session ? session.user : null;
-    if (!u){ const had = !!this.user; this.user = null; this.member = null; this.handlers.signedOut?.(had ? null : 'start'); return; }
+    if (!u){ const had = !!this.user; this.user = null; this.member = null; this.isAdmin = false; this.handlers.signedOut?.(had ? null : 'start'); return; }
     if (this.user && this.user.id === u.id && this.member) return; // רענון טוקן
     this.user = u;
     await this.resolveMember();
@@ -45,6 +47,8 @@ export const Cloud = {
       return;
     }
     this.member = { ...m, family_name: clean(m.family_name) };
+    if (m.role === 'parent'){ const a = await this.sb.rpc('is_app_admin'); this.isAdmin = !a.error && a.data === true; }
+    else this.isAdmin = false;
     store.set('kgMember_' + this.user.id, this.member);
     this.loadCache();
     const fresh = this.fresh; this.fresh = false;
@@ -63,7 +67,7 @@ export const Cloud = {
   async signOut(){
     if (this.isKidDevice) await this.sb.rpc('leave_family_as_kid');
     await this.sb.auth.signOut();
-    this.user = null; this.member = null;
+    this.user = null; this.member = null; this.isAdmin = false;
   },
 
   // ---------- משפחה ----------
@@ -128,7 +132,7 @@ export const Cloud = {
         this.sb.from('kid_stats').select('id,total,games'),
         this.sb.from('kid_bests').select('kid_id,maze_size,best'),
         this.sb.from('kid_wallet').select('kid_id,coins'),
-        this.sb.from('shop_items').select('id,category,name,icon,style,price,sort').order('sort'),
+        this.sb.from('shop_items').select('id,category,name,icon,style,price,sort,active').order('sort'),
         this.sb.from('kid_items').select('kid_id,item_id')
       ]);
       const err = k.error || st.error || bs.error || w.error || it.error || own.error;

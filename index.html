@@ -12,6 +12,8 @@
 </head>
 <body>
 
+<div id="env-banner" hidden>🧪 גרסת בדיקה · <a href="https://kids-games-nine-kappa.vercel.app/">לאתר הראשי</a></div>
+<div id="announce" hidden><span id="announce-text"></span><button class="ghost xbtn" id="announce-x" aria-label="סגירה">✕</button></div>
 <div id="scorebar"></div>
 
 <!-- כניסה -->
@@ -103,11 +105,31 @@
       <button class="ghost" id="btn-invite">👥 הזמנת הורה שני</button>
       <button class="ghost" id="btn-pin">🔒 שינוי קוד הורים</button>
       <button class="ghost" id="btn-hist">📜 היסטוריה</button>
+      <button class="ghost" id="btn-dev" hidden>🛠️ אזור מפתח</button>
     </div>
     <p id="par-invite" style="opacity:.9"></p>
   </div>
   <p id="sync-note" style="opacity:.75"></p>
   <button class="ghost" id="btn-install2" style="display:none">📲 התקנה למסך הבית</button>
+</div>
+
+<!-- אזור מפתח -->
+<div class="screen" id="s-dev">
+  <div class="spread">
+    <h2>🛠️ אזור מפתח</h2>
+    <button class="ghost" id="dev-back">חזרה</button>
+  </div>
+  <div class="card" id="dev-env"></div>
+  <div class="card"><div class="spread"><h2>📊 סטטיסטיקות</h2><button class="ghost xbtn" id="dev-refresh">🔄 רענון</button></div><div id="dev-stats"></div></div>
+  <div class="card">
+    <h2>📢 הודעה לכל המשתמשים</h2>
+    <p style="opacity:.8">מופיעה בראש האתר אצל כולם (גם אורחים), עד שמוחקים אותה. כל משתמש יכול לסגור אותה אצלו.</p>
+    <div class="prow"><input type="text" id="dev-ann" maxlength="140" placeholder="למשל: 🎉 משחק חדש בעולם: כבישי החלל!"></div>
+    <div class="row"><button id="dev-ann-save">פרסום</button><button class="ghost" id="dev-ann-clear">מחיקת ההודעה</button></div>
+  </div>
+  <div class="card"><h2>🎮 משחקים</h2><p style="opacity:.8">משחק כבוי לא מופיע למשתמשים. אתה עדיין רואה אותו (עם תווית "כבוי") כדי לבדוק.</p><div id="dev-games"></div></div>
+  <div class="card"><h2>🛒 החנות</h2><p style="opacity:.8">שינוי נשמר בלחיצה על 💾. פריט כבוי נעלם מהחנות, אבל מי שכבר קנה אותו שומר אותו.</p><div id="dev-shop"></div></div>
+  <div class="card"><h2>👨‍👩‍👧 משפחות</h2><div id="dev-families"></div></div>
 </div>
 
 <!-- האזור האישי של ילד -->

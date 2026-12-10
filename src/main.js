@@ -6,6 +6,8 @@ import { beep } from './core/fx.js';
 import { Cloud } from './cloud.js';
 import { World } from './world.js';
 import { FamilyUI } from './family-ui.js';
+import { DevUI } from './dev-ui.js';
+import { AppSettings } from './app-settings.js';
 
 // ---------- לוח הנקודות מופיע רק במסכי משחק ----------
 document.addEventListener('screen', e => {
@@ -41,6 +43,9 @@ $('btn-guest-go').onclick = () => {
 // ---------- חשבון משפחה ----------
 $('btn-google').onclick = async () => { beep(700); const err = await Cloud.signIn(); if (err) $('login-note').textContent = 'ההתחברות לא הצליחה: ' + err; };
 FamilyUI.bind();
+DevUI.bind();
+AppSettings.onChange(() => World.refresh());
+AppSettings.renderBanner();
 Cloud.init({
   ready: fresh => FamilyUI.ready(fresh),
   noFamily: () => show('s-newfamily'),

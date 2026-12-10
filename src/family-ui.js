@@ -4,6 +4,7 @@ import { beep, fanfare } from './core/fx.js';
 import { Cloud } from './cloud.js';
 import { World } from './world.js';
 import { avatar } from './avatar.js';
+import { DevUI } from './dev-ui.js';
 
 const MODE_LABEL = { build: '🔨 בנה מבוך', solve: '🏃 פתר מבוך שבנו לו', ready: '🗺️ מבוך מוכן', bonus: '⚡ בונוס מהירות', play: '🎮 שיחק', adjust: '✏️ עריכת הורים' };
 const COIN_LABEL = { purchase: '🛒 קנה', parent: '✏️ עריכת מטבעות', daily: '🎁 מתנה יומית' };
@@ -123,7 +124,7 @@ export const FamilyUI = {
     $('shop-tabs').replaceChildren(...CATS.map(([c, label]) => el('button', { class: 'opt tab' + (c === this.shopTab ? ' sel' : ''),
       onclick: () => { beep(600); this.shopTab = c; this.renderShop(); } }, label)));
     const box = $('shop-items'); box.innerHTML = '';
-    Cloud.items.filter(i => i.category === this.shopTab).forEach(i => {
+    Cloud.items.filter(i => i.category === this.shopTab && (i.active !== false || Cloud.owns(k.id, i.id))).forEach(i => {
       const mine = Cloud.owns(k.id, i.id), on = k.avatar?.[i.category] === i.id;
       let btn;
       if (on) btn = el('button', { class: 'ghost', onclick: () => this.equip(k, i.category, null) }, '✔️ לבוש · להוריד');
@@ -155,6 +156,7 @@ export const FamilyUI = {
   renderParent(){
     $('par-title').textContent = `👨‍👩‍👧 ${Cloud.member.family_name} · הורים`;
     $('par-code').textContent = Cloud.member.family_code || '';
+    $('btn-dev').hidden = !Cloud.isAdmin;
     const box = $('par-kids'); box.innerHTML = '';
     Cloud.kids.forEach(k => {
       const b = (txt, fn, ghost = true) => el('button', { class: ghost ? 'ghost' : '', onclick: () => fn(k) }, txt);
@@ -313,6 +315,7 @@ export const FamilyUI = {
     $('btn-invite').onclick = () => this.invite();
     $('btn-pin').onclick = () => this.changePin();
     $('btn-hist').onclick = () => this.history(null, () => this.showParent());
+    $('btn-dev').onclick = () => { beep(600); this.current = 'dev'; DevUI.open(() => this.showParent()); };
     $('shop-back').onclick = () => { beep(500); this.showKid(this.kidId); };
     $('btn-logout').onclick = async () => {
       const ok = await ask({ title: 'לצאת מהחשבון?', text: 'כל הנתונים שמורים, ותראו אותם כשתתחברו שוב.', ok: 'יציאה' });

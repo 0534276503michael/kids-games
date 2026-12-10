@@ -162,3 +162,27 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
 .sk-stage.full .sk-unfull{display:block;position:absolute;top:10px;right:10px;z-index:2;padding:8px 14px;background:#ffffff33;color:#fff;font-size:1.2em}
 @media (hover:hover) and (pointer:fine){.sk-stage.full .sk-pad{display:none}}
 body.sk-noscroll{overflow:hidden}
+
+/* באנרים */
+#env-banner{width:100%;background:#ff7043;color:#fff;text-align:center;font-weight:bold;padding:6px 10px;font-size:1em}
+#env-banner a{color:#fff}
+#announce{width:100%;max-width:820px;margin:10px 14px 0;background:var(--accent);color:#222;border-radius:14px;padding:10px 14px;font-weight:bold;font-size:1.1em;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 4px 0 #0005}
+#announce[hidden],#env-banner[hidden]{display:none}
+#announce .xbtn{background:#0002;color:#222;box-shadow:none}
+
+/* אזור מפתח */
+.dev-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.dev-stat{background:#0003;border-radius:14px;padding:10px;text-align:center}
+.dev-stat b{display:block;font-size:1.8em;color:var(--accent)}
+.dev-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#0002;border-radius:12px;padding:8px 10px;margin-bottom:8px}
+.dev-row input,.dev-row select{font-size:1em;padding:6px 8px;border-radius:8px;border:none;font-family:inherit;width:auto;flex:none}
+.dev-row .i-icon{width:3.2em;text-align:center}
+.dev-row .i-name{width:9em}
+.dev-row .i-price{width:5em}
+.dev-row .i-id{width:7em;direction:ltr}
+.dev-row .grow{flex:1;min-width:8em}
+.dev-links{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px}
+.dev-links a{background:#ffffff26;color:#fff;text-decoration:none;padding:8px 14px;border-radius:12px;font-weight:bold}
+.dev-links a.main{background:var(--accent);color:#222}
+.switch{display:inline-flex;align-items:center;gap:6px;font-weight:bold;cursor:pointer}
+.switch input{width:1.3em;height:1.3em}

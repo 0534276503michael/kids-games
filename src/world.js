@@ -5,6 +5,7 @@ import { store } from './core/store.js';
 import { beep } from './core/fx.js';
 import { Cloud } from './cloud.js';
 import { GAMES } from './games/registry.js';
+import { AppSettings } from './app-settings.js';
 
 export const World = {
   players: [], cloud: false, game: null, unmount: null,
@@ -28,13 +29,14 @@ export const World = {
         kid ? el('span', { class: 'coin' }, `🪙 ${kid.coins || 0}`) : null));
     });
     const box = $('games'); box.innerHTML = '';
-    GAMES.forEach(g => {
+    GAMES.filter(g => !AppSettings.isDisabled(g.id) || Cloud.isAdmin).forEach(g => {
+      const off = AppSettings.isDisabled(g.id);
       const tooFew = !g.soon && this.players.length < (g.minPlayers || 1);
       box.appendChild(el('button', { class: 'game' + (g.soon ? ' soon' : ''), onclick: () => this.launch(g), ...(g.soon ? { 'aria-disabled': 'true' } : {}) },
         el('div', { class: 'gi' }, g.icon),
         el('div', { class: 'gt' }, g.title),
         el('div', { class: 'gd' }, g.desc),
-        g.soon ? el('span', { class: 'tag' }, 'בקרוב') : tooFew ? el('span', { class: 'tag' }, `צריך ${g.minPlayers} ילדים`) : null));
+        g.soon ? el('span', { class: 'tag' }, 'בקרוב') : off ? el('span', { class: 'tag' }, '🔒 כבוי למשתמשים') : tooFew ? el('span', { class: 'tag' }, `צריך ${g.minPlayers} ילדים`) : null));
     });
     $('world-note').textContent = this.cloud ? 'כל 10 נקודות = מטבע 🪙 (עד 100 מטבעות ביום בכל משחק)' : 'במשחק בלי חשבון המטבעות לא נשמרים. התחברו עם Google כדי לצבור אותם.';
     $('btn-world-back').textContent = this.cloud ? '👨‍👩‍👧 לאזור המשפחה' : '🚪 יציאה';
