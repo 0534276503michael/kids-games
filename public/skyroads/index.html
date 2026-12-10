@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>SkyRoads</title>
+<link rel="stylesheet" href="app.css" type="text/css">
+<style>
+  div#loading{font:bold 32px Arial,sans-serif}
+  .info_pane{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);background:#000c;color:#fff;padding:16px 20px;border-radius:12px;font:18px Arial,sans-serif;direction:rtl;text-align:center;max-width:90%}
+</style>
+<script src="JsLibs/tsm-0.7.js"></script>
+<script src="RoadsLib.js"></script>
+<script src="GameMain.js"></script>
+</head>
+<body>
+<!--
+  SkyRoads (c) 1993 BlueMoon Software / Creative Dimensions, released by BlueMoon as freeware.
+  Engine: OpenRoads by Daniel Church / AndPlus LLC, MIT license (see LICENSE-OpenRoads.txt),
+  with a small hook in GameState that reports finished roads to the parent page.
+-->
+<div id="loading">טוען…</div>
+<canvas id="cvs" style="display:none"></canvas>
+<div id="error_webgl" class="info_pane" style="display:none">הדפדפן הזה לא תומך בגרפיקה תלת־ממדית (WebGL). נסו ב-Chrome או ב-Edge מעודכנים.</div>
+<div id="error_webaudio" class="info_pane" style="display:none">אין צלילים בדפדפן הזה, אבל אפשר לשחק.</div>
+</body>
+</html>
