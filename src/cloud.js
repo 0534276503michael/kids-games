@@ -22,22 +22,41 @@ export const Cloud = {
       this.sb = window.__kgTestClient || createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
     }catch(e){ handlers.offline?.(); return; }
     AppSettings.load(this.sb);
+    const start = this.fresh ? 'pending' : this.quickStart();
     this.sb.auth.onAuthStateChange((ev, session) => setTimeout(() => this.onSession(ev, session), 0));
     window.addEventListener('online', () => this.flush());
+    return start;
+  },
+  // כניסה מיידית: אם במכשיר שמור חיבור ומשפחה, מציגים מיד מהזיכרון ומאמתים מול השרת ברקע
+  quickStart(){
+    try{
+      const ref = new URL(SUPABASE_URL).hostname.split('.')[0];
+      const raw = window.__kgTestClient ? window.__kgTestToken : localStorage.getItem(`sb-${ref}-auth-token`);
+      if (!raw) return 'none';
+      const uid = JSON.parse(raw)?.user?.id;
+      const m = uid && store.get('kgMember_' + uid, null);
+      if (!m) return 'pending';
+      this.user = { id: uid }; this.member = m; this.isAdmin = !!store.get('kgAdmin_' + uid, false);
+      this.loadCache(); this.quick = true;
+      return 'ready';
+    }catch(e){ return 'none'; }
   },
   async onSession(ev, session){
     if (this.claiming) return;            // באמצע כניסת ילד: מטפלים בזה ב-kidLogin
     const u = session ? session.user : null;
     if (!u){ const had = !!this.user; this.user = null; this.member = null; this.isAdmin = false; this.handlers.signedOut?.(had ? null : 'start'); return; }
+    if (this.quick && this.user && this.user.id === u.id){ this.quick = false; this.user = u; return this.resolveMember(true); }
+    this.quick = false;
     if (this.user && this.user.id === u.id && this.member) return; // רענון טוקן
     this.user = u;
     await this.resolveMember();
   },
-  async resolveMember(){
+  async resolveMember(silent = false){
+    const before = this.member;
     const { data, error } = await this.sb.rpc('my_membership');
     if (error){
       const cached = store.get('kgMember_' + this.user.id, null);
-      if (cached){ this.member = cached; this.loadCache(); this.handlers.ready?.(false); return; }
+      if (cached){ this.member = cached; this.loadCache(); if (!silent) this.handlers.ready?.(false); return; }
       this.handlers.offline?.(); return;
     }
     const m = (data && data[0]) || null;
@@ -50,9 +69,12 @@ export const Cloud = {
     if (m.role === 'parent'){ const a = await this.sb.rpc('is_app_admin'); this.isAdmin = !a.error && a.data === true; }
     else this.isAdmin = false;
     store.set('kgMember_' + this.user.id, this.member);
+    store.set('kgAdmin_' + this.user.id, this.isAdmin);
     this.loadCache();
     const fresh = this.fresh; this.fresh = false;
-    this.handlers.ready?.(fresh);
+    // כבר הוצג מהזיכרון: מחליפים מסך רק אם משהו מהותי השתנה (תפקיד, ילד, משפחה)
+    const same = silent && before && before.family_id === m.family_id && before.role === m.role && before.kid_id === m.kid_id;
+    if (same) this.handlers.updated?.(true); else this.handlers.ready?.(fresh);
     await this.flush();
     await this.load();
   },

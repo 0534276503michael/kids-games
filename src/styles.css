@@ -274,3 +274,7 @@ button.pkid .grow{flex:1}
 @keyframes rpop{from{transform:translate(-50%,-50%) scale(.3);opacity:0}}
 .coinfly{position:fixed;top:45%;font-size:2em;z-index:62;pointer-events:none;animation:cfly 1.5s ease-in forwards}
 @keyframes cfly{0%{transform:translate(0,0) scale(.6);opacity:0}15%{opacity:1;transform:translate(calc(var(--dx)*.3),-30px) scale(1.2)}100%{transform:translate(var(--dx),-45vh) scale(.5);opacity:0}}
+
+/* מסך טעינה */
+.emoji.spin{animation:spin 2.5s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}

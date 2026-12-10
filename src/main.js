@@ -47,18 +47,22 @@ FamilyUI.bind();
 DevUI.bind();
 AppSettings.onChange(() => World.refresh());
 AppSettings.renderBanner();
-Cloud.init({
+const start = Cloud.init({
   ready: fresh => FamilyUI.ready(fresh),
   noFamily: () => show('s-newfamily'),
   updated: () => FamilyUI.refresh(),
   reward: r => showReward(r),
   signedOut: reason => {
-    if (reason === 'start') return;               // פתיחה רגילה בלי חשבון: מסך הכניסה כבר מוצג
+    if (reason === 'start'){ if ($('s-loading').classList.contains('active')) show('s-login'); return; }
     $('login-note').textContent = reason === 'kidRemoved' ? 'ההורים שינו את הסיסמה. היכנסו שוב עם קוד המשפחה והסיסמה החדשה.' : '';
     show('s-login');
   },
-  offline: () => { $('login-note').textContent = 'אין חיבור לאינטרנט כרגע. אפשר לשחק בלי חשבון.'; }
+  offline: () => { $('login-note').textContent = 'אין חיבור לאינטרנט כרגע. אפשר לשחק בלי חשבון.'; if ($('s-loading').classList.contains('active')) show('s-login'); }
 });
+// מחובר כבר במכשיר הזה: נכנסים מיד. אין חיבור שמור: מסך הכניסה. אחרת מסך טעינה קצר
+if (start === 'ready') FamilyUI.ready(false);
+else if (start === 'none' || !start) show('s-login');
+else setTimeout(() => { if ($('s-loading').classList.contains('active')) show('s-login'); }, 10000);
 
 // ---------- התקנה למסך הבית ----------
 let installEvt = null;
