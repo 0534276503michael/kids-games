@@ -4,32 +4,36 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>קרב מבוכים</title>
-<meta name="claude:search" content="משחק מבוכים לשני שחקנים: אחד בונה מבוך על לוח משבצות בזמן מוגבל והשני מנסה לפתור אותו, או שכל אחד פותר מבוך ענק שהמחשב מייצר. יש ניקוד תחרותי, מצב מבוך חשוך, צלילים וקונפטי. Two-player maze builder and solver party game for kids.">
+<meta name="claude:search" content="משחק מבוכים לילד אחד עד שישה ילדים: אחד בונה מבוך על לוח משבצות בזמן מוגבל ואחר מנסה לפתור אותו, או שכל אחד פותר מבוך ענק שהמחשב מייצר באותה רמת קושי. יש ניקוד תחרותי, שיא אישי, מצב מבוך חשוך, צלילים וקונפטי. Maze builder and solver party game for kids.">
 <style>
 :root{--accent:#ffcc33;--panel:#2b3a66;}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:linear-gradient(160deg,#1e2a4a,#3a2a5e);color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center;overflow-x:hidden;user-select:none}
 .screen{display:none;width:100%;max-width:820px;padding:14px;flex-direction:column;align-items:center;gap:12px}
 .screen.active{display:flex}
-h1{font-size:2.6em;margin:8px 0 0;color:var(--accent);text-shadow:3px 3px 0 #0006}
+h1{font-size:2.6em;margin:8px 0 0;color:var(--accent);text-shadow:3px 3px 0 #0006;text-align:center}
 h2{margin:4px 0;font-size:1.7em;text-align:center}
 p{margin:4px 0;text-align:center;font-size:1.1em;line-height:1.5}
 .card{background:var(--panel);border-radius:18px;padding:16px 18px;width:100%;box-shadow:0 6px 0 #0004}
 label{display:block;margin:12px 0 6px;font-weight:bold;font-size:1.1em}
-input[type=text]{width:100%;padding:10px 12px;font-size:1.2em;border-radius:10px;border:3px solid transparent;font-family:inherit}
+input[type=text]{flex:1;width:100%;padding:10px 12px;font-size:1.2em;border-radius:10px;border:none;font-family:inherit}
 .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+.prow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.dot{width:22px;height:22px;border-radius:50%;flex:none;border:3px solid #fff}
 button{font-size:1.15em;padding:11px 20px;border:none;border-radius:14px;background:var(--accent);color:#222;font-weight:bold;cursor:pointer;box-shadow:0 4px 0 #0006;font-family:inherit;transition:transform .05s}
 button:active{transform:translateY(3px);box-shadow:0 1px 0 #0006}
 button:disabled{opacity:.4;cursor:not-allowed}
 button.ghost{background:#ffffff26;color:#fff}
+button.xbtn{padding:8px 13px;font-size:1em}
 button.opt{background:#ffffff26;color:#fff;font-size:1em;padding:9px 14px}
 button.opt.sel{background:var(--accent);color:#222}
 button.big{font-size:1.5em;padding:16px 34px}
 button.tool.sel{outline:4px solid #fff}
-.pbtn{font-size:1.6em;padding:20px 30px;color:#fff;min-width:200px}
-#scorebar{display:none;width:100%;max-width:820px;justify-content:space-between;padding:10px 14px 0;gap:10px}
+.pbtn{font-size:1.3em;padding:14px 22px;color:#fff;min-width:140px}
+.pbtn.dim,.pbtn.off{opacity:.35}
+#scorebar{display:none;width:100%;max-width:820px;flex-wrap:wrap;padding:10px 14px 0;gap:8px}
 #scorebar.on{display:flex}
-.chip{flex:1;border-radius:14px;padding:8px 12px;font-weight:bold;font-size:1.15em;display:flex;justify-content:space-between;box-shadow:0 4px 0 #0005}
+.chip{flex:1;min-width:120px;border-radius:14px;padding:8px 12px;font-weight:bold;font-size:1.1em;display:flex;justify-content:space-between;gap:8px;box-shadow:0 4px 0 #0005}
 .timer{font-size:2em;font-weight:bold;background:#0004;padding:4px 18px;border-radius:14px}
 .timer.low{color:#ff5252;animation:pulse .5s infinite alternate}
 @keyframes pulse{to{transform:scale(1.12)}}
@@ -50,25 +54,21 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
 </head>
 <body>
 
-<div id="scorebar">
-  <div class="chip" id="chip0"><span></span><span></span></div>
-  <div class="chip" id="chip1"><span></span><span></span></div>
-</div>
+<div id="scorebar"></div>
 
 <!-- הגדרות -->
 <div class="screen active" id="s-setup">
   <h1>🧩 קרב מבוכים</h1>
   <p>בונים מבוכים, פותרים מבוכים ענקיים, וצוברים נקודות!</p>
   <div class="card">
-    <label>🔴 שם שחקן ראשון</label>
-    <input type="text" id="name0" maxlength="14" placeholder="שחקן 1">
-    <label>🔵 שם שחקן שני</label>
-    <input type="text" id="name1" maxlength="14" placeholder="שחקן 2">
-    <label>📏 גודל המבוך</label>
+    <label>👧👦 מי משחק? (1 עד 6 ילדים)</label>
+    <div id="plist"></div>
+    <button class="ghost" id="btn-add">➕ הוסף ילד</button>
+    <label>📏 גודל מבוך שבונים</label>
     <div class="row" id="opt-size"></div>
     <label>🔨 זמן בנייה</label>
     <div class="row" id="opt-build"></div>
-    <label>🏃 זמן פתירה</label>
+    <label>🏃 זמן פתירה (מבוך שבנו)</label>
     <div class="row" id="opt-solve"></div>
     <label>🗺️ גודל מבוך מוכן</label>
     <div class="row" id="opt-rsize"></div>
@@ -80,37 +80,26 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
   <div class="card rules">
     <b>📜 איך משחקים</b>
     <ul>
-      <li>הבונה מצייר קירות, וחייבת להישאר דרך מההתחלה 🟢 ליעד ⭐.</li>
-      <li>הפותר צריך להגיע ליעד לפני שנגמר הזמן (חיצים, WASD, כפתורים או לחיצה על המבוך).</li>
-      <li><b>הפותר הצליח:</b> הוא מקבל 50 + 2 נקודות על כל שנייה שנשארה. הבונה מקבל נקודה על כל שנייה שהפותר בזבז, ועוד נקודה על כל צעד באורך הדרך הקצרה ביותר.</li>
-      <li><b>הפותר לא הספיק:</b> הבונה מקבל 100 + אורך הדרך הקצרה ביותר.</li>
-      <li><b>הבונה חסם את הדרך:</b> הפותר מקבל 50 מתנה 😅</li>
-      <li><b>🗺️ מבוך מוכן:</b> המחשב מייצר מבוך ענק וכל שחקן מקבל בתורו מבוך אחר באותה רמת קושי. מי שמגיע ליעד מקבל 50 + 2 על כל שנייה שנשארה. מי שלא הספיק מקבל עד 40 נקודות לפי כמה התקרב. הכי מהיר מקבל עוד 25 בונוס.</li>
+      <li><b>🔨 בונים ופותרים (2 ילדים ומעלה):</b> ילד אחד מצייר קירות, וחייבת להישאר דרך מההתחלה 🟢 ליעד ⭐. ילד אחר מנסה לפתור לפני שהזמן נגמר.</li>
+      <li>הפותר הצליח: הוא מקבל 50 + 2 נקודות על כל שנייה שנשארה. הבונה מקבל נקודה על כל שנייה שהפותר בזבז, ועוד נקודה על כל צעד באורך הדרך הקצרה ביותר.</li>
+      <li>הפותר לא הספיק: הבונה מקבל 100 + אורך הדרך הקצרה ביותר. הבונה חסם את הדרך: הפותר מקבל 50 מתנה 😅</li>
+      <li><b>🗺️ מבוך מוכן (גם לילד אחד):</b> כל ילד מקבל בתורו מבוך אחר, באותה רמת קושי. מי שמגיע ליעד מקבל 50 + 2 על כל שנייה שנשארה. מי שלא הספיק מקבל עד 40 לפי כמה התקרב. הכי מהיר מקבל עוד 25 בונוס. כשמשחקים לבד שומרים שיא אישי 🏅</li>
+      <li>זזים עם החיצים, WASD, הכפתורים או לחיצה על המבוך.</li>
     </ul>
   </div>
   <button class="big" id="btn-start">יאללה, מתחילים! 🚀</button>
 </div>
 
-<!-- מי בונה -->
+<!-- בחירת מצב -->
 <div class="screen" id="s-choose">
   <h2 id="choose-title"></h2>
   <div class="card" style="text-align:center">
-    <h2>🔨 בונים ופותרים</h2>
-    <p>מי בונה את המבוך בסיבוב הזה?</p>
-    <div class="row">
-      <button class="pbtn" id="pick0"></button>
-      <button class="pbtn" id="pick1"></button>
-    </div>
-    <p id="choose-hint" style="opacity:.8"></p>
-  </div>
-  <div class="card" style="text-align:center">
     <h2>🗺️ מבוך מוכן</h2>
-    <p>המחשב בונה לכל אחד מבוך ענק משלו, באותה רמת קושי. מי פותר ראשון?</p>
-    <div class="row">
-      <button class="pbtn" id="rpick0"></button>
-      <button class="pbtn" id="rpick1"></button>
-    </div>
+    <p>המחשב בונה לכל אחד מבוך משלו, באותה רמת קושי. מי משחק?</p>
+    <div class="row" id="rpick"></div>
+    <div class="row" style="margin-top:12px"><button class="big" id="btn-rgo">שחקו! 🚀</button></div>
   </div>
+  <div class="card" style="text-align:center" id="build-box"></div>
   <button class="ghost" id="btn-end1">🏆 סיום המשחק</button>
 </div>
 
@@ -157,7 +146,7 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
   <div class="emoji" id="res-emoji"></div>
   <h2 id="res-title"></h2>
   <div class="board" id="board-result"></div>
-  <p style="opacity:.8" id="res-hint">הקו הצהוב מראה את הדרך הקצרה ביותר</p>
+  <p style="opacity:.8">הקו הצהוב מראה את הדרך הקצרה ביותר</p>
   <div class="card" id="res-points" style="text-align:center"></div>
   <div class="row">
     <button class="big" id="btn-next">סיבוב הבא ➡️</button>
@@ -179,19 +168,25 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
 <canvas id="cv"></canvas>
 
 <script>
+{
 const $ = id => document.getElementById(id);
-const COLORS = ['#ff6b6b', '#4dd0e1'];
-const S = { players:[{name:'',score:0},{name:'',score:0}], size:12, buildTime:90, solveTime:60, fog:false, builder:0, solver:1, round:0, lastBuilder:-1, mode:'build', rsize:41, rtime:180, rOrder:[0,1], rIdx:0, rRes:[] };
+const COLORS = ['#ff6b6b','#4dd0e1','#66bb6a','#ffa726','#ab47bc','#ec407a'];
+const MAXP = 6;
+const S = { players:[], size:12, buildTime:90, solveTime:60, fog:false, rsize:41, rtime:180,
+  builder:0, solver:1, round:0, lastBuilder:-1, mode:'build', rQueue:[], rIdx:0, rRes:[], rMazes:[] };
+let setupNames = ['', ''], rSel = [];
 let N, grid, start, goal, phase = '', tool = 'wall', paintVal = 1, painting = false;
-let pos, trail, seen, steps, timer = null, endAt = 0, lastLeft = -1;
+let pos, trail, seen, steps = 0, timer = null, endAt = 0, lastLeft = -1;
 let cs = 30, dpr = 1;
 const cv = $('cv'), ctx = cv.getContext('2d');
+const nm = i => S.players[i].name;
+const mins = s => s < 60 ? `${s} שניות` : s === 60 ? 'דקה' : `${s/60} דקות`;
 
 // ---------- שמירה ----------
-function save(){ try{ localStorage.setItem('mazeBattle', JSON.stringify({names:S.players.map(p=>p.name),size:S.size,buildTime:S.buildTime,solveTime:S.solveTime,fog:S.fog,rsize:S.rsize,rtime:S.rtime})) }catch(e){} }
-function load(){ try{ const d = JSON.parse(localStorage.getItem('mazeBattle')); if(!d) return;
-  $('name0').value = d.names[0]||''; $('name1').value = d.names[1]||'';
-  Object.assign(S, {size:d.size, buildTime:d.buildTime, solveTime:d.solveTime, fog:d.fog, rsize:d.rsize||41, rtime:d.rtime||180}); }catch(e){} }
+function save(){ try{ localStorage.setItem('mazeBattle', JSON.stringify({names:setupNames,size:S.size,buildTime:S.buildTime,solveTime:S.solveTime,fog:S.fog,rsize:S.rsize,rtime:S.rtime})) }catch(e){} }
+function load(){ try{ const d = JSON.parse(localStorage.getItem('mazeBattle')); if (!d) return;
+  if (Array.isArray(d.names) && d.names.length) setupNames = d.names.slice(0, MAXP).map(String);
+  for (const k of ['size','buildTime','solveTime','fog','rsize','rtime']) if (d[k] !== undefined) S[k] = d[k]; }catch(e){} }
 
 // ---------- צלילים ----------
 let ac = null;
@@ -204,7 +199,7 @@ function beep(f, d=0.08, type='square', vol=0.06){
 function fanfare(){ [523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.18,'triangle',.1),i*130)); }
 function sadSound(){ [400,330,260].forEach((f,i)=>setTimeout(()=>beep(f,.25,'sawtooth',.06),i*200)); }
 
-// ---------- אפשרויות ----------
+// ---------- הגדרות ----------
 function options(id, list, key){
   const box = $(id); box.innerHTML = '';
   list.forEach(([val, txt]) => {
@@ -221,6 +216,21 @@ function buildOptions(){
   options('opt-rtime', [[120,'2 דקות'],[180,'3 דקות'],[300,'5 דקות'],[600,'10 דקות']], 'rtime');
   options('opt-fog', [[false,'☀️ רגיל'],[true,'🌑 חשוך']], 'fog');
 }
+function renderPList(){
+  const box = $('plist'); box.innerHTML = '';
+  setupNames.forEach((n, i) => {
+    const row = document.createElement('div'); row.className = 'prow';
+    const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = COLORS[i]; row.appendChild(dot);
+    const inp = document.createElement('input'); inp.type = 'text'; inp.maxLength = 14; inp.placeholder = 'ילד ' + (i+1); inp.value = n;
+    inp.oninput = () => setupNames[i] = inp.value; row.appendChild(inp);
+    if (setupNames.length > 1){
+      const x = document.createElement('button'); x.className = 'ghost xbtn'; x.textContent = '✖';
+      x.onclick = () => { setupNames.splice(i, 1); beep(300); renderPList(); }; row.appendChild(x);
+    }
+    box.appendChild(row);
+  });
+  $('btn-add').style.display = setupNames.length >= MAXP ? 'none' : '';
+}
 
 // ---------- מסכים ----------
 function show(id){
@@ -229,28 +239,64 @@ function show(id){
   updateScores(); window.scrollTo(0,0);
 }
 function updateScores(){
-  S.players.forEach((p,i) => { const c = $('chip'+i); c.style.background = COLORS[i];
-    c.children[0].textContent = p.name; c.children[1].textContent = p.score + ' ⭐'; });
+  $('scorebar').innerHTML = '';
+  S.players.forEach((p, i) => {
+    const c = document.createElement('div'); c.className = 'chip'; c.style.background = COLORS[i];
+    const a = document.createElement('span'); a.textContent = p.name;
+    const b = document.createElement('span'); b.textContent = p.score + ' ⭐';
+    c.append(a, b); $('scorebar').appendChild(c);
+  });
 }
-const other = i => 1 - i;
-const nm = i => S.players[i].name;
-
 function handoff(emoji, title, text, btn, next){
   $('ho-emoji').textContent = emoji; $('ho-title').textContent = title; $('ho-text').textContent = text;
   $('ho-btn').textContent = btn; $('ho-btn').onclick = () => { beep(700); next(); };
   show('s-handoff');
 }
+function pbtn(i, icon, fn){
+  const b = document.createElement('button'); b.className = 'pbtn'; b.textContent = icon + ' ' + nm(i);
+  b.style.background = COLORS[i]; b.onclick = () => { beep(700); fn(); }; return b;
+}
 
 function chooseScreen(){
   S.round++;
   $('choose-title').textContent = `סיבוב ${S.round}`;
-  [0,1].forEach(i => { const b = $('pick'+i); b.textContent = '🔨 ' + nm(i); b.style.background = COLORS[i];
-    b.onclick = () => { beep(700); S.builder = i; S.lastBuilder = i;
-      handoff('🙈', `${nm(i)} בונה!`, `${nm(other(i))}, תסתובב/י ואל תציץ/י! יש ${S.buildTime} שניות לבנייה.`, 'מתחילים לבנות 🔨', startBuild); }; });
-  [0,1].forEach(i => { const b = $('rpick'+i); b.textContent = '🏃 ' + nm(i); b.style.background = COLORS[i];
-    b.onclick = () => { beep(700); startReady(i); }; });
-  $('choose-hint').textContent = S.lastBuilder >= 0 ? `טיפ: בסיבוב הקודם בנה ${nm(S.lastBuilder)}, אז עכשיו תורו של ${nm(other(S.lastBuilder))} 😉` : '';
+  const n = S.players.length, box = $('build-box');
+  box.innerHTML = '<h2>🔨 בונים ופותרים</h2>';
+  if (n < 2){
+    const p = document.createElement('p'); p.textContent = 'צריך לפחות 2 ילדים כדי שאחד יבנה ואחר יפתור 🙂'; box.appendChild(p);
+  } else {
+    box.insertAdjacentHTML('beforeend', '<p>מי בונה את המבוך?</p><div class="row" id="bpick"></div><div id="spick-wrap" style="display:none"><p style="margin-top:10px">ומי פותר?</p><div class="row" id="spick"></div></div><p id="choose-hint" style="opacity:.8"></p>');
+    S.players.forEach((p, i) => $('bpick').appendChild(pbtn(i, '🔨', () => pickBuilder(i))));
+    if (S.lastBuilder >= 0) $('choose-hint').textContent = `טיפ: עכשיו תורו של ${nm((S.lastBuilder+1) % n)} לבנות 😉`;
+  }
+  rSel = S.players.map(() => true);
+  renderRSel();
   show('s-choose');
+}
+function pickBuilder(i){
+  S.builder = i;
+  const others = S.players.map((_, j) => j).filter(j => j !== i);
+  if (others.length === 1) return goBuild(others[0]);
+  [...$('bpick').children].forEach((b, j) => b.classList.toggle('dim', j !== i));
+  $('spick-wrap').style.display = '';
+  const sp = $('spick'); sp.innerHTML = '';
+  others.forEach(j => sp.appendChild(pbtn(j, '🏃', () => goBuild(j))));
+}
+function goBuild(s){
+  S.solver = s; S.lastBuilder = S.builder;
+  handoff('🙈', `${nm(S.builder)} בונה!`, `${nm(s)}, תסתובב/י ואל תציץ/י! יש ${mins(S.buildTime)} לבנייה.`, 'מתחילים לבנות 🔨', startBuild);
+}
+function renderRSel(){
+  const box = $('rpick'); box.innerHTML = '';
+  S.players.forEach((p, i) => {
+    const b = document.createElement('button'); b.className = 'pbtn' + (rSel[i] ? '' : ' off');
+    b.style.background = COLORS[i]; b.textContent = (rSel[i] ? '✔️ ' : '') + p.name;
+    b.onclick = () => { rSel[i] = !rSel[i]; beep(600); renderRSel(); };
+    box.appendChild(b);
+  });
+  const k = rSel.filter(Boolean).length;
+  $('btn-rgo').disabled = !k;
+  $('btn-rgo').textContent = k <= 1 ? 'שחק! 🚀' : `שחקו! (${k} ילדים) 🚀`;
 }
 
 // ---------- טיימר ----------
@@ -289,7 +335,7 @@ function bfs(from){
 
 function fitCanvas(boardId){
   $(boardId).appendChild(cv);
-  const reserve = phase === 'build' ? 250 : phase === 'solve' ? 290 : 330;
+  const reserve = (phase === 'build' ? 250 : phase === 'solve' ? 290 : 330) + (S.players.length > 2 ? 50 : 0);
   const w = Math.min(window.innerWidth - 28, 640), h = Math.max(240, window.innerHeight - reserve);
   cs = Math.max(N > 25 ? 8 : 12, Math.floor(Math.min(w, h) / N));
   dpr = window.devicePixelRatio || 1;
@@ -330,7 +376,7 @@ function draw(){
   }
   emojiAt('🟢', start.r, start.c, .65);
   emojiAt('⭐', goal.r, goal.c);
-  if (phase === 'solve' || phase === 'reveal'){
+  if ((phase === 'solve' || phase === 'reveal') && pos){
     const x = pos.c*cs+cs/2, y = pos.r*cs+cs/2;
     ctx.fillStyle = solverColor; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, cs*.08);
     ctx.beginPath(); ctx.arc(x, y, cs*.36, 0, Math.PI*2); ctx.fill(); ctx.stroke();
@@ -346,10 +392,12 @@ function cellAt(e){
 
 // ---------- בנייה ----------
 function startBuild(){
-  S.mode = 'build'; S.solver = other(S.builder);
-  N = S.size; grid = new Uint8Array(N*N); start = {r:0,c:0}; goal = {r:N-1,c:N-1}; trail = null;
+  S.mode = 'build';
+  N = S.size; grid = new Uint8Array(N*N); start = {r:0,c:0}; goal = {r:N-1,c:N-1}; trail = null; pos = null;
   phase = 'build'; setTool('wall');
-  $('build-title').innerHTML = `🔨 <span style="color:${COLORS[S.builder]}">${nm(S.builder)}</span> בונה`;
+  $('build-title').innerHTML = '🔨 ';
+  const t = document.createElement('span'); t.style.color = COLORS[S.builder]; t.textContent = nm(S.builder);
+  $('build-title').append(t, ' בונה');
   show('s-build'); fitCanvas('board-build'); updatePathStatus();
   startTimer(S.buildTime, finishBuild);
 }
@@ -375,25 +423,27 @@ function finishBuild(){
   stopTimer();
   if (!bfs()){ builderBlocked(); return; }
   beep(700);
-  const s = other(S.builder);
-  handoff('🏃', `${nm(s)}, תורך לפתור!`, `יש לך ${S.solveTime} שניות להגיע ל-⭐. ${nm(S.builder)}, אסור לעזור! 🤐`, 'קדימה! 🚀', startSolve);
+  handoff('🏃', `${nm(S.solver)}, תורך לפתור!`, `יש לך ${mins(S.solveTime)} להגיע ל-⭐. ${nm(S.builder)}, אסור לעזור! 🤐`, 'קדימה! 🚀', startSolve);
 }
 function builderBlocked(){
-  phase = 'reveal'; const s = other(S.builder);
-  pos = {...start}; trail = new Set();
-  S.players[s].score += 50;
+  phase = 'reveal'; pos = {...start}; trail = new Set();
+  S.players[S.solver].score += 50;
   $('res-emoji').textContent = '🚧'; $('res-title').textContent = 'אופס! המבוך נחסם ואין דרך ליעד';
-  showBoard(true);
-  $('res-points').innerHTML = `<div class="pts">${nm(s)}: <b>+50</b> 🎁</div><div class="pts">${nm(S.builder)}: <b>+0</b></div>`;
+  setPoints([`${nm(S.solver)}: <b>+50</b> 🎁`, `${nm(S.builder)}: <b>+0</b>`]);
+  $('btn-next').textContent = 'סיבוב הבא ➡️';
   sadSound(); show('s-result'); fitCanvas('board-result');
+}
+function setPoints(lines, extra){
+  $('res-points').innerHTML = lines.map(l => `<div class="pts">${l}</div>`).join('') + (extra ? `<div style="opacity:.85;margin-top:6px">${extra}</div>` : '');
 }
 
 // ---------- פתירה ----------
 function reveal(){ for (let dr=-2; dr<=2; dr++) for (let dc=-2; dc<=2; dc++){ const r=pos.r+dr, c=pos.c+dc; if (r>=0&&c>=0&&r<N&&c<N) seen.add(K(r,c)); } }
 function startSolve(){
   phase = 'solve'; pos = {...start}; steps = 0; trail = new Set([K(pos.r,pos.c)]); seen = new Set(); reveal();
-  const s = S.solver;
-  $('solve-title').innerHTML = `🏃 <span style="color:${COLORS[s]}">${nm(s)}</span> פותר/ת`;
+  $('solve-title').innerHTML = '🏃 ';
+  const t = document.createElement('span'); t.style.color = COLORS[S.solver]; t.textContent = nm(S.solver);
+  $('solve-title').append(t, ' פותר/ת');
   $('steps').textContent = 'צעדים: 0';
   show('s-solve'); fitCanvas('board-solve');
   startTimer(S.mode === 'ready' ? S.rtime : S.solveTime, () => endSolve(false));
@@ -409,8 +459,7 @@ function move(dr, dc){
 function endSolve(solved){
   if (S.mode === 'ready') return endReady(solved);
   const left = timeLeft(); stopTimer(); phase = 'reveal';
-  showBoard(true);
-  const s = other(S.builder), b = S.builder, len = bfs().length - 1;
+  const s = S.solver, b = S.builder, len = bfs().length - 1;
   let sp, bp, lines;
   if (solved){
     sp = 50 + left*2; bp = (S.solveTime - left) + len;
@@ -425,7 +474,8 @@ function endSolve(solved){
     sadSound();
   }
   S.players[s].score += sp; S.players[b].score += bp;
-  $('res-points').innerHTML = lines.map(l => `<div class="pts">${l}</div>`).join('') + `<div style="opacity:.8;margin-top:6px">${steps} צעדים</div>`;
+  setPoints(lines, `${steps} צעדים`);
+  $('btn-next').textContent = 'סיבוב הבא ➡️';
   setTimeout(() => { show('s-result'); fitCanvas('board-result'); }, solved ? 500 : 0);
 }
 
@@ -455,26 +505,34 @@ function deadEnds(g){
   }
   return n;
 }
-function startReady(first){
-  S.mode = 'ready'; S.rOrder = [first, other(first)]; S.rIdx = 0; S.rRes = [];
+function startReady(){
+  const sel = S.players.map((_, i) => i).filter(i => rSel[i]), k = sel.length;
+  if (!k) return;
+  const shift = (S.round - 1) % k;
+  S.rQueue = sel.slice(shift).concat(sel.slice(0, shift));
+  S.mode = 'ready'; S.rIdx = 0; S.rRes = [];
   N = S.rsize; start = {r:1,c:1}; goal = {r:N-2,c:N-2};
-  // מייצרים כמה מבוכים ובוחרים שניים שאורך הדרך שלהם הכי קרוב, כדי שהקושי יהיה שווה
-  const cands = [];
-  for (let i = 0; i < 16; i++){ grid = genMaze(N); cands.push({g:grid, len:bfs().length - 1, dead:deadEnds(grid)}); }
-  cands.sort((a,b) => a.len - b.len);
-  let best = 0, bestD = Infinity;
-  for (let i = 0; i < cands.length-1; i++){
-    const d = Math.abs(cands[i].len - cands[i+1].len) / cands[i].len + Math.abs(cands[i].dead - cands[i+1].dead) / Math.max(1, cands[i].dead);
-    if (d < bestD){ bestD = d; best = i; }
+  if (k === 1){ S.rMazes = [genMaze(N)]; }
+  else {
+    // מייצרים הרבה מבוכים ובוחרים קבוצה שאורך הדרך שלהם הכי דומה, כדי שהקושי יהיה שווה
+    const cands = [];
+    for (let i = 0; i < Math.max(16, k*6); i++){ grid = genMaze(N); cands.push({g:grid, len:bfs().length - 1, dead:deadEnds(grid)}); }
+    cands.sort((a,b) => a.len - b.len);
+    let best = 0, bestD = Infinity;
+    for (let i = 0; i + k <= cands.length; i++){
+      const w = cands.slice(i, i+k), L = w.map(x => x.len), D = w.map(x => x.dead);
+      const d = (Math.max(...L) - Math.min(...L)) / Math.min(...L) + (Math.max(...D) - Math.min(...D)) / Math.max(1, Math.min(...D));
+      if (d < bestD){ bestD = d; best = i; }
+    }
+    S.rMazes = cands.slice(best, best + k).map(x => x.g).sort(() => Math.random() - .5);
   }
-  S.rMazes = [cands[best].g, cands[best+1].g];
   readyHandoff();
 }
 function readyHandoff(){
-  const p = S.rOrder[S.rIdx], o = other(p); S.solver = p; grid = S.rMazes[S.rIdx];
-  handoff('🗺️', `${nm(p)}, תורך לפתור את המבוך הענק!`,
-    `יש לך ${Math.round(S.rtime/60*10)/10} דקות. ${nm(o)}, ${S.rIdx === 0 ? 'אחר כך תקבל/י מבוך אחר באותה רמת קושי 💪' : 'עכשיו אפשר לעודד 📣'}`,
-    'קדימה! 🚀', startSolve);
+  const p = S.rQueue[S.rIdx], k = S.rQueue.length; S.solver = p; grid = S.rMazes[S.rIdx];
+  const txt = k === 1 ? `יש לך ${mins(S.rtime)} להגיע ל-⭐. בהצלחה!`
+    : `יש לך ${mins(S.rtime)}. ${S.rIdx === 0 ? 'כל אחד יקבל מבוך אחר באותה רמת קושי 💪' : 'כולם מעודדים! 📣'}`;
+  handoff('🗺️', `${nm(p)}, תורך!`, txt, 'קדימה! 🚀', startSolve);
 }
 function endReady(solved){
   const left = timeLeft(); stopTimer(); phase = 'reveal';
@@ -486,23 +544,27 @@ function endReady(solved){
     pts = Math.round(40*prog);
     line = `${nm(p)} עבר/ה ${Math.round(prog*100)}% מהדרך: <b>+${pts}</b>`; sadSound();
   }
-  S.players[p].score += pts; S.rRes.push({p, solved, left, pts, line, steps});
-  const first = S.rIdx === 0;
+  S.players[p].score += pts; S.rRes.push({p, solved, left, pts, line});
+  const last = S.rIdx === S.rQueue.length - 1;
   $('res-emoji').textContent = solved ? '🎉' : '⏰';
   $('res-title').textContent = solved ? `${nm(p)} יצא/ה מהמבוך!` : 'נגמר הזמן!';
-  let html = S.rRes.map(r => `<div class="pts">${r.line}</div>`).join('');
-  if (!first){
-    const [a,b] = S.rRes, fa = a.solved ? a.left : -1, fb = b.solved ? b.left : -1;
-    if (fa !== fb && Math.max(fa,fb) >= 0){ const w = fa > fb ? a : b; S.players[w.p].score += 25; html += `<div class="pts">⚡ בונוס מהירות ל${nm(w.p)}: <b>+25</b></div>`; }
+  let lines = last ? S.rRes.map(r => r.line) : [line], extra = `${steps} צעדים`;
+  if (last && S.rRes.length > 1){
+    const sol = S.rRes.filter(r => r.solved).sort((a,b) => b.left - a.left);
+    if (sol.length && (sol.length === 1 || sol[0].left > sol[1].left)){
+      S.players[sol[0].p].score += 25; lines.push(`⚡ בונוס מהירות ל${nm(sol[0].p)}: <b>+25</b>`);
+    }
   }
-  $('res-points').innerHTML = html + `<div style="opacity:.8;margin-top:6px">${steps} צעדים</div>`;
-  showBoard(true);
-  $('btn-next').textContent = first ? `עכשיו תור של ${nm(other(p))} ➡️` : 'סיבוב הבא ➡️';
+  if (S.rQueue.length === 1){
+    const key = 'mazeBest_' + N; let best = 0;
+    try{ best = +localStorage.getItem(key) || 0; }catch(e){}
+    if (pts > best){ try{ localStorage.setItem(key, pts); }catch(e){}
+      lines.push(best ? `🏅 שיא חדש! (הקודם: ${best})` : '🏅 זה השיא הראשון שלך במבוך בגודל הזה'); }
+    else lines.push(`🏅 השיא שלך במבוך בגודל הזה: ${best}`);
+  }
+  setPoints(lines, extra);
+  $('btn-next').textContent = last ? 'סיבוב הבא ➡️' : `עכשיו תור של ${nm(S.rQueue[S.rIdx+1])} ➡️`;
   setTimeout(() => { show('s-result'); fitCanvas('board-result'); }, solved ? 500 : 0);
-}
-function showBoard(on){
-  $('board-result').style.display = $('res-hint').style.display = on ? '' : 'none';
-  if (!on) $('btn-next').textContent = 'סיבוב הבא ➡️';
 }
 
 // ---------- קונפטי ----------
@@ -518,25 +580,37 @@ function confetti(){
 
 // ---------- סיום ----------
 function finalScreen(){
-  stopTimer(); const [a,b] = S.players;
-  $('final-title').textContent = a.score === b.score ? 'תיקו! 🤝' : `${(a.score > b.score ? a : b).name} ניצח/ה! 🎉`;
-  $('final-scores').innerHTML = S.players.map((p,i) => `<div style="color:${COLORS[i]};margin:6px 0"><b>${p.name}</b>: ${p.score} ⭐</div>`).join('') + `<div style="opacity:.7;font-size:.7em">${S.round} סיבובים</div>`;
+  stopTimer();
+  const ranked = S.players.map((p, i) => ({...p, i})).sort((a,b) => b.score - a.score);
+  const medals = ['🥇','🥈','🥉'];
+  if (ranked.length === 1) $('final-title').textContent = `כל הכבוד ${ranked[0].name}! 🎉`;
+  else if (ranked[0].score === ranked[1].score) $('final-title').textContent = 'תיקו בראש! 🤝';
+  else $('final-title').textContent = `${ranked[0].name} ניצח/ה! 🎉`;
+  $('final-scores').innerHTML = '';
+  ranked.forEach((p, idx) => {
+    const d = document.createElement('div'); d.style.color = COLORS[p.i]; d.style.margin = '6px 0';
+    d.textContent = `${medals[idx] || '⭐'} ${p.name}: ${p.score}`; $('final-scores').appendChild(d);
+  });
+  const r = document.createElement('div'); r.style.cssText = 'opacity:.7;font-size:.7em'; r.textContent = `${S.round} סיבובים`;
+  $('final-scores').appendChild(r);
   fanfare(); confetti(); show('s-final');
 }
 
 // ---------- אירועים ----------
+$('btn-add').onclick = () => { if (setupNames.length < MAXP){ setupNames.push(''); beep(700); renderPList(); } };
 $('btn-start').onclick = () => {
-  S.players[0].name = $('name0').value.trim() || 'שחקן 1';
-  S.players[1].name = $('name1').value.trim() || 'שחקן 2';
-  S.players.forEach(p => p.score = 0); S.round = 0; S.lastBuilder = -1;
+  setupNames = setupNames.map(n => n.replace(/[<>&"']/g, '').trim());
+  S.players = setupNames.map((n, i) => ({name: n || 'ילד ' + (i+1), score: 0}));
+  S.round = 0; S.lastBuilder = -1;
   save(); beep(700); chooseScreen();
 };
+$('btn-rgo').onclick = () => { beep(700); startReady(); };
 $('btn-next').onclick = () => { beep(700);
-  if (S.mode === 'ready' && S.rIdx === 0){ S.rIdx = 1; readyHandoff(); }
-  else { $('btn-next').textContent = 'סיבוב הבא ➡️'; chooseScreen(); } };
+  if (S.mode === 'ready' && S.rIdx < S.rQueue.length - 1){ S.rIdx++; readyHandoff(); }
+  else chooseScreen(); };
 $('btn-end1').onclick = $('btn-end2').onclick = finalScreen;
 $('btn-again').onclick = () => { S.players.forEach(p => p.score = 0); S.round = 0; S.lastBuilder = -1; chooseScreen(); };
-$('btn-settings').onclick = () => { buildOptions(); show('s-setup'); };
+$('btn-settings').onclick = () => { buildOptions(); renderPList(); show('s-setup'); };
 $('btn-done').onclick = finishBuild;
 $('btn-clear').onclick = () => { grid.fill(0); updatePathStatus(); draw(); beep(250, .15); };
 document.querySelectorAll('.tool').forEach(b => b.onclick = () => { setTool(b.dataset.tool); beep(600); });
@@ -565,9 +639,10 @@ cv.addEventListener('pointermove', e => {
 });
 const stopPaint = () => painting = false;
 cv.addEventListener('pointerup', stopPaint); cv.addEventListener('pointercancel', stopPaint);
-window.addEventListener('resize', () => { if (grid && cv.parentElement) fitCanvas(cv.parentElement.id); });
+window.addEventListener('resize', () => { if (grid && cv.parentElement && cv.parentElement.id) fitCanvas(cv.parentElement.id); });
 
-load(); buildOptions();
+load(); buildOptions(); renderPList();
+}
 </script>
 </body>
 </html>
