@@ -45,11 +45,11 @@ export const FamilyUI = {
     $('home-title').textContent = `🏠 ${Cloud.member.family_name}`;
     const box = $('home-kids'); box.innerHTML = '';
     const tog = this.together;
-    $('home-sub').textContent = tog ? 'מי משחק ביחד? סמנו ולחצו "לעולם"' : 'מי משחק? לחצו על התמונה שלכם';
+    $('home-sub').textContent = tog ? 'מי משחק ביחד? כל ילד לוחץ על התמונה שלו ומקליד את הסיסמה שלו, ואז "לעולם"' : 'מי משחק? לחצו על התמונה שלכם';
     Cloud.kids.forEach(k => {
       const sel = tog && tog.has(k.id);
       const t = el('button', { class: 'kidtile' + (sel ? ' sel' : '') + (tog && !sel ? ' dim' : '') },
-        avatar(k, Cloud.items, 96, { lock: !tog && k.has_password }),
+        avatar(k, Cloud.items, 96, { lock: !sel && k.has_password }),
         el('div', { class: 'kn', style: { color: k.color } }, k.name),
         el('div', {}, `⭐ ${k.total}  ·  🪙 ${k.coins || 0}`));
       t.onclick = () => tog ? this.toggleTogether(k) : this.enterKid(k);
@@ -58,11 +58,17 @@ export const FamilyUI = {
     $('home-empty').textContent = Cloud.kids.length ? '' : 'עוד אין ילדים. ההורים מוסיפים ילדים באזור ההורים 🔒';
     $('btn-together').textContent = tog ? (tog.size ? `🌍 לעולם (${tog.size})` : 'ביטול') : '🎮 משחק משותף';
   },
-  toggleTogether(k){
-    if (this.together.has(k.id)) this.together.delete(k.id);
-    else if (this.together.size >= MAXP){ beep(150, .1, 'sawtooth'); return; }
-    else this.together.add(k.id);
-    beep(600); this.renderHome();
+  async toggleTogether(k){
+    if (this.together.has(k.id)){ this.together.delete(k.id); beep(500); return this.renderHome(); }
+    if (this.together.size >= MAXP){ beep(150, .1, 'sawtooth'); return; }
+    beep(600);
+    // במשחק משותף כל ילד מצטרף עם הסיסמה שלו (אם ההורים קבעו לו סיסמה)
+    if (k.has_password){
+      const ok = await ask({ title: `${k.name}, מצטרף/ת למשחק? 🎮`, text: 'הקלידו את הסיסמה שלכם', input: '', type: 'password', ok: 'הצטרפות',
+        validate: v => Cloud.checkKidPassword(k, v) });
+      if (ok === null || !this.together) return;
+    }
+    this.together.add(k.id); beep(800); this.renderHome();
   },
   togetherBtn(){
     beep(600);
