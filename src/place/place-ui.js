@@ -26,6 +26,12 @@ export const PlaceUI = {
       this.layout = JSON.parse(JSON.stringify(Cloud.places[ownerId] || { yard: [], rooms: {} })); this.layout.yard ||= []; this.layout.rooms ||= {};
       this.mount();
       setTimeout(() => { if (this.token === token) this.fromKid = null; }, 1500);
+      // פעם ראשונה בעולם: מספרים על המתנה
+      const wk = 'kgPlaceWelcome_' + ownerId;
+      if (this.own && !localStorage.getItem(wk) && Cloud.owns(ownerId, 'house')){
+        try{ localStorage.setItem(wk, '1'); }catch(e){}
+        setTimeout(() => this.msg('🎁 מתנה! בית קטן, חדר ילדים, נדנדה, ארגז חול ועוד. עכשיו תמשיכו לבנות!'), 1200);
+      }
     });
   },
   get owner(){ return Cloud.kid(this.kidId); },
