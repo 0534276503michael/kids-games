@@ -167,7 +167,7 @@ export const PlaceUI = {
     const me = this.me;
     return Cloud.kids.filter(x => x.id !== this.kidId).map(x => {
       const home = !this.own && x.id === me.id;
-      return { kid: x.id, label: home ? `🏠 הביתה` : `העולם של ${x.name}`, sub: home ? `לעולם של ${x.name}` : (Cloud.gateCodes.has(x.id) ? '🔒 צריך קוד כניסה' : '⛔ עוד אין קוד'), locked: !home };
+      return { kid: x.id, label: home ? `🏠 הביתה` : `העולם של ${x.name}`, sub: home ? `לעולם של ${x.name}` : (Cloud.gateCodes.has(x.id) ? '🔒 צריך קוד כניסה' : '🔓 פתוח לביקור'), locked: !home && Cloud.gateCodes.has(x.id) };
     });
   },
   async throughGate(id){
@@ -178,7 +178,7 @@ export const PlaceUI = {
       else { if (this.own) this.homeBack = this.back; this.open(id, me.id, () => this.open(me.id, null, this.homeBack), from); }
       return true; };
     if (id === me.id) return go();
-    if (!Cloud.gateCodes.has(id)){ this.msg(`${target.name} עוד לא בחר/ה קוד כניסה לעולם`); return false; }
+    if (!Cloud.gateCodes.has(id)) return go();      // בלי קוד: העולם פתוח
     const key = `kgGate_${me.id}_${id}`, saved = localStorage.getItem(key);
     if (saved && await Cloud.openGate(id, saved)) return go();
     const code = await ask({ title: `🔒 השער לעולם של ${target.name}`, text: `מה קוד הכניסה? (${target.name} יכול/ה לתת לך אותו)`, input: '', type: 'pin', ok: 'פתיחה',
@@ -189,12 +189,13 @@ export const PlaceUI = {
   },
   async setCode(){
     const k = this.owner, has = Cloud.gateCodes.has(k.id);
-    const code = await ask({ title: '🔑 קוד הכניסה לעולם שלי', text: (has ? 'יש לך כבר קוד. אפשר לבחור חדש.' : 'בלי קוד, אף אחד לא יכול להיכנס.') + ' בוחרים 4 ספרות ונותנים אותן רק למי שרוצים שיבקר.',
-      input: '', type: 'pin', ok: 'שמירה', validate: v => /^[0-9]{4}$/.test(v) ? null : 'בדיוק 4 ספרות' });
-    if (!code) return;
-    const err = await Cloud.setGateCode(k, code);
+    const code = await ask({ title: '🔑 קוד הכניסה לעולם שלי', text: (has ? 'יש לך קוד, ורק מי שיודע אותו נכנס. אפשר לבחור קוד חדש, או להשאיר ריק כדי לפתוח את העולם לכולם.' : 'עכשיו העולם שלך פתוח לכל האחים. כדי לנעול, בוחרים 4 ספרות ונותנים אותן רק למי שרוצים שיבקר.'),
+      input: '', type: 'pin', ok: 'שמירה', validate: v => /^[0-9]{4}$/.test(v) || (has && v === '') ? null : 'בדיוק 4 ספרות' });
+    if (code === null || (code === '' && !has)) return;
+    const err = await Cloud.setGateCode(k, code || null);
     if (err){ await ask({ title: 'לא נשמר', text: err }); return; }
-    beep(800); this.msg('🔑 הקוד נשמר. תנו אותו למי שרוצים שיבקר');
+    beep(800); this.msg(code ? '🔑 הקוד נשמר. תנו אותו למי שרוצים שיבקר' : '🔓 העולם שלך פתוח לכל האחים');
+    this.mount();
   },
 
   // ---------- ג'ויסטיק ומסך מלא ----------

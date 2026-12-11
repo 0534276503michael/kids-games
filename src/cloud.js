@@ -298,7 +298,7 @@ export const Cloud = {
   async setGateCode(k, code){
     const { error } = await this.sb.rpc('set_gate_code', { k: k.id, code });
     if (error) return msg(error);
-    this.gateCodes.add(k.id); return null;
+    if (code) this.gateCodes.add(k.id); else this.gateCodes.delete(k.id); return null;
   },
   async savePlace(k, layout){
     const { error } = await this.sb.rpc('save_place', { k: k.id, lay: layout });
