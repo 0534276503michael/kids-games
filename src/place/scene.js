@@ -245,6 +245,72 @@ export function mountPlace(host, o){
     return nearestFree(front);
   }
 
+  // ---------- שליטה ישירה: חיצים במחשב, ג'ויסטיק בטלפון ----------
+  const joy = { x: 0, y: 0 }, keys = new Set();
+  const onKey = e => {
+    if (host.offsetParent === null || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || !document.getElementById('modal')?.hidden) return;
+    const k = e.key.toLowerCase();
+    const map = { arrowup: 'u', arrowdown: 'd', arrowleft: 'l', arrowright: 'r', w: 'u', s: 'd', a: 'l', d: 'r' };
+    if (map[k]){ e.preventDefault(); if (e.type === 'keydown') keys.add(map[k]); else keys.delete(map[k]); }
+    else if ((k === ' ' || k === 'enter') && e.type === 'keydown' && mode === 'play'){ e.preventDefault(); action(); }
+  };
+  window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
+  window.addEventListener('blur', () => keys.clear());
+  function moveVec(){
+    let x = joy.x, y = joy.y;
+    if (keys.size){ x = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); const l = Math.hypot(x, y); if (l) { x /= l; y /= l; } }
+    return { x, y };
+  }
+  const walkable = (wx, wz, fromTile) => {
+    const tx = toTile(wx), tz = toTile(wz);
+    if (tx < 0 || tz < 0 || tx >= N || tz >= N) return false;
+    if (fromTile && tx === fromTile.x && tz === fromTile.z) return true;   // יוצאים ממשבצת תפוסה
+    return !occupied(null).has(tx + ',' + tz);
+  };
+  function manual(dt, t, v){
+    if (state === 'use') stopUse();
+    if (state === 'walk'){ path = []; marker.visible = false; walkThen = null; }
+    state = 'manual'; follow = true;
+    // כיוון לפי המצלמה: למעלה = רחוק מהמצלמה
+    const fw = target.clone().sub(cam.position); fw.y = 0; fw.normalize(); const rt = V(-fw.z, 0, fw.x);
+    const dir = fw.multiplyScalar(v.y).add(rt.multiplyScalar(v.x)), mag = Math.min(1, dir.length());
+    if (mag < .05) return;
+    dir.normalize();
+    const step = 3 * mag * dt, here0 = { x: toTile(avatar.position.x), z: toTile(avatar.position.z) };
+    const lim = N / 2 - .15;
+    const nx = Math.max(-lim, Math.min(lim, avatar.position.x + dir.x * step)), nz = Math.max(-lim, Math.min(lim, avatar.position.z + dir.z * step));
+    // מחליקים לאורך מכשולים: קודם x ואז z
+    if (walkable(nx, avatar.position.z, here0)) avatar.position.x = nx;
+    if (walkable(avatar.position.x, nz, here0)) avatar.position.z = nz;
+    const ang = Math.atan2(dir.x, dir.z); let da = ang - avatar.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); avatar.rotation.y += da * Math.min(1, dt * 14);
+    U.legs.forEach((l, i) => l.rotation.x = Math.sin(t * 12 + i * Math.PI) * .7 * mag);
+    U.arms.forEach((a, i) => { a.rotation.x = Math.sin(t * 12 + i * Math.PI) * .6 * mag; a.rotation.z = (i ? 1 : -1) * .3; });
+    U.body.position.y = Math.abs(Math.sin(t * 12)) * .05 * mag;
+    // דוחפים החוצה בשער: חוצים את הגשר. דוחפים לבית מהדלת: נכנסים
+    const cur = { x: toTile(avatar.position.x), z: toTile(avatar.position.z) };
+    for (const g of gates) if (cur.x === g.inner.x && cur.z === g.inner.z && dir.dot(g.dir) > .7 && Math.abs(avatar.position.x * g.dir.x + avatar.position.z * g.dir.z) > lim - .05){ cross(g, 'out'); return; }
+    if (area === 'yard' && cur.x === DOOR.x && cur.z === DOOR.z && dir.z < -.7 && avatar.position.z < tileW(DOOR.z) - .3){ state = 'idle'; o.onEnter?.(); }
+    // בחדר: הדלת בקיר השמאלי. הולכים אליה ויוצאים לחצר
+    if (area !== 'yard' && cur.x === 0 && cur.z === 4 && dir.x < -.7 && avatar.position.x < tileW(0) - .25){ state = 'idle'; o.onExit?.(); }
+  }
+  // "לשחק": המתקן הכי קרוב, או הדלת, או שער
+  function action(){
+    if (state === 'cross' || state === 'wait') return;
+    if (state === 'use'){ stopUse(); return; }
+    let best = null, bd = 1e9;
+    for (const ob of objs.values()){
+      if (!ob.def.use) continue;
+      const [w, d] = dims(ob.def, ob.p.r || 0), c = center(ob.p, ob.def);
+      const dx = Math.max(0, Math.abs(avatar.position.x - c.x) - w / 2), dz = Math.max(0, Math.abs(avatar.position.z - c.z) - d / 2), dist = Math.hypot(dx, dz);
+      if (dist < bd){ bd = dist; best = ob; }
+    }
+    if (best && bd < 1.2){ startUse(best); return; }
+    if (area === 'yard' && Math.hypot(avatar.position.x - tileW(DOOR.x), avatar.position.z - tileW(DOOR.z)) < 1.3){ o.onEnter?.(); return; }
+    if (area !== 'yard' && Math.hypot(avatar.position.x - tileW(0), avatar.position.z - tileW(4)) < 1.2){ o.onExit?.(); return; }
+    for (const g of gates) if (Math.hypot(avatar.position.x - g.near.x, avatar.position.z - g.near.z) < 1.3){ cross(g, 'out'); return; }
+    msg('תתקרבו למתקן, לדלת או לשער');
+  }
+
   // ---------- חציית גשר ושער ----------
   let crossing = null;
   function cross(g, way){
@@ -413,7 +479,11 @@ export function mountPlace(host, o){
     house?.userData.anim?.(t);
     gates.forEach(g => { const u = g.obj.userData; if (!crossing || crossing.g !== g) u.open = Math.max(0, u.open - dt * .8); u.doors.forEach(d => d.piv.rotation.y = d.s * u.open * 1.4); });
     for (const ob of objs.values()) ob.g.userData.anim?.(t, use && use.ob === ob, dt);
-    if (state === 'walk' && path.length){
+    const mv = mode === 'play' && state !== 'cross' && state !== 'wait' ? moveVec() : { x: 0, y: 0 };
+    if (Math.hypot(mv.x, mv.y) > .08) manual(dt, t, mv);
+    else if (state === 'manual') state = 'idle';
+    if (state === 'manual'){}
+    else if (state === 'walk' && path.length){
       const nx = path[0], d = nx.clone().sub(avatar.position); d.y = 0; const dist = d.length(), step = 2.4 * dt;
       if (dist < step){ avatar.position.x = nx.x; avatar.position.z = nx.z; path.shift(); if (!path.length){ state = 'idle'; marker.visible = false; const f = walkThen; walkThen = null; f?.(); } }
       else { d.normalize(); avatar.position.addScaledVector(d, step); const ang = Math.atan2(d.x, d.z); let da = ang - avatar.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); avatar.rotation.y += da * Math.min(1, dt * 12); }
@@ -472,7 +542,10 @@ export function mountPlace(host, o){
       if (use && use.ob === ob) stopUse();
       scene.remove(ob.g); objs.delete(sel); select(null); changed();
     },
-    dispose(){ cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
+    // ג'ויסטיק: x ימינה, y למעלה, בין -1 ל-1
+    setJoy(x, y){ joy.x = x; joy.y = y; },
+    action,
+    dispose(){ window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
     // לבדיקות: תמונה של המסך
     _debug: { gate: id => { const g = gates.find(x => x.kid === id); if (g) walkTo(g.inner, () => cross(g, 'out')); }, tap: (x, z) => walkTo({ x, z }), use: id => { const ob = objs.get(id); const t = approach(ob); if (t){ avatar.position.set(tileW(t.x), 0, tileW(t.z)); startUse(ob); } }, avatar, cam, state: () => state }
   };

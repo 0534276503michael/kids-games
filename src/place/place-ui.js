@@ -56,28 +56,34 @@ export const PlaceUI = {
     if (!this.scene) this.mount();
   },
   hint(){
-    if (!this.own) return 'לוחצים על הקרקע כדי ללכת ועל מתקן כדי לשחק. השער "הביתה" מחזיר לעולם שלך';
+    const how = this.touch ? 'הולכים עם העיגול, ✋ כדי לשחק במתקן' : 'הולכים עם החיצים, רווח כדי לשחק במתקן';
+    if (!this.own) return how + '. השער "הביתה" מחזיר לעולם שלך';
     if (this.mode === 'edit') return 'גוררים פריט למקום אחר. בוחרים פריט כדי לסובב אותו או להחזיר למחסן';
     const o = this.owned();
-    if (this.area === 'yard' && !o.has('house')) return 'לוחצים על הקרקע כדי ללכת. בחנות 🛒 אפשר לקנות בית, מתקנים ועוד';
-    return 'לוחצים על הקרקע כדי ללכת, על מתקן כדי לשחק בו' + (this.area === 'yard' ? ', על הבית כדי להיכנס, ועל שער כדי לבקר אצל אח או אחות' : '');
+    if (this.area === 'yard' && !o.has('house')) return how + '. בחנות 🛒 אפשר לקנות בית, מתקנים ועוד';
+    return how + (this.area === 'yard' ? '. נכנסים בדלת הבית, ובשערים מבקרים אצל אחים' : '') + '. אפשר גם ללחוץ על המסך';
   },
   async mount(){
+    const tok = this.mountTok = {};
     this.scene?.dispose(); this.scene = null;
     const m = await avatarEngine();
+    if (tok !== this.mountTok) return;     // בינתיים התחיל בנייה חדשה
     if (!has3d()){ $('pl-stage').replaceChildren(el('p', { class: 'pl-no3d' }, 'המכשיר הזה לא תומך בתלת-ממד, ולכן אי אפשר להציג כאן את העולם 😕')); return; }
     const { mountPlace } = await import('./scene.js');
+    if (tok !== this.mountTok) return;
+    this.scene?.dispose();
     const me = this.me, list = this.area === 'yard' ? this.layout.yard : (this.layout.rooms[this.area] || []);
     this.scene = mountPlace($('pl-stage'), {
       area: this.area, owned: this.owned(), placed: list, items: Cloud.items, look: lookOf(me), worn: wornOf(me), editable: this.own,
       onChange: l => this.changed(l), onSelect: () => this.renderTools(), onMsg: t => this.msg(t), onEnter: () => this.enterHouse(),
-      gates: this.gates(), spawnGate: this.fromKid, onGate: id => this.throughGate(id)
+      gates: this.gates(), spawnGate: this.fromKid, onGate: id => this.throughGate(id), onExit: () => this.go('yard')
     });
     this.scene.setMode(this.mode);
     $('pl-hint').textContent = this.hint();
+    this.renderJoy();
   },
   go(area){ if (area === this.area) return; beep(600); this.area = area; this.render(); this.mount(); },
-  setMode(m){ beep(600); this.mode = m; this.scene?.setMode(m); this.render(); $('pl-hint').textContent = this.hint(); },
+  setMode(m){ beep(600); this.mode = m; this.scene?.setMode(m); this.render(); $('pl-hint').textContent = this.hint(); this.renderJoy(); },
   enterHouse(){
     const o = this.owned(), rooms = this.rooms();
     if (!o.has('house')) return this.msg(this.own ? 'עוד אין בית. אפשר לקנות בית בחנות 🛒' : 'עוד אין כאן בית');
@@ -191,7 +197,42 @@ export const PlaceUI = {
     beep(800); this.msg('🔑 הקוד נשמר. תנו אותו למי שרוצים שיבקר');
   },
 
+  // ---------- ג'ויסטיק ומסך מלא ----------
+  get touch(){ return window.matchMedia?.('(pointer: coarse)').matches; },
+  renderJoy(){ const on = this.touch && this.mode === 'play'; $('pl-joy').hidden = !on; $('pl-act').hidden = !on; $('pl-out').hidden = this.area === 'yard'; },
+  bindJoy(){
+    const j = $('pl-joy'), knob = j.querySelector('.knob'); let id = null;
+    const set = e => {
+      const r = j.getBoundingClientRect(), R = r.width / 2;
+      let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R); const l = Math.hypot(dx, dy);
+      if (l > R){ dx *= R / l; dy *= R / l; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      this.scene?.setJoy(dx / R, -dy / R);
+    };
+    j.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); id = e.pointerId; j.setPointerCapture(id); j.classList.add('on'); set(e); });
+    j.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+    const end = e => { if (e.pointerId !== id) return; id = null; j.classList.remove('on'); knob.style.transform = ''; this.scene?.setJoy(0, 0); };
+    j.addEventListener('pointerup', end); j.addEventListener('pointercancel', end);
+    $('pl-act').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); beep(700); this.scene?.action(); });
+    // מסך מלא: Fullscreen API, ובאייפון (בלי תמיכה) ממלאים את החלון עם CSS
+    const wrap = document.querySelector('.pl-stagewrap');
+    const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+    const setFull = on => { wrap.classList.toggle('full', on); document.body.classList.toggle('sk-noscroll', on); $('pl-full').textContent = on ? '✕' : '⛶'; $('pl-full').setAttribute('aria-label', on ? 'יציאה ממסך מלא' : 'מסך מלא'); };
+    $('pl-full').onclick = async () => {
+      beep(600);
+      if (wrap.classList.contains('full')){ if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); setFull(false); return; }
+      const req = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
+      if (req){ try{ await req.call(wrap); }catch(e){} }
+      setFull(true);
+    };
+    const onFs = () => { if (!fsEl() && wrap.classList.contains('full')) setFull(false); };
+    document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs);
+    this.exitFull = () => { if (wrap.classList.contains('full')){ if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); setFull(false); } };
+  },
+
   bind(){
+    this.bindJoy();
+    $('pl-out').onclick = () => this.go('yard');
     $('pl-play').onclick = () => this.setMode('play');
     $('pl-edit').onclick = () => this.setMode('edit');
     $('pl-rot').onclick = () => { beep(650); this.scene?.rotate(); };
@@ -199,7 +240,7 @@ export const PlaceUI = {
     $('pl-shopbtn').onclick = () => { beep(600); this.shopOpen = !this.shopOpen; this.shopCat = this.area === 'yard' ? (this.owned().has('house') ? 'yard' : 'house') : 'furni'; this.renderShop(); if (this.shopOpen) $('pl-shop').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     $('pl-visit').onclick = () => { beep(600); this.setCode(); };
     $('pl-back').onclick = () => {
-      beep(500);
+      beep(500); this.exitFull?.();
       if (this.area !== 'yard'){ this.go('yard'); return; }       // מחדר: חוזרים לחצר
       this.scene?.dispose(); this.scene = null;
       (this.back || (() => {}))();

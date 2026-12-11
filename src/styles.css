@@ -367,7 +367,7 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
 .pl-modes{position:absolute;top:10px;left:10px;display:flex;gap:6px}
 .pl-modes .opt{background:#0007;color:#fff;font-size:.95em;padding:7px 12px;box-shadow:none}
 .pl-modes .opt.sel{background:var(--accent);color:#222}
-.pl-msg{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#000b;color:#fff;padding:8px 16px;border-radius:999px;font-weight:bold;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90%;text-align:center}
+.pl-msg{position:absolute;left:50%;top:58px;transform:translateX(-50%);background:#000b;color:#fff;padding:8px 16px;border-radius:999px;font-weight:bold;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90%;text-align:center}
 .pl-msg.on{opacity:1}
 .pl-hint{opacity:.8;margin:2px 0;font-size:.95em}
 .pl-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:center}
@@ -383,3 +383,17 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
 .pl-shop{width:100%}
 .pl-own{font-weight:bold;opacity:.85}
 .pl-no3d{padding:30px;text-align:center;color:#222}
+
+/* העולם: מסך מלא וג'ויסטיק */
+.pl-full{position:absolute;top:10px;right:10px;background:#0007;color:#fff;font-size:1.3em;padding:6px 12px;box-shadow:none;z-index:3}
+.pl-stagewrap.full{position:fixed;inset:0;z-index:50;background:#000}
+.pl-stagewrap.full .pl-stage{height:100%;border-radius:0}
+.joy{position:absolute;left:16px;bottom:16px;width:120px;height:120px;border-radius:50%;background:#ffffff38;border:3px solid #ffffff88;backdrop-filter:blur(2px);touch-action:none;z-index:3}
+.joy[hidden],.joy-act[hidden]{display:none}
+.joy .knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:#ffffffcc;box-shadow:0 3px 10px #0005;transition:transform .08s}
+.joy.on .knob{transition:none}
+.joy-act{position:absolute;right:18px;bottom:28px;width:76px;height:76px;border-radius:50%;padding:0;font-size:2em;background:#ffd54fdd;box-shadow:0 4px 0 #0004;z-index:3;touch-action:none}
+
+.pl-out{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#0007;color:#fff;font-size:.95em;padding:7px 12px;box-shadow:none;z-index:3}
+.pl-out[hidden]{display:none}
+@media (max-width:600px){.pl-out{top:54px;left:10px;transform:none}}
