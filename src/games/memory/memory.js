@@ -16,7 +16,7 @@ const SIZES = [[6, 'קל', '12 קלפים'], [8, 'בינוני', '16 קלפים'
 
 const TEMPLATE = `
 <div class="screen gscreen" id="mm-setup">
-  <div class="topnav"><button class="ghost xbtn" id="mm-back">🌍 לעולם</button></div>
+  <button class="ghost xbtn" id="mm-back" data-back>🌍 לעולם</button>
   <h1>🃏 זיכרון</h1>
   <div class="card">
     <label>🎨 איזה קלפים?</label>
@@ -35,7 +35,7 @@ const TEMPLATE = `
 <div class="screen gscreen" id="mm-play" style="max-width:1000px">
   <div class="spread">
     <div class="mm-turn" id="mm-turn"></div>
-    <div class="row" style="gap:6px"><span class="tag" id="mm-info"></span><button class="ghost xbtn" id="mm-quit">✕</button></div>
+    <div class="row" style="gap:6px"><span class="tag" id="mm-info"></span><button class="ghost xbtn" id="mm-quit" data-back>✕</button></div>
   </div>
   <div class="mm-grid" id="mm-grid"></div>
   <p id="mm-msg" class="pts" style="min-height:1.4em"></p>

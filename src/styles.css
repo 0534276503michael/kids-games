@@ -329,3 +329,11 @@ img.e3d{width:1.2em;height:1.2em;vertical-align:-.22em;display:inline-block;obje
 
 .item.base .ii{background:#0002}
 .item.base .ii img.e3d{width:1.15em;height:1.15em;filter:drop-shadow(0 4px 4px #0004)}
+
+/* כפתור חזרה אחיד: אחד לכל האפליקציה, תמיד למעלה משמאל */
+[data-back]{display:none!important}
+#back-bar{display:none;width:100%;max-width:820px;padding:12px 14px 0;justify-content:flex-end;box-sizing:border-box}
+#back-bar.on{display:flex}
+#backbtn{background:#ffffff26;color:#fff;font-size:1.05em;font-weight:bold;padding:9px 18px 9px 16px;border-radius:999px;box-shadow:0 4px 0 #0004;display:flex;align-items:center;gap:8px}
+#backbtn .ar{font-size:1.2em;line-height:1}
+#btn-logout{margin-top:10px}

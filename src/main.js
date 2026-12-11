@@ -1,6 +1,6 @@
 // נקודת הכניסה: מחברת בין הכניסה, משחק בלי חשבון, חשבון משפחה והעולם
 import './styles.css';
-import { $, COLORS, MAXP, clean, show, el } from './core/ui.js';
+import { $, COLORS, MAXP, clean, show, el, bindBack } from './core/ui.js';
 import { store } from './core/store.js';
 import { beep, isMuted, setMuted } from './core/fx.js';
 import { Cloud } from './cloud.js';
@@ -49,6 +49,7 @@ $('btn-guest-go').onclick = () => {
 
 // ---------- חשבון משפחה ----------
 $('btn-google').onclick = async () => { beep(700); const err = await Cloud.signIn(); if (err) $('login-note').textContent = 'ההתחברות לא הצליחה: ' + err; };
+bindBack();
 FamilyUI.bind();
 DevUI.bind();
 AppSettings.onChange(() => World.refresh());

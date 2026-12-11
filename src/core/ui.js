@@ -8,8 +8,33 @@ export const clean = n => String(n || '').replace(/[<>&"']/g, '').trim().slice(0
 export const mins = s => s < 60 ? `${s} שניות` : s === 60 ? 'דקה' : `${s / 60} דקות`;
 
 // מסך במשחק מסומן במחלקה gscreen, ואז מופיע לוח הנקודות למעלה
+// כפתור "חזרה" אחד לכל האפליקציה, תמיד באותו מקום למעלה.
+// מה הוא עושה: לוחץ על הכפתור המוסתר [data-back] של המסך, או פעולה שנרשמה למסך (onBack),
+// ובמסך של משחק בלי כפתור כזה: יציאה לעולם (עם שאלה באמצע משחק).
+const backFns = {};
+export function onBack(id, fn){ backFns[id] = fn; updateBack(); }
+let gameExit = null;
+export function setGameExit(fn){ gameExit = fn; }
+function backAction(){
+  const sc = document.querySelector('.screen.active'); if (!sc) return null;
+  const b = sc.querySelector('[data-back]');
+  if (b) return () => b.click();
+  if (backFns[sc.id]) return backFns[sc.id];
+  if (sc.classList.contains('gscreen') && gameExit){
+    const done = sc.querySelector('[id$="to-world"]');
+    return done ? () => done.click() : async () => {
+      const ok = await ask({ title: 'לצאת מהמשחק?', text: 'חוזרים לעולם המשחקים. הנקודות שכבר קיבלתם נשמרות.', ok: 'יציאה' });
+      if (ok) gameExit();
+    };
+  }
+  return null;
+}
+export function updateBack(){ const bar = $('back-bar'); if (bar) bar.classList.toggle('on', !!backAction()); }
+export function bindBack(){ $('backbtn').onclick = () => { const f = backAction(); if (f) f(); }; }
+
 export function show(id){
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+  updateBack();
   const el = $(id);
   document.dispatchEvent(new CustomEvent('screen', { detail: { id, game: !!el && el.classList.contains('gscreen') } }));
   window.scrollTo(0, 0);

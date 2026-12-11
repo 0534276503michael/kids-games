@@ -1,5 +1,5 @@
 // המסכים של חשבון משפחה: בית (בוחרים ילד), אזור אישי, חנות, אזור הורים, כניסת ילד ממכשיר משלו.
-import { $, COLORS, MAXP, clean, show, ask, askForm, el } from './core/ui.js';
+import { $, COLORS, MAXP, clean, show, ask, askForm, el, onBack, updateBack } from './core/ui.js';
 import { beep, fanfare } from './core/fx.js';
 import { Cloud } from './cloud.js';
 import { World } from './world.js';
@@ -144,13 +144,17 @@ export const FamilyUI = {
     // כמה זמן משחק נשאר
     $('kid-time').textContent = '';
     if (Cloud.hasLimits(k.id)) Cloud.playStatus(k.id).then(st => { if (st && this.kidId === k.id) $('kid-time').textContent = timeText(st, true); });
-    $('kid-exit').textContent = Cloud.isKidDevice ? '🚪 התנתקות' : '🏠 חזרה';
-    $('kid-exit').onclick = async () => {
+    // מכשיר של ילד: זה המסך הראשי, אין "חזרה", יש התנתקות למטה
+    const kb = $('kid-back');
+    if (Cloud.isKidDevice) kb.removeAttribute('data-back'); else kb.setAttribute('data-back', '');
+    kb.onclick = () => { beep(500); this.showHome(); };
+    $('kid-logout').hidden = !Cloud.isKidDevice;
+    $('kid-logout').onclick = async () => {
       beep(500);
-      if (!Cloud.isKidDevice) return this.showHome();
       const ok = await ask({ title: 'להתנתק?', text: 'כדי להיכנס שוב תצטרכו את קוד המשפחה והסיסמה.', ok: 'התנתקות' });
       if (ok){ await Cloud.signOut(); show('s-login'); }
     };
+    updateBack();
   },
 
   // ---------- חנות ----------
@@ -463,6 +467,7 @@ export const FamilyUI = {
     $('btn-together').onclick = () => this.togetherBtn();
     $('btn-parents').onclick = () => this.toParent();
     $('btn-kidsmode').onclick = () => { beep(600); this.showHome(); };
+    onBack('s-parent', () => { beep(500); this.showHome(); });
     $('btn-addkid').onclick = () => this.addKid();
     $('new-kid').addEventListener('keydown', e => { if (e.key === 'Enter') this.addKid(); });
     $('btn-invite').onclick = () => this.invite();

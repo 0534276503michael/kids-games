@@ -14,6 +14,7 @@
 
 <div id="env-banner" hidden>🧪 גרסת בדיקה · <a href="https://kids-games-nine-kappa.vercel.app/">לאתר הראשי</a></div>
 <div id="announce" hidden><span id="announce-text"></span><button class="ghost xbtn" id="announce-x" aria-label="סגירה">✕</button></div>
+<div id="back-bar"><button id="backbtn" aria-label="חזרה"><span class="ar">→</span> חזרה</button></div>
 <div id="scorebar"></div>
 
 <!-- כניסה -->
@@ -55,7 +56,7 @@
     <p>מי את/ה?</p>
     <div class="kids" id="kl-kids"></div>
   </div>
-  <button class="ghost" id="kl-back">חזרה</button>
+  <button class="ghost" id="kl-back" data-back>חזרה</button>
 </div>
 
 <!-- הורה בלי משפחה -->
@@ -92,10 +93,7 @@
 
 <!-- אזור הורים -->
 <div class="screen" id="s-parent">
-  <div class="spread">
-    <h2 id="par-title" style="text-align:right"></h2>
-    <button class="ghost xbtn" id="btn-logout">יציאה</button>
-  </div>
+  <h2 id="par-title"></h2>
   <button class="big" id="btn-kidsmode">👧 למצב ילדים</button>
   <div class="kids" id="par-kids"></div>
   <details class="card dsec"><summary><span class="dt">📊 השבוע שלנו</span><span class="dsum" id="par-week-sum"></span></summary><div class="dbody" id="par-week"></div></details>
@@ -118,13 +116,14 @@
   </div>
   <p id="sync-note" style="opacity:.75"></p>
   <button class="ghost" id="btn-install2" style="display:none">📲 התקנה למסך הבית</button>
+  <button class="ghost" id="btn-logout">🚪 יציאה מהחשבון</button>
 </div>
 
 <!-- אזור מפתח -->
 <div class="screen" id="s-dev">
   <div class="spread">
     <h2>🛠️ אזור מפתח</h2>
-    <button class="ghost" id="dev-back">חזרה</button>
+    <button class="ghost" id="dev-back" data-back>חזרה</button>
   </div>
   <div class="row dev-tools">
     <button class="ghost xbtn" id="dev-open-all">📂 לפתוח הכול</button>
@@ -145,7 +144,7 @@
 
 <!-- האזור האישי של ילד -->
 <div class="screen" id="s-kid">
-  <div class="topnav"><button class="ghost xbtn" id="kid-exit"></button></div>
+  <button class="ghost xbtn" id="kid-back" data-back>חזרה</button>
   <div class="kid-hero">
     <div id="kid-avatar"></div>
     <h1 id="kid-name"></h1>
@@ -155,6 +154,7 @@
   <p id="kid-time" class="kid-time"></p>
   <div id="kid-tasks" class="tasks"></div>
   <div class="games" id="kid-menu"></div>
+  <button class="ghost" id="kid-logout" hidden>🚪 התנתקות</button>
 </div>
 
 <!-- נגמר הזמן / הפסקה -->
@@ -163,14 +163,14 @@
   <h1 id="to-title"></h1>
   <p id="to-text" style="max-width:520px"></p>
   <p id="to-count" class="pts"></p>
-  <button class="big" id="to-back">חזרה</button>
+  <button class="big" id="to-back" data-back>חזרה</button>
 </div>
 
 <!-- הורים: הכרטיס של ילד אחד -->
 <div class="screen" id="s-pkid">
   <div class="spread">
     <h2 id="pk-title"></h2>
-    <button class="ghost xbtn" id="pk-back">חזרה</button>
+    <button class="ghost xbtn" id="pk-back" data-back>חזרה</button>
   </div>
   <div class="card pk-head" id="pk-head"></div>
   <details class="card dsec" id="pk-sec-tasks"><summary><span class="dt">📋 משימות</span><span class="dsum" id="pk-sum-tasks"></span></summary><div class="dbody">
@@ -213,7 +213,7 @@
 <div class="screen" id="s-shop">
   <div class="spread">
     <h2>🛒 החנות</h2>
-    <button class="ghost" id="shop-back">חזרה</button>
+    <button class="ghost" id="shop-back" data-back>חזרה</button>
   </div>
   <div class="shop-top">
     <div id="shop-avatar"></div>
@@ -228,14 +228,14 @@
 <div class="screen" id="s-history">
   <div class="spread">
     <h2 id="hist-title">📜 היסטוריה</h2>
-    <button class="ghost" id="btn-hist-back">חזרה</button>
+    <button class="ghost" id="btn-hist-back" data-back>חזרה</button>
   </div>
   <div class="hist" id="hist"></div>
 </div>
 
 <!-- אורחים: מי משחק -->
 <div class="screen" id="s-guest">
-  <div class="topnav"><button class="ghost xbtn" id="btn-guest-back">חזרה</button></div>
+  <button class="ghost xbtn" id="btn-guest-back" data-back>חזרה</button>
   <h1>🎮 מי משחק?</h1>
   <div class="card">
     <label>👧👦 שמות הילדים (1 עד 6)</label>
@@ -249,7 +249,7 @@
 
 <!-- העולם -->
 <div class="screen" id="s-world">
-  <div class="topnav"><button class="ghost xbtn" id="btn-world-back"></button></div>
+  <button class="ghost xbtn" id="btn-world-back" data-back></button>
   <div class="world-head">
     <h1>🌍 עולם המשחקים</h1>
     <div class="party" id="party"></div>
