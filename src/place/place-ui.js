@@ -4,6 +4,12 @@ import { beep, fanfare } from '../core/fx.js';
 import { Cloud } from '../cloud.js';
 import { lookOf, wornOf } from '../avatar3d/look.js';
 import { avatarEngine, has3d } from '../avatar.js';
+import { say as speak, hebrewVoice } from '../core/speech.js';
+import { isMuted } from '../core/fx.js';
+
+// משפטים מהירים: לחיצה אחת, בלי לכתוב (גם לילדים קטנים)
+const QUICK = ['👋 היי!', '😄 בוא נשחק!', '🏃 תופסת! אתה תופס', '🎢 בוא למגלשה!', '🏠 בוא לבית שלי', '😂 חחח', '👍 כן', '👎 לא', '🙏 תודה', '🎉 יש!', '❤️ אוהב אותך', '👋 ביי!'];
+const EMO = ['😀', '😂', '😍', '😮', '😢', '😡', '👍', '❤️', '⭐', '🎉', '🤩', '😴'];
 
 const ROOM_NAMES = { 'room-kids': '🧸 חדר ילדים', 'room-living': '🛋️ סלון', 'room-kitchen': '🍳 מטבח', 'room-bath': '🛁 אמבטיה', 'room-game': '🕹️ חדר משחקים' };
 const SHOP = [['house', '🏠 בית'], ['yard', '🌳 חצר'], ['furni', '🛋️ רהיטים']];
@@ -56,7 +62,7 @@ export const PlaceUI = {
     if (!this.scene) this.mount();
   },
   hint(){
-    const how = this.touch ? 'הולכים עם העיגול, ✋ כדי לשחק במתקן' : 'הולכים עם החיצים, רווח כדי לשחק במתקן';
+    const how = this.touch ? 'הולכים עם העיגול, ✋ כדי לשחק במתקן, 💬 כדי לדבר' : 'הולכים עם החיצים, רווח כדי לשחק במתקן, Enter כדי לדבר';
     if (!this.own) return how + '. השער "הביתה" מחזיר לעולם שלך';
     if (this.mode === 'edit') return 'גוררים פריט למקום אחר. בוחרים פריט כדי לסובב אותו או להחזיר למחסן';
     const o = this.owned();
@@ -76,7 +82,7 @@ export const PlaceUI = {
     this.scene = mountPlace($('pl-stage'), {
       area: this.area, owned: this.owned(), placed: list, items: Cloud.items, look: lookOf(me), worn: wornOf(me), editable: this.own,
       onChange: l => this.changed(l), onSelect: () => this.renderTools(), onMsg: t => this.msg(t), onEnter: () => this.enterHouse(),
-      gates: this.gates(), spawnGate: this.fromKid, onGate: id => this.throughGate(id), onExit: () => this.go('yard')
+      gates: this.gates(), spawnGate: this.fromKid, onGate: id => this.throughGate(id), onExit: () => this.go('yard'), onChat: () => this.openChat()
     });
     this.scene.setMode(this.mode);
     this.startPresence();
@@ -228,15 +234,61 @@ export const PlaceUI = {
   },
   onLive(m){
     if (!this.scene || !m || m.k === this.me?.id) return;
+    if (m.say){
+      // בועה של ילד אחר שנמצא כאן, ומקריאים אותה בקול (לילדים שעוד לא קוראים)
+      if (m.w !== this.kidId || m.a !== this.area || !this.scene.hasOther(m.k)) return;
+      this.scene.say(m.k, m.say);
+      const k = Cloud.kid(m.k);
+      if (!isMuted() && hebrewVoice()) speak(`${k?.name || ''} אומר: ${m.say.replace(/\p{Extended_Pictographic}/gu, '')}`, 1);
+      return;
+    }
     if (m.gone || m.w !== this.kidId || m.a !== this.area){ this.scene.removeOther(m.k); return; }
     const k = Cloud.kid(m.k); if (!k) return;
     this.scene.updateOther(m.k, { look: lookOf(k), worn: wornOf(k), name: k.name, color: k.color }, m.p);
+  },
+  // ---------- בועות דיבור ----------
+  openChat(){
+    if (this.mode !== 'play') return;
+    $('pl-chat').hidden = false; $('pl-chatbtn').hidden = true;
+    if (!this.touch) setTimeout(() => $('pl-chat-in').focus(), 30);
+  },
+  closeChat(){ $('pl-chat').hidden = true; $('pl-chatbtn').hidden = this.mode !== 'play'; $('pl-chat-in').blur(); },
+  sendSay(text){
+    text = String(text || '').replace(/[<>]/g, '').trim().slice(0, 60);
+    if (!text || !this.scene) return;
+    const now = Date.now(); if (now - (this.lastSay || 0) < 700) return; this.lastSay = now;   // לא מציפים
+    beep(880, .05, 'triangle');
+    this.scene.say(null, text);
+    Cloud.live.send({ k: this.me.id, w: this.kidId, a: this.area, say: text });
+    $('pl-chat-in').value = ''; this.closeChat();
+  },
+  bindChat(){
+    $('pl-quick').replaceChildren(...QUICK.map(q => el('button', { class: 'pl-q', onclick: () => this.sendSay(q) }, q)));
+    $('pl-emo').replaceChildren(...EMO.map(e => el('button', { class: 'pl-e', onclick: () => this.sendSay(e) }, e)));
+    $('pl-chatbtn').onclick = () => { beep(650); this.openChat(); };
+    $('pl-chat-x').onclick = () => this.closeChat();
+    $('pl-chat-send').onclick = () => this.sendSay($('pl-chat-in').value);
+    $('pl-chat-in').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') this.sendSay($('pl-chat-in').value); if (e.key === 'Escape') this.closeChat(); };
+    // מדברים במקום לכתוב (אם הדפדפן תומך)
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SR){
+      $('pl-mic').hidden = false;
+      $('pl-mic').onclick = () => {
+        try{
+          const r = new SR(); r.lang = 'he-IL'; r.interimResults = false; r.maxAlternatives = 1;
+          $('pl-mic').classList.add('on'); $('pl-chat-in').placeholder = 'מקשיבים… 🎤';
+          r.onresult = e => { $('pl-chat-in').value = e.results[0][0].transcript.slice(0, 60); };
+          r.onend = () => { $('pl-mic').classList.remove('on'); $('pl-chat-in').placeholder = 'לכתוב משהו…'; };
+          r.start();
+        }catch(e){}
+      };
+    }
   },
   stopPresence(){ clearInterval(this.presT); this.presT = null; if (this.me) Cloud.live.send({ k: this.me.id, gone: true }); },
 
   // ---------- ג'ויסטיק ומסך מלא ----------
   get touch(){ return window.matchMedia?.('(pointer: coarse)').matches; },
-  renderJoy(){ const on = this.touch && this.mode === 'play'; $('pl-joy').hidden = !on; $('pl-act').hidden = !on; $('pl-out').hidden = this.area === 'yard'; },
+  renderJoy(){ const on = this.touch && this.mode === 'play'; $('pl-joy').hidden = !on; $('pl-act').hidden = !on; $('pl-out').hidden = this.area === 'yard'; if (this.mode !== 'play') this.closeChat(); else if ($('pl-chat').hidden) $('pl-chatbtn').hidden = false; },
   bindJoy(){
     const j = $('pl-joy'), knob = j.querySelector('.knob'); let id = null;
     const set = e => {
@@ -268,7 +320,7 @@ export const PlaceUI = {
   },
 
   bind(){
-    this.bindJoy();
+    this.bindJoy(); this.bindChat();
     window.addEventListener('pagehide', () => this.stopPresence());
     $('pl-out').onclick = () => this.go('yard');
     $('pl-play').onclick = () => this.setMode('play');

@@ -397,3 +397,17 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
 .pl-out{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#0007;color:#fff;font-size:.95em;padding:7px 12px;box-shadow:none;z-index:3}
 .pl-out[hidden]{display:none}
 @media (max-width:600px){.pl-out{top:54px;left:10px;transform:none}}
+
+/* בועות דיבור: כפתור ולוח */
+.pl-chatbtn{position:absolute;right:18px;bottom:118px;width:62px;height:62px;border-radius:50%;padding:0;font-size:1.7em;background:#ffffffdd;box-shadow:0 4px 0 #0004;z-index:3}
+.pl-chatbtn[hidden],.pl-chat[hidden]{display:none}
+@media (pointer:fine){.pl-chatbtn{bottom:18px}}
+.pl-chat{position:absolute;left:8px;right:8px;bottom:8px;background:#1e2a4af2;border-radius:18px;padding:10px;z-index:4;display:flex;flex-direction:column;gap:8px;box-shadow:0 6px 24px #0008}
+.pl-chat-top{display:flex;justify-content:space-between;align-items:center;font-weight:bold}
+.pl-quick{display:flex;flex-wrap:wrap;gap:6px;max-height:110px;overflow-y:auto}
+.pl-q{background:#ffffff22;color:#fff;font-size:.95em;padding:7px 11px;box-shadow:none;border-radius:999px}
+.pl-emo{display:flex;gap:4px;overflow-x:auto}
+.pl-e{background:none;box-shadow:none;font-size:1.6em;padding:2px 4px;min-width:42px}
+.pl-chat-row{display:flex;gap:6px}
+.pl-chat-row input{flex:1;font-size:1.05em;padding:9px 12px;border-radius:12px;border:none;font-family:inherit;min-width:0}
+#pl-mic.on{background:#ef5350;color:#fff}

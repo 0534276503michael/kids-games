@@ -252,7 +252,8 @@ export function mountPlace(host, o){
     const k = e.key.toLowerCase();
     const map = { arrowup: 'u', arrowdown: 'd', arrowleft: 'l', arrowright: 'r', w: 'u', s: 'd', a: 'l', d: 'r' };
     if (map[k]){ e.preventDefault(); if (e.type === 'keydown') keys.add(map[k]); else keys.delete(map[k]); }
-    else if ((k === ' ' || k === 'enter') && e.type === 'keydown' && mode === 'play'){ e.preventDefault(); action(); }
+    else if (k === ' ' && e.type === 'keydown' && mode === 'play'){ e.preventDefault(); action(); }
+    else if (k === 'enter' && e.type === 'keydown' && mode === 'play'){ e.preventDefault(); o.onChat?.(); }
   };
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
   window.addEventListener('blur', () => keys.clear());
@@ -316,8 +317,9 @@ export function mountPlace(host, o){
   function nameTag(name, color){
     const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
     x.fillStyle = color; if (x.roundRect){ x.beginPath(); x.roundRect(4, 8, 248, 48, 24); x.fill(); } else x.fillRect(4, 8, 248, 48);
-    x.fillStyle = '#fff'; x.font = 'bold 34px Rubik, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl'; x.fillText(name, 128, 33);
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); s.scale.set(2.0, .5, 1); s.renderOrder = 5; return s;
+    x.font = 'bold 34px Rubik, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl';
+    x.lineWidth = 6; x.strokeStyle = '#0009'; x.strokeText(name, 128, 33); x.fillStyle = '#fff'; x.fillText(name, 128, 33);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, sizeAttenuation: false })); s.renderOrder = 5; s.userData.tag = true; return s;
   }
   function updateOther(k, info, pose){
     let ot = others.get(k);
@@ -340,7 +342,53 @@ export function mountPlace(host, o){
       u.legs[0].rotation.x = p[6]; u.legs[1].rotation.x = p[7];
       u.arms[0].rotation.x = p[8]; u.arms[0].rotation.z = p[9]; u.arms[1].rotation.x = p[10]; u.arms[1].rotation.z = p[11];
       u.eyes.scale.y = p[12]; u.body.position.y = p[13];
-      ot.tag.position.set(r.position.x, r.position.y + 2.15, r.position.z);
+      ot.tag.position.set(r.position.x, r.position.y + 1.95, r.position.z);
+      const tf = .55 / H * 2 * Math.tan(cam.fov * Math.PI / 360); ot.tag.scale.set(256 * tf, 64 * tf, 1);
+    }
+  }
+  // ---------- בועות דיבור (כמו בקומיקס) ----------
+  const bubbles = new Map();   // kid ('me' לדמות שלי) -> {s, t0, dur}
+  function bubbleTex(text){
+    const c = document.createElement('canvas'), x = c.getContext('2d'), W = 560, pad = 28, lh = 46;
+    x.font = 'bold 38px Rubik, Arial, sans-serif';
+    // עוטפים מילים לשורות (עד 3)
+    const words = String(text).split(/\s+/), lines = []; let cur = '';
+    for (const w of words){ const t = cur ? cur + ' ' + w : w; if (x.measureText(t).width > W - pad * 2 && cur){ lines.push(cur); cur = w; } else cur = t; }
+    if (cur) lines.push(cur);
+    if (lines.length > 3){ lines.length = 3; lines[2] = lines[2].slice(0, -1) + '…'; }
+    const tw = Math.min(W, Math.max(160, ...lines.map(l => x.measureText(l).width + pad * 2)));
+    const bh = lines.length * lh + pad * 1.2, H = bh + 40;
+    c.width = tw + 12; c.height = H;
+    const y = c.getContext('2d'); y.font = 'bold 38px Rubik, Arial, sans-serif';
+    // הבועה עם זנב למטה
+    y.fillStyle = '#ffffff'; y.strokeStyle = '#263238'; y.lineWidth = 6; y.lineJoin = 'round';
+    const r = 26, bx = 6, by = 6, bw = tw, bhh = bh;
+    y.beginPath(); y.moveTo(bx + r, by); y.lineTo(bx + bw - r, by); y.quadraticCurveTo(bx + bw, by, bx + bw, by + r); y.lineTo(bx + bw, by + bhh - r);
+    y.quadraticCurveTo(bx + bw, by + bhh, bx + bw - r, by + bhh); y.lineTo(bx + bw / 2 + 22, by + bhh); y.lineTo(bx + bw / 2, by + bhh + 30); y.lineTo(bx + bw / 2 - 10, by + bhh);
+    y.lineTo(bx + r, by + bhh); y.quadraticCurveTo(bx, by + bhh, bx, by + bhh - r); y.lineTo(bx, by + r); y.quadraticCurveTo(bx, by, bx + r, by); y.closePath();
+    y.fill(); y.stroke();
+    y.fillStyle = '#212121'; y.textAlign = 'center'; y.textBaseline = 'middle'; y.direction = 'rtl';
+    lines.forEach((l, i) => y.fillText(l, bx + bw / 2, by + pad * .6 + lh / 2 + i * lh));
+    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+    return { tx, w: c.width, h: c.height };
+  }
+  function say(kid, text){
+    const old = bubbles.get(kid); if (old){ scene.remove(old.s); old.s.material.map.dispose(); old.s.material.dispose(); }
+    const { tx, w, h } = bubbleTex(text), k = 2.6 / 560;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true, sizeAttenuation: false })); s.renderOrder = 6;
+    s.userData.size = [w, h]; scene.add(s);
+    bubbles.set(kid, { s, t0: performance.now(), dur: Math.min(9000, 3500 + String(text).length * 90) });
+  }
+  function stepBubbles(now){
+    for (const [kid, b] of bubbles){
+      const who = kid === 'me' ? avatar : others.get(kid)?.root;
+      const age = now - b.t0;
+      if (!who || age > b.dur){ scene.remove(b.s); b.s.material.map.dispose(); b.s.material.dispose(); bubbles.delete(kid); continue; }
+      const pop = Math.min(1, age / 180), fade = age > b.dur - 400 ? (b.dur - age) / 400 : 1, [w, h] = b.s.userData.size;
+      // גודל קבוע על המסך: בערך חצי מגודל הציור, בפיקסלים
+      const f = .5 / H * 2 * Math.tan(cam.fov * Math.PI / 360) * (.4 + .6 * pop);
+      b.s.scale.set(w * f, h * f, 1); b.s.material.opacity = fade; b.s.center.set(.5, 0);
+      b.s.position.set(who.position.x, who.position.y + (kid === 'me' ? 1.75 : 2.3), who.position.z);
     }
   }
   const r2 = v => Math.round(v * 100) / 100;
@@ -516,7 +564,7 @@ export function mountPlace(host, o){
     if (!host.isConnected || host.offsetParent === null) return;
     const dt = Math.min(.05, (now - last) / 1000), t = (now - t0) / 1000; last = now;
     house?.userData.anim?.(t);
-    stepOthers(now);
+    stepOthers(now); stepBubbles(now);
     gates.forEach(g => { const u = g.obj.userData; if (!crossing || crossing.g !== g) u.open = Math.max(0, u.open - dt * .8); u.doors.forEach(d => d.piv.rotation.y = d.s * u.open * 1.4); });
     for (const ob of objs.values()) ob.g.userData.anim?.(t, use && use.ob === ob, dt);
     const mv = mode === 'play' && state !== 'cross' && state !== 'wait' ? moveVec() : { x: 0, y: 0 };
@@ -585,9 +633,10 @@ export function mountPlace(host, o){
     // ג'ויסטיק: x ימינה, y למעלה, בין -1 ל-1
     setJoy(x, y){ joy.x = x; joy.y = y; },
     getPose, updateOther, removeOther, othersCount: () => others.size,
+    say: (kid, text) => say(kid || 'me', text), hasOther: k => others.has(k),
     action,
     dispose(){ window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
     // לבדיקות: תמונה של המסך
-    _debug: { gate: id => { const g = gates.find(x => x.kid === id); if (g) walkTo(g.inner, () => cross(g, 'out')); }, tap: (x, z) => walkTo({ x, z }), use: id => { const ob = objs.get(id); const t = approach(ob); if (t){ avatar.position.set(tileW(t.x), 0, tileW(t.z)); startUse(ob); } }, avatar, cam, state: () => state }
+    _debug: { bubbles: () => [...bubbles.keys()], gate: id => { const g = gates.find(x => x.kid === id); if (g) walkTo(g.inner, () => cross(g, 'out')); }, tap: (x, z) => walkTo({ x, z }), use: id => { const ob = objs.get(id); const t = approach(ob); if (t){ avatar.position.set(tileW(t.x), 0, tileW(t.z)); startUse(ob); } }, avatar, cam, state: () => state }
   };
 }
