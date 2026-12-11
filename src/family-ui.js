@@ -5,6 +5,7 @@ import { Cloud } from './cloud.js';
 import { World } from './world.js';
 import { avatar, avatarStage } from './avatar.js';
 import { BUILDER, lookOf, wornOf } from './avatar3d/look.js';
+import { PlaceUI } from './place/place-ui.js';
 import { DevUI } from './dev-ui.js';
 import { PlayTime, showTimeout, fmtLeft } from './playtime.js';
 import { taskCard, taskGames } from './tasks.js';
@@ -42,6 +43,7 @@ export const FamilyUI = {
     else if (this.current === 'kid') this.renderKid();
     else if (this.current === 'shop') this.renderShop();
     else if (this.current === 'builder') this.renderBuilder();
+    else if (this.current === 'place') PlaceUI.render();
     else if (this.current === 'pkid') this.renderPKid(false);
     World.refresh();
   },
@@ -134,6 +136,7 @@ export const FamilyUI = {
         this.current = 'world';
         World.open([{ id: k.id, name: k.name, color: k.color, score: 0 }], { cloud: true, onBack: () => this.showKid(k.id) });
       }),
+      card('🏡', 'העולם שלי', 'בית, חצר, מתקנים ורהיטים. בונים, מסדרים ומשחקים!', () => { this.current = 'place'; PlaceUI.open(k.id, null, () => this.showKid(k.id)); }),
       card('🎨', 'בונים דמות', 'צבע עור, שיער, עיניים ובגדים. בחינם!', () => this.showBuilder()),
       card('🛒', 'החנות', 'כובעים, משקפיים, בגדים, כנפיים וחיות לדמות שלך.', () => this.showShop('hat')),
       card('📜', 'מה עשיתי', 'כל המשחקים, הנקודות והקניות שלך.', () => this.history(k.id, () => this.showKid(k.id))));
@@ -501,6 +504,7 @@ export const FamilyUI = {
     $('btn-dev').onclick = () => { beep(600); this.current = 'dev'; DevUI.open(() => this.showParent()); };
     $('shop-back').onclick = () => { beep(500); this.showKid(this.kidId); };
     $('bd-back').onclick = () => { beep(500); this.showKid(this.kidId); };
+    PlaceUI.bind();
     $('bd-shop').onclick = () => { beep(600); this.showShop('hat'); };
     $('shop-build').onclick = () => { beep(600); this.showBuilder(); };
     $('btn-logout').onclick = async () => {

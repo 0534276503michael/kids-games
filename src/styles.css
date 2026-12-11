@@ -354,3 +354,32 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
 .bd-opts .opt{font-size:.95em;padding:7px 12px}
 .bd-opts .cdot{width:38px;height:38px}
 #s-builder #bd-stage{position:sticky;top:6px;z-index:5;height:230px;box-shadow:0 8px 24px #0006}
+
+/* העולם שלי */
+#s-place{max-width:900px}
+.pl-head{width:100%;align-items:center}
+.pl-head h2{margin:0}
+.pl-areas{justify-content:flex-start;width:100%;gap:6px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}
+.pl-areas .opt{white-space:nowrap;font-size:.95em;padding:7px 12px}
+.pl-stagewrap{position:relative;width:100%}
+.pl-stage{width:100%;height:min(64vh,620px);border-radius:22px;overflow:hidden;background:#9fd8ff;box-shadow:0 6px 0 #0004;touch-action:none}
+.place-canvas{width:100%;height:100%;display:block}
+.pl-modes{position:absolute;top:10px;left:10px;display:flex;gap:6px}
+.pl-modes .opt{background:#0007;color:#fff;font-size:.95em;padding:7px 12px;box-shadow:none}
+.pl-modes .opt.sel{background:var(--accent);color:#222}
+.pl-msg{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#000b;color:#fff;padding:8px 16px;border-radius:999px;font-weight:bold;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90%;text-align:center}
+.pl-msg.on{opacity:1}
+.pl-hint{opacity:.8;margin:2px 0;font-size:.95em}
+.pl-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:center}
+.pl-tools[hidden],.pl-store[hidden],.pl-shop[hidden],.pl-modes[hidden]{display:none}
+.pl-tools button:disabled{opacity:.4}
+.pl-saved{opacity:.7;font-size:.9em}
+.pl-store{width:100%;background:var(--panel);border-radius:16px;padding:10px 12px;text-align:right}
+.pl-sub{font-weight:bold;margin-bottom:6px}
+.pl-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.pl-chip{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:78px;background:#ffffff1f;color:#fff;font-size:1.7em;padding:8px 6px;border:3px solid transparent;border-radius:14px}
+.pl-chip span{font-size:.45em;font-weight:bold}
+.pl-empty{opacity:.75;margin:0}
+.pl-shop{width:100%}
+.pl-own{font-weight:bold;opacity:.85}
+.pl-no3d{padding:30px;text-align:center;color:#222}

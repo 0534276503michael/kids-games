@@ -47,17 +47,19 @@ export function buildAvatar(look, worn = {}, items = []){
   const shirt = mat(shirtC, { r: .8 }), pants = mat(outfit === 'astro' ? '#eceff1' : outfit === 'hero' ? '#1e63d6' : look.pants, { r: .8 });
   body.add(mesh(capsule(.44, .42), shirt, V(0, 1.08, 0), null, [1, 1, .85]));                // גוף
   body.add(mesh(sphere(.2), skin, V(0, 1.46, 0), null, [1, .6, 1]));                          // צוואר
-  const legs = [];
-  [-.21, .21].forEach(x => { const l = mesh(capsule(.16, .32), pants, V(x, .45, 0)); body.add(l); legs.push(l); });
-  // נעליים
+  // רגליים עם נעליים: הירך היא נקודת הציר, כדי שאפשר ללכת ולשבת
+  const legs = [], HIP = .72;
   const shoeKind = worn.shoes;
   const shoeC = shoeKind === 'boots' ? '#6d4c41' : shoeKind === 'goldshoes' ? '#ffca28' : shoeKind === 'sneakers' ? '#ff5252' : '#37474f';
   [-.21, .21].forEach(x => {
-    const s = mesh(sphere(.21), mat(shoeC, shoeKind === 'goldshoes' ? { m: .8, r: .25 } : { r: .5 }), V(x, .15, .06), null, [1, .62, 1.35]);
-    body.add(s);
-    if (shoeKind === 'sneakers') body.add(mesh(sphere(.21), mat('#fafafa'), V(x, .1, .06), null, [1.04, .3, 1.38]));
-    if (shoeKind === 'boots') body.add(mesh(cyl(.19, .2, .32), mat(shoeC), V(x, .34, 0)));
+    const leg = new THREE.Group(); leg.position.set(x, HIP, 0);
+    leg.add(mesh(capsule(.16, .32), pants, V(0, .45 - HIP, 0)));
+    leg.add(mesh(sphere(.21), mat(shoeC, shoeKind === 'goldshoes' ? { m: .8, r: .25 } : { r: .5 }), V(0, .15 - HIP, .06), null, [1, .62, 1.35]));
+    if (shoeKind === 'sneakers') leg.add(mesh(sphere(.21), mat('#fafafa'), V(0, .1 - HIP, .06), null, [1.04, .3, 1.38]));
+    if (shoeKind === 'boots') leg.add(mesh(cyl(.19, .2, .32), mat(shoeC), V(0, .34 - HIP, 0)));
+    body.add(leg); legs.push(leg);
   });
+  root.userData.legs = legs;
   // ידיים: הכתף היא נקודת הציר כדי שאפשר יהיה לנפנף
   const arms = [];
   [-1, 1].forEach(side => {
@@ -117,7 +119,7 @@ export function buildAvatar(look, worn = {}, items = []){
   if (worn.back) BACKS[worn.back]?.(body, root);
   if (worn.glasses) GLASSES[worn.glasses]?.(h);
   if (worn.hat) (HATS[worn.hat] || emojiItem('hat'))(h, items.find(i => i.id === worn.hat));
-  if (worn.pet){ const p = (PETS[worn.pet] || emojiPet)(items.find(i => i.id === worn.pet)); p.position.set(1.25, 0, .35); p.rotation.y = -.5; root.add(p); root.userData.pet = p; }
+  if (worn.pet){ const p = buildPet(worn.pet, items); p.position.set(1.25, 0, .35); p.rotation.y = -.5; root.add(p); root.userData.pet = p; }
   root.userData.head = head; root.userData.body = body;
   return root;
 }
@@ -344,3 +346,6 @@ function heartGeo(r, d){ const s = new THREE.Shape(), k = r / 1.1;
 
 // כל הפריטים שיש להם מודל (כדי לדעת מה מוצג בתלת-ממד)
 export const MODELS = { hat: Object.keys(HATS), glasses: Object.keys(GLASSES), outfit: Object.keys(OUTFITS), back: Object.keys(BACKS), shoes: ['sneakers', 'boots', 'goldshoes'], pet: Object.keys(PETS) };
+
+// חיית מחמד לבד (בעולם האישי היא הולכת אחרי הדמות)
+export function buildPet(id, items = []){ return (PETS[id] || emojiPet)(items.find(i => i.id === id)); }

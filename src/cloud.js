@@ -10,7 +10,7 @@ const msg = e => (e && (e.message || e.error_description)) || 'משהו השתב
 
 export const Cloud = {
   sb: null, user: null, member: null, isAdmin: false,
-  kids: [], items: [], owned: {}, bests: {}, tasks: [], limits: {}, daily: {},
+  kids: [], items: [], owned: {}, bests: {}, tasks: [], limits: {}, daily: {}, places: {},
   flushing: false, claiming: false, fresh: false, handlers: {},
 
   // ---------- התחברות ----------
@@ -144,9 +144,9 @@ export const Cloud = {
   cacheKey(){ return 'kgFamily_' + this.member.family_id; },
   loadCache(){
     const c = store.get(this.cacheKey(), null);
-    if (c){ this.kids = c.kids || []; this.bests = c.bests || {}; this.items = c.items || []; this.owned = c.owned || {}; this.tasks = c.tasks || []; this.limits = c.limits || {}; this.daily = c.daily || {}; }
+    if (c){ this.kids = c.kids || []; this.bests = c.bests || {}; this.items = c.items || []; this.owned = c.owned || {}; this.tasks = c.tasks || []; this.limits = c.limits || {}; this.daily = c.daily || {}; this.places = c.places || {}; }
   },
-  saveCache(){ if (this.member) store.set(this.cacheKey(), { kids: this.kids, bests: this.bests, items: this.items, owned: this.owned, tasks: this.tasks, limits: this.limits, daily: this.daily }); },
+  saveCache(){ if (this.member) store.set(this.cacheKey(), { kids: this.kids, bests: this.bests, items: this.items, owned: this.owned, tasks: this.tasks, limits: this.limits, daily: this.daily, places: this.places }); },
   async load(){
     try{
       const [k, st, bs, w, it, own] = await Promise.all([
@@ -154,7 +154,7 @@ export const Cloud = {
         this.sb.from('kid_stats').select('id,total,games'),
         this.sb.from('kid_bests').select('kid_id,maze_size,best'),
         this.sb.from('kid_wallet').select('kid_id,coins'),
-        this.sb.from('shop_items').select('id,category,name,icon,style,price,sort,active').order('sort'),
+        this.sb.from('shop_items').select('id,category,name,icon,style,price,sort,active,requires').order('sort'),
         this.sb.from('kid_items').select('kid_id,item_id')
       ]);
       const err = k.error || st.error || bs.error || w.error || it.error || own.error;
@@ -279,6 +279,18 @@ export const Cloud = {
     const { data, error } = await this.sb.rpc('set_avatar_look', { k: k.id, lk: look });
     if (error) return msg(error);
     k.avatar = data || {}; this.saveCache(); this.handlers.updated?.(true); return null;
+  },
+  // העולם האישי
+  async loadPlaces(){
+    try{
+      const { data, error } = await this.sb.from('kid_place').select('kid_id,layout');
+      if (!error){ this.places = Object.fromEntries(data.map(p => [p.kid_id, p.layout || {}])); this.saveCache(); }
+    }catch(e){}
+  },
+  async savePlace(k, layout){
+    const { error } = await this.sb.rpc('save_place', { k: k.id, lay: layout });
+    if (error) return msg(error);
+    this.places[k.id] = JSON.parse(JSON.stringify(layout)); this.saveCache(); return null;
   },
   async week(){
     const { data, error } = await this.sb.rpc('family_week');

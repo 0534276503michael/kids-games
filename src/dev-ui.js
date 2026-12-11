@@ -12,7 +12,7 @@ const LINKS = [
   ['🐙 GitHub', 'https://github.com/0534276503michael/kids-games'],
   ['🔑 Google Cloud', 'https://console.cloud.google.com/auth/overview?project=kids-games-517316']
 ];
-const CATS = [['hat', '🎩 כובע'], ['pet', '🐾 חיה'], ['bg', '🖼️ רקע']];
+const CATS = [['hat', '🎩 כובע'], ['glasses', '👓 משקפיים'], ['outfit', '👕 בגד'], ['back', '🎒 על הגב'], ['shoes', '👟 נעליים'], ['pet', '🐾 חיה'], ['bg', '🖼️ רקע'], ['house', '🏠 בית וחדרים'], ['yard', '🌳 חצר'], ['furni', '🛋️ רהיט']];
 const GAME_NAME = Object.fromEntries(GAMES.map(g => [g.id, `${g.icon} ${g.title}`]));
 const sum = (id, text) => { const e = $('dsum-' + id); if (e) e.textContent = text; };
 const fmt = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'numeric', year: '2-digit', hour: '2-digit', minute: '2-digit' });

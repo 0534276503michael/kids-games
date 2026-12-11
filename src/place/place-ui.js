@@ -1,0 +1,170 @@
+// מסך "העולם שלי": החצר והבית של הילד, משחק, סידור, קניות וביקור אצל אחים.
+import { $, show, el, ask, updateBack } from '../core/ui.js';
+import { beep, fanfare } from '../core/fx.js';
+import { Cloud } from '../cloud.js';
+import { lookOf, wornOf } from '../avatar3d/look.js';
+import { avatarEngine, has3d } from '../avatar.js';
+
+const ROOM_NAMES = { 'room-kids': '🧸 חדר ילדים', 'room-living': '🛋️ סלון', 'room-kitchen': '🍳 מטבח', 'room-bath': '🛁 אמבטיה', 'room-game': '🕹️ חדר משחקים' };
+const SHOP = [['house', '🏠 בית'], ['yard', '🌳 חצר'], ['furni', '🛋️ רהיטים']];
+
+export const PlaceUI = {
+  kidId: null, visitor: null, area: 'yard', mode: 'play', layout: null, scene: null, saveT: null, shopCat: 'yard', back: null,
+
+  // owner = של מי העולם, visitor = מי מבקר (null = הבעלים עצמו)
+  async open(ownerId, visitorId = null, back = null){
+    if (window.__kgTestClient) window.__kgPlace = this;   // לבדיקות אוטומטיות
+    this.kidId = ownerId; this.visitor = visitorId; this.back = back; this.area = 'yard'; this.mode = 'play'; this.shopOpen = false; this.visitOpen = false; this.dirty = false;
+    this.layout = JSON.parse(JSON.stringify(Cloud.places[ownerId] || {}));
+    this.layout.yard = this.layout.yard || []; this.layout.rooms = this.layout.rooms || {};
+    show('s-place'); this.render();
+    Cloud.loadPlaces().then(() => { if (this.kidId !== ownerId || this.dirty) return; this.layout = JSON.parse(JSON.stringify(Cloud.places[ownerId] || { yard: [], rooms: {} })); this.layout.yard ||= []; this.layout.rooms ||= {}; this.mount(); });
+  },
+  get owner(){ return Cloud.kid(this.kidId); },
+  get me(){ return Cloud.kid(this.visitor || this.kidId); },
+  get own(){ return !this.visitor; },
+  owned(){ return new Set(Cloud.items.filter(i => Cloud.owns(this.kidId, i.id)).map(i => i.id)); },
+  rooms(){ const o = this.owned(); return Object.keys(ROOM_NAMES).filter(r => o.has(r)); },
+
+  render(){
+    const k = this.owner; if (!k) return;
+    $('pl-title').textContent = this.own ? `🏡 העולם של ${k.name}` : `👋 ביקור אצל ${k.name}`;
+    $('pl-coins').textContent = this.own ? `🪙 ${k.coins || 0}` : '';
+    // לשוניות: חצר וחדרים
+    $('pl-areas').replaceChildren(el('button', { class: 'opt tab' + (this.area === 'yard' ? ' sel' : ''), onclick: () => this.go('yard') }, '🌳 חצר'),
+      ...this.rooms().map(r => el('button', { class: 'opt tab' + (this.area === r ? ' sel' : ''), onclick: () => this.go(r) }, ROOM_NAMES[r])));
+    // מצב משחק או סידור (רק בעולם שלי)
+    $('pl-modes').hidden = !this.own;
+    $('pl-play').classList.toggle('sel', this.mode === 'play'); $('pl-edit').classList.toggle('sel', this.mode === 'edit');
+    $('pl-shopbtn').hidden = !this.own;
+    $('pl-visit').hidden = !this.own || Cloud.kids.length < 2;
+    this.renderTools(); this.renderStore(); this.renderShop(); this.renderVisit();
+    if (!this.scene) this.mount();
+  },
+  hint(){
+    if (!this.own) return 'לוחצים על הקרקע כדי ללכת, ועל מתקן כדי לשחק בו';
+    if (this.mode === 'edit') return 'גוררים פריט למקום אחר. בוחרים פריט כדי לסובב אותו או להחזיר למחסן';
+    const o = this.owned();
+    if (this.area === 'yard' && !o.has('house')) return 'לוחצים על הקרקע כדי ללכת. בחנות 🛒 אפשר לקנות בית, מתקנים ועוד';
+    return 'לוחצים על הקרקע כדי ללכת, על מתקן כדי לשחק בו' + (this.area === 'yard' ? ', ועל הבית כדי להיכנס' : '');
+  },
+  async mount(){
+    this.scene?.dispose(); this.scene = null;
+    const m = await avatarEngine();
+    if (!has3d()){ $('pl-stage').replaceChildren(el('p', { class: 'pl-no3d' }, 'המכשיר הזה לא תומך בתלת-ממד, ולכן אי אפשר להציג כאן את העולם 😕')); return; }
+    const { mountPlace } = await import('./scene.js');
+    const me = this.me, list = this.area === 'yard' ? this.layout.yard : (this.layout.rooms[this.area] || []);
+    this.scene = mountPlace($('pl-stage'), {
+      area: this.area, owned: this.owned(), placed: list, items: Cloud.items, look: lookOf(me), worn: wornOf(me), editable: this.own,
+      onChange: l => this.changed(l), onSelect: () => this.renderTools(), onMsg: t => this.msg(t), onEnter: () => this.enterHouse()
+    });
+    this.scene.setMode(this.mode);
+    $('pl-hint').textContent = this.hint();
+  },
+  go(area){ if (area === this.area) return; beep(600); this.area = area; this.render(); this.mount(); },
+  setMode(m){ beep(600); this.mode = m; this.scene?.setMode(m); this.render(); $('pl-hint').textContent = this.hint(); },
+  enterHouse(){
+    const o = this.owned(), rooms = this.rooms();
+    if (!o.has('house')) return this.msg(this.own ? 'עוד אין בית. אפשר לקנות בית בחנות 🛒' : 'עוד אין כאן בית');
+    if (!rooms.length) return this.msg(this.own ? 'הבית ריק! קנו חדר בחנות 🛒 כדי להיכנס' : 'עוד אין חדרים בבית');
+    this.go(rooms[0]);
+  },
+  msg(t){ const m = $('pl-msg'); m.textContent = t; m.classList.add('on'); clearTimeout(this.msgT); this.msgT = setTimeout(() => m.classList.remove('on'), 2600); },
+
+  // ---------- שמירה ----------
+  changed(list){
+    if (this.area === 'yard') this.layout.yard = list; else this.layout.rooms[this.area] = list;
+    this.dirty = true; this.renderStore(); this.renderTools();
+    clearTimeout(this.saveT); $('pl-saved').textContent = '…';
+    this.saveT = setTimeout(async () => {
+      const err = await Cloud.savePlace(this.owner, this.layout);
+      this.dirty = false; $('pl-saved').textContent = err ? '⚠️ ' + err : '✔️ נשמר';
+    }, 800);
+  },
+  placedIds(){ return new Set([...this.layout.yard, ...Object.values(this.layout.rooms).flat()].map(p => p.i)); },
+
+  // ---------- כלים במצב סידור ----------
+  renderTools(){
+    const on = this.own && this.mode === 'edit', sel = on && this.scene?.selected();
+    $('pl-tools').hidden = !on;
+    $('pl-rot').disabled = !sel; $('pl-del').disabled = !sel;
+    const it = sel && Cloud.items.find(i => i.id === sel);
+    $('pl-sel').textContent = it ? `${it.icon} ${it.name}` : 'בחרו פריט כדי לסובב או להחזיר למחסן';
+  },
+  // המחסן: מה שקנינו ועוד לא שמנו
+  renderStore(){
+    const box = $('pl-store'); if (!this.own || this.mode !== 'edit'){ box.hidden = true; return; }
+    const cat = this.area === 'yard' ? 'yard' : 'furni', placed = this.placedIds();
+    const list = Cloud.items.filter(i => i.category === cat && Cloud.owns(this.kidId, i.id) && !placed.has(i.id));
+    box.hidden = false;
+    box.replaceChildren(el('div', { class: 'pl-sub' }, this.area === 'yard' ? '📦 המחסן: מה שקניתם לחצר' : '📦 המחסן: רהיטים'),
+      list.length ? el('div', { class: 'pl-row' }, ...list.map(i => el('button', { class: 'pl-chip', onclick: () => { beep(700); this.scene?.add(i.id); } }, i.icon, el('span', {}, i.name))))
+        : el('p', { class: 'pl-empty' }, 'המחסן ריק. אפשר לקנות עוד בחנות 🛒'));
+  },
+
+  // ---------- חנות לעולם ----------
+  renderShop(){
+    const box = $('pl-shop'); box.hidden = !(this.own && this.shopOpen); if (box.hidden) return;
+    const k = this.owner, o = this.owned();
+    $('pl-shop-tabs').replaceChildren(...SHOP.map(([c, t]) => el('button', { class: 'opt tab' + (this.shopCat === c ? ' sel' : ''), onclick: () => { beep(600); this.shopCat = c; this.renderShop(); } }, t)));
+    const list = Cloud.items.filter(i => i.category === this.shopCat && (i.active !== false || o.has(i.id)));
+    $('pl-shop-items').replaceChildren(...list.map(i => {
+      const mine = o.has(i.id), need = i.requires && !o.has(i.requires) ? Cloud.items.find(x => x.id === i.requires) : null;
+      const missing = !mine && (k.coins || 0) < i.price ? i.price - (k.coins || 0) : 0;
+      return el('div', { class: 'item' + (mine ? ' on' : '') },
+        el('div', { class: 'ii' }, i.icon), el('div', { class: 'in' }, i.name),
+        mine ? el('div', { class: 'pl-own' }, '✔️ שלי')
+          : need ? el('div', { class: 'miss' }, `צריך קודם: ${need.icon} ${need.name}`)
+          : el('button', { disabled: missing ? 'disabled' : null, onclick: () => this.buy(i) }, `🪙 ${i.price}`),
+        missing && !need ? el('div', { class: 'miss' }, `חסרים לך ${missing} 🪙`) : null);
+    }));
+  },
+  async buy(item){
+    const k = this.owner;
+    const ok = await ask({ title: `לקנות ${item.icon} ${item.name}?`, text: `זה עולה 🪙 ${item.price}. יישארו לך 🪙 ${(k.coins || 0) - item.price}.`, ok: 'קנייה!' });
+    if (!ok) return;
+    const err = await Cloud.buy(k, item);
+    if (err){ await ask({ title: 'הקנייה לא הצליחה', text: err }); return; }
+    fanfare();
+    // בית וחדרים: בונים מחדש. חדר חדש: נכנסים אליו. מתקן או רהיט: שמים אותו ועוברים לסידור
+    if (item.category === 'house'){
+      this.shopOpen = false;
+      if (item.id.startsWith('room-')){ this.area = item.id; this.mode = 'edit'; }
+      this.render(); this.mount(); this.msg(`${item.icon} ${item.name} מוכן!`);
+      return;
+    }
+    const want = item.category === 'yard' ? 'yard' : (this.area !== 'yard' ? this.area : this.rooms()[0]);
+    if (!want){ this.shopOpen = false; this.render(); this.msg('הרהיט במחסן. קנו חדר כדי לשים אותו'); return; }
+    this.shopOpen = false; this.mode = 'edit';
+    if (want !== this.area){ this.area = want; this.render(); await this.mount(); } else { this.render(); this.scene?.setMode('edit'); }
+    this.scene?.add(item.id); this.renderTools();
+  },
+
+  // ---------- ביקור ----------
+  renderVisit(){
+    const box = $('pl-visitlist'); box.hidden = !(this.own && this.visitOpen); if (box.hidden) return;
+    const others = Cloud.kids.filter(x => x.id !== this.kidId);
+    box.replaceChildren(el('div', { class: 'pl-sub' }, '👋 אצל מי מבקרים? אפשר להסתובב ולשחק, בלי לשנות כלום'),
+      el('div', { class: 'pl-row' }, ...others.map(x => el('button', { class: 'pl-chip', style: { borderColor: x.color }, onclick: () => this.visit(x.id) }, '🏡', el('span', {}, x.name)))));
+  },
+  visit(id){
+    beep(700); this.visitOpen = false;
+    const me = this.kidId, back = this.back;
+    this.open(id, me, () => this.open(me, null, back));
+  },
+
+  bind(){
+    $('pl-play').onclick = () => this.setMode('play');
+    $('pl-edit').onclick = () => this.setMode('edit');
+    $('pl-rot').onclick = () => { beep(650); this.scene?.rotate(); };
+    $('pl-del').onclick = () => { beep(500); this.scene?.remove(); };
+    $('pl-shopbtn').onclick = () => { beep(600); this.shopOpen = !this.shopOpen; this.shopCat = this.area === 'yard' ? (this.owned().has('house') ? 'yard' : 'house') : 'furni'; this.renderShop(); if (this.shopOpen) $('pl-shop').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    $('pl-visit').onclick = () => { beep(600); this.visitOpen = !this.visitOpen; this.renderVisit(); };
+    $('pl-back').onclick = () => {
+      beep(500);
+      if (this.area !== 'yard'){ this.go('yard'); return; }       // מחדר: חוזרים לחצר
+      this.scene?.dispose(); this.scene = null;
+      (this.back || (() => {}))();
+    };
+  }
+};
