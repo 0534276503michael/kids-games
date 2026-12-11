@@ -275,6 +275,11 @@ export const Cloud = {
     if (error) return msg(error);
     k.avatar = data || {}; this.saveCache(); return null;
   },
+  async setLook(k, look){
+    const { data, error } = await this.sb.rpc('set_avatar_look', { k: k.id, lk: look });
+    if (error) return msg(error);
+    k.avatar = data || {}; this.saveCache(); this.handlers.updated?.(true); return null;
+  },
   async week(){
     const { data, error } = await this.sb.rpc('family_week');
     return error ? { error: msg(error) } : { data: data || {} };

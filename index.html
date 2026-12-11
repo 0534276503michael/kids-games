@@ -146,7 +146,7 @@
 <div class="screen" id="s-kid">
   <button class="ghost xbtn" id="kid-back" data-back>חזרה</button>
   <div class="kid-hero">
-    <div id="kid-avatar"></div>
+    <div id="kid-stage" class="stage"></div>
     <h1 id="kid-name"></h1>
     <div class="row" id="kid-stats"></div>
   </div>
@@ -215,13 +215,20 @@
     <h2>🛒 החנות</h2>
     <button class="ghost" id="shop-back" data-back>חזרה</button>
   </div>
-  <div class="shop-top">
-    <div id="shop-avatar"></div>
-    <div class="coin" id="shop-coins" style="font-size:1.6em"></div>
-  </div>
+  <div id="shop-stage" class="stage stage-sm"></div>
+  <div class="row shop-top"><div class="coin" id="shop-coins" style="font-size:1.5em"></div><div id="shop-try"></div><button class="ghost xbtn" id="shop-build">🎨 לבנות את הדמות</button></div>
   <div class="row" id="shop-tabs"></div>
   <p id="shop-note" style="opacity:.8;margin:0"></p>
   <div class="items" id="shop-items"></div>
+</div>
+
+<!-- בונים דמות -->
+<div class="screen" id="s-builder">
+  <div class="spread"><h2>🎨 בונים דמות</h2><button class="ghost" id="bd-back" data-back>חזרה</button></div>
+  <div id="bd-stage" class="stage stage-sm"></div>
+  <p style="opacity:.8;margin:0">גררו את הדמות כדי לסובב אותה, ולחצו עליה כדי שתנפנף 👋 · הכול כאן בחינם · <span id="bd-saved"></span></p>
+  <div id="bd-parts" class="bd-parts"></div>
+  <button id="bd-shop">🛒 לחנות: כובעים, משקפיים, בגדים ועוד</button>
 </div>
 
 <!-- היסטוריה -->
