@@ -6,7 +6,9 @@ import { EMOJI_3D } from './emoji-list.js';
 const RE = /(?:[#*0-9]️?⃣|\p{Extended_Pictographic}(?:️|[\u{1F3FB}-\u{1F3FF}])?(?:‍\p{Extended_Pictographic}(?:️|[\u{1F3FB}-\u{1F3FF}])?)*)/gu;
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'OPTION', 'SELECT', 'TITLE', 'CANVAS', 'NOSCRIPT']);
 export const emojiKey = s => [...s].map(c => c.codePointAt(0).toString(16)).filter(h => h !== 'fe0f').join('-');
-export const emojiUrl = s => { const k = emojiKey(s); return EMOJI_3D.has(k) ? `/e/${k}.webp` : null; };
+// אייקונים שציירנו בעצמנו במקום הגרסה של מיקרוסופט
+const OWN = { '1fa99': '/icons/coin.svg' };   // 🪙 מטבע זהב
+export const emojiUrl = s => { const k = emojiKey(s); return OWN[k] || (EMOJI_3D.has(k) ? `/e/${k}.webp` : null); };
 
 function fixText(node){
   const t = node.data;

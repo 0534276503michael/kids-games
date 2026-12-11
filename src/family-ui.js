@@ -170,7 +170,7 @@ export const FamilyUI = {
       const cur = k.avatar?.base || '🙂';
       $('shop-note').textContent = 'הדמות בחינם, ואפשר להחליף מתי שרוצים 🙂';
       BASES.forEach(b => box.appendChild(el('button', { class: 'item base' + (b === cur ? ' on' : ''), onclick: () => this.setBase(k, b) },
-        el('div', { class: 'ii', style: { background: k.color } }, b), b === cur ? el('div', { class: 'in' }, '✔️ שלי') : null)));
+        el('div', { class: 'ii' }, b), b === cur ? el('div', { class: 'in' }, '✔️ שלי') : null)));
       return;
     }
     $('shop-note').textContent = 'לחצו על פריט כדי למדוד אותו על הדמות'; 
