@@ -1,6 +1,6 @@
 // לובי העולם: מי משחק, כמה נקודות ומטבעות יש לכל אחד, ואילו משחקים אפשר לפתוח.
 // כאן גם נמצא ה"חוזה" בין העולם למשחקים (ctx). ראו docs/ARCHITECTURE.md
-import { $, show, el } from './core/ui.js';
+import { $, show, el, ask } from './core/ui.js';
 import { store } from './core/store.js';
 import { beep } from './core/fx.js';
 import { Cloud } from './cloud.js';
@@ -70,6 +70,16 @@ export const World = {
     const root = $('game-root'); root.innerHTML = '';
     this.unmount = mod.mount(root, this.ctx(g));
     root.querySelectorAll('[data-exit]').forEach(b => b.onclick = () => { beep(500); this.exit(); });
+    // כל מסך במשחק צריך דרך החוצה: מסך בלי כפתור חזרה מקבל "✕ יציאה" למעלה
+    root.querySelectorAll('.gscreen').forEach(sc => {
+      if (sc.querySelector('.topnav, .xbtn, [id$="to-world"]')) return;
+      const b = el('button', { class: 'ghost xbtn', onclick: async () => {
+        beep(500);
+        const ok = await ask({ title: 'לצאת מהמשחק?', text: 'חוזרים לעולם המשחקים. הנקודות שכבר קיבלתם נשמרות.', ok: 'יציאה' });
+        if (ok) this.exit();
+      } }, '✕ יציאה');
+      sc.prepend(el('div', { class: 'topnav' }, b));
+    });
     // נגמר הזמן באמצע משחק: סוגרים את המשחק ומראים למה
     if (ids.length) PlayTime.start(ids, (kid, st) => { this.close(); showTimeout(kid, st, () => { this.render(); show('s-world'); }); });
   },
