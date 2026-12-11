@@ -287,6 +287,21 @@ export const Cloud = {
       if (!error){ this.places = Object.fromEntries(data.map(p => [p.kid_id, p.layout || {}])); this.saveCache(); }
     }catch(e){}
   },
+  // ערוץ חי של המשפחה (Supabase Realtime): מי נמצא איפה בעולמות, בזמן אמת
+  live: {
+    ch: null, fam: null, cbs: new Set(),
+    join(cb){
+      const C = Cloud; this.cbs.clear(); this.cbs.add(cb);
+      const fam = C.member?.family_id; if (!fam || !C.sb?.channel) return;
+      if (this.ch && this.fam === fam) return;
+      try{ this.ch?.unsubscribe(); }catch(e){}
+      this.fam = fam;
+      this.ch = C.sb.channel('fam-' + fam, { config: { broadcast: { self: false } } })
+        .on('broadcast', { event: 'pose' }, ({ payload }) => this.cbs.forEach(f => f(payload)))
+        .subscribe();
+    },
+    send(msg){ try{ this.ch?.send({ type: 'broadcast', event: 'pose', payload: msg }); }catch(e){} }
+  },
   // שערים בין העולמות: למי יש קוד, בדיקת קוד, וקביעת קוד
   gateCodes: new Set(),
   async loadGates(){

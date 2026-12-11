@@ -79,6 +79,7 @@ export const PlaceUI = {
       gates: this.gates(), spawnGate: this.fromKid, onGate: id => this.throughGate(id), onExit: () => this.go('yard')
     });
     this.scene.setMode(this.mode);
+    this.startPresence();
     $('pl-hint').textContent = this.hint();
     this.renderJoy();
   },
@@ -165,9 +166,23 @@ export const PlaceUI = {
   // שערים: אחד לכל אח או אחות. בעולם של מישהו אחר, השער אליי הוא "הביתה"
   gates(){
     const me = this.me;
-    return Cloud.kids.filter(x => x.id !== this.kidId).map(x => {
+    // "מפה": כל ילד במקום קבוע על מעגל. השער לעולם של מישהו נמצא בצד שבו העולם שלו נמצא,
+    // ולכן בעולם שלו השער חזרה נמצא בצד ההפוך
+    const ks = Cloud.kids, n = ks.length, pos = i => [Math.cos(i / n * Math.PI * 2), Math.sin(i / n * Math.PI * 2)];
+    const io = ks.findIndex(x => x.id === this.kidId), used = {};
+    const RANGE = { right: [2, 12], left: [5, 12], bottom: [3, 12], top: [6, 12] };
+    const place = x => {
+      const [ax, az] = pos(io), [bx, bz] = pos(ks.indexOf(x)), dx = bx - ax, dz = bz - az;
+      const side = Math.abs(dx) >= Math.abs(dz) ? (dx > 0 ? 'right' : 'left') : (dz > 0 ? 'bottom' : 'top');
+      const along = side === 'right' || side === 'left' ? dz / Math.abs(dx || 1) : dx / Math.abs(dz || 1);
+      const [lo, hi] = RANGE[side]; let t = Math.max(lo, Math.min(hi, 7 + Math.round(along * 5)));
+      used[side] = used[side] || new Set();
+      for (let k = 0; used[side].has(t) || used[side].has(t - 1) || used[side].has(t + 1); k++) t = Math.max(lo, Math.min(hi, t + (k % 2 ? -(k + 1) * 2 : (k + 1) * 2)));
+      used[side].add(t); return { side, t };
+    };
+    return ks.filter(x => x.id !== this.kidId).map(x => {
       const home = !this.own && x.id === me.id;
-      return { kid: x.id, label: home ? `🏠 הביתה` : `העולם של ${x.name}`, sub: home ? `לעולם של ${x.name}` : (Cloud.gateCodes.has(x.id) ? '🔒 צריך קוד כניסה' : '🔓 פתוח לביקור'), locked: !home && Cloud.gateCodes.has(x.id) };
+      return { ...place(x), kid: x.id, label: home ? `🏠 הביתה` : `העולם של ${x.name}`, sub: home ? `לעולם של ${x.name}` : (Cloud.gateCodes.has(x.id) ? '🔒 צריך קוד כניסה' : '🔓 פתוח לביקור'), locked: !home && Cloud.gateCodes.has(x.id) };
     });
   },
   async throughGate(id){
@@ -197,6 +212,27 @@ export const PlaceUI = {
     beep(800); this.msg(code ? '🔑 הקוד נשמר. תנו אותו למי שרוצים שיבקר' : '🔓 העולם שלך פתוח לכל האחים');
     this.mount();
   },
+
+  // ---------- נוכחות: רואים ילדים אחרים שנמצאים באותו עולם ובאותו מקום ----------
+  startPresence(){
+    clearInterval(this.presT);
+    Cloud.live.join(msg => this.onLive(msg));
+    let last = null, lastAt = 0;
+    this.presT = setInterval(() => {
+      if (!this.scene || document.hidden || document.getElementById('s-place')?.classList.contains('active') === false) return;
+      const pose = this.scene.getPose(), now = Date.now(), moved = !last || pose.some((v, i) => Math.abs(v - last[i]) > .02);
+      if (!moved && now - lastAt < 2000) return;
+      last = pose; lastAt = now;
+      Cloud.live.send({ k: this.me.id, w: this.kidId, a: this.area, p: pose });
+    }, 250);
+  },
+  onLive(m){
+    if (!this.scene || !m || m.k === this.me?.id) return;
+    if (m.gone || m.w !== this.kidId || m.a !== this.area){ this.scene.removeOther(m.k); return; }
+    const k = Cloud.kid(m.k); if (!k) return;
+    this.scene.updateOther(m.k, { look: lookOf(k), worn: wornOf(k), name: k.name, color: k.color }, m.p);
+  },
+  stopPresence(){ clearInterval(this.presT); this.presT = null; if (this.me) Cloud.live.send({ k: this.me.id, gone: true }); },
 
   // ---------- ג'ויסטיק ומסך מלא ----------
   get touch(){ return window.matchMedia?.('(pointer: coarse)').matches; },
@@ -233,6 +269,7 @@ export const PlaceUI = {
 
   bind(){
     this.bindJoy();
+    window.addEventListener('pagehide', () => this.stopPresence());
     $('pl-out').onclick = () => this.go('yard');
     $('pl-play').onclick = () => this.setMode('play');
     $('pl-edit').onclick = () => this.setMode('edit');
@@ -243,7 +280,7 @@ export const PlaceUI = {
     $('pl-back').onclick = () => {
       beep(500); this.exitFull?.();
       if (this.area !== 'yard'){ this.go('yard'); return; }       // מחדר: חוזרים לחצר
-      this.scene?.dispose(); this.scene = null;
+      this.scene?.dispose(); this.scene = null; this.stopPresence();
       (this.back || (() => {}))();
     };
   }
