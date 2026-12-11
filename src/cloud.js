@@ -287,6 +287,19 @@ export const Cloud = {
       if (!error){ this.places = Object.fromEntries(data.map(p => [p.kid_id, p.layout || {}])); this.saveCache(); }
     }catch(e){}
   },
+  // שערים בין העולמות: למי יש קוד, בדיקת קוד, וקביעת קוד
+  gateCodes: new Set(),
+  async loadGates(){
+    try{ const { data, error } = await this.sb.rpc('gates_with_code'); if (!error) this.gateCodes = new Set((data || []).map(x => typeof x === 'string' ? x : x.gates_with_code)); }catch(e){}
+  },
+  async openGate(target, code){
+    try{ const { data, error } = await this.sb.rpc('open_gate', { target, code }); return !error && data === true; }catch(e){ return false; }
+  },
+  async setGateCode(k, code){
+    const { error } = await this.sb.rpc('set_gate_code', { k: k.id, code });
+    if (error) return msg(error);
+    this.gateCodes.add(k.id); return null;
+  },
   async savePlace(k, layout){
     const { error } = await this.sb.rpc('save_place', { k: k.id, lay: layout });
     if (error) return msg(error);

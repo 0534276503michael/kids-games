@@ -22,6 +22,43 @@ export function defOf(area, id, items){
 }
 const dims = (def, r) => r % 2 ? [def.d, def.w] : [def.w, def.d];
 
+// שלט עם טקסט
+function signTex(text, sub){
+  const c = document.createElement('canvas'); c.width = 512; c.height = 160; const x = c.getContext('2d');
+  x.fillStyle = '#fff8e1'; x.fillRect(0, 0, 512, 160); x.strokeStyle = '#8d5a33'; x.lineWidth = 14; x.strokeRect(7, 7, 498, 146);
+  x.direction = 'rtl'; x.textAlign = 'center'; x.fillStyle = '#4e342e';
+  x.font = 'bold 54px Rubik, Arial, sans-serif'; x.fillText(text, 256, sub ? 76 : 96);
+  if (sub){ x.font = 'bold 38px Rubik, Arial, sans-serif'; x.fillStyle = '#8d5a33'; x.fillText(sub, 256, 128); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function buildGate(g){
+  const N = 14, grp = new THREE.Group(), wood = mat('#a1714a', { r: .8 }), dark = mat('#6d4c41');
+  // הגשר: מהגדר ועד הגדה שמעבר לנהר
+  const len = 3.2, F = N / 2 + .3;
+  const along = g.dir.clone(), across = V(-along.z, 0, along.x);
+  const base = V(0, 0, 0);
+  if (g.side === 'right' || g.side === 'left') base.set(along.x * (F + len / 2), 0, g.t - N / 2 + .5);
+  else base.set(g.t - N / 2 + .5, 0, along.z * (F + len / 2));
+  const yaw = Math.atan2(along.x, along.z);
+  const b = new THREE.Group(); b.position.copy(base); b.rotation.y = yaw; grp.add(b);
+  for (let i = 0; i < 9; i++) b.add(mesh(new THREE.BoxGeometry(1.1, .1, .3), wood, V(0, .05 + Math.sin(i / 8 * Math.PI) * .25, -len / 2 + .2 + i * .35)));
+  [-.6, .6].forEach(x => { b.add(mesh(new THREE.BoxGeometry(.07, .07, len), dark, V(x, .65, 0))); for (let i = 0; i < 4; i++) b.add(mesh(new THREE.BoxGeometry(.08, .6, .08), dark, V(x, .3 + Math.sin((i + .5) / 4 * Math.PI) * .2, -len / 2 + .4 + i * .8))); });
+  // השער והשלט בקצה הגשר
+  const gate = new THREE.Group(); gate.position.set(0, 0, len / 2 + .35); b.add(gate);
+  [-.7, .7].forEach(x => gate.add(mesh(new THREE.BoxGeometry(.2, 2.3, .2), dark, V(x, 1.15, 0))));
+  gate.add(mesh(new THREE.BoxGeometry(1.8, .2, .25), dark, V(0, 2.3, 0)));
+  // שלט שתמיד פונה למצלמה, כדי שאפשר לקרוא אותו מכל כיוון
+  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex(g.label, g.sub), depthTest: true })); sign.scale.set(3.4, 1.06, 1); sign.position.set(0, 3.2, 0); gate.add(sign);
+  const doors = [-1, 1].map(s => { const piv = new THREE.Group(); piv.position.set(s * .6, 0, 0); gate.add(piv);
+    piv.add(mesh(new THREE.BoxGeometry(.58, 1.3, .06), mat(g.locked ? '#c62828' : '#2e7d32', { r: .7 }), V(-s * .29, .8, 0)));
+    piv.add(mesh(new THREE.BoxGeometry(.6, .06, .08), dark, V(-s * .29, 1.2, 0))); return { piv, s }; });
+  grp.userData = { gateKid: g.kid, doors, open: 0 };
+  grp.traverse(m => { m.userData.gateKid = g.kid; });
+  g.obj = grp; g.far = base.clone().add(along.clone().multiplyScalar(len / 2 + 1.0)); g.near = V(tileW14(g.inner.x), 0, tileW14(g.inner.z));
+  return grp;
+}
+const tileW14 = t => t - 7 + .5;
+
 export function mountPlace(host, o){
   // o: { area, owned:Set, placed:[{i,x,z,r}], items, look, worn, editable, onChange, onEnter, onMsg }
   const area = o.area, N = area === 'yard' ? 14 : ROOM_N, items = o.items || [];
@@ -30,7 +67,7 @@ export function mountPlace(host, o){
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(W, H, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(area === 'yard' ? '#9fd8ff' : '#2a2346');
   scene.add(new THREE.HemisphereLight('#ffffff', area === 'yard' ? '#6a8f3a' : '#6d5a8a', 1.5));
@@ -40,26 +77,46 @@ export function mountPlace(host, o){
   // ---------- קרקע ----------
   const tileW = t => t - N / 2 + .5;                 // מרכז משבצת בעולם
   const toTile = v => Math.floor(v + N / 2);
+  // שערים לעולמות של האחים: בכל צד של החצר, עם גשר מעל הנהר
+  const SLOTS = [['right', 7], ['bottom', 9], ['left', 9], ['top', 10], ['bottom', 5], ['right', 11]];
+  const gates = area === 'yard' ? (o.gates || []).slice(0, SLOTS.length).map((g, i) => {
+    const [side, t] = SLOTS[i];
+    const inner = { right: { x: N - 1, z: t }, left: { x: 0, z: t }, bottom: { x: t, z: N - 1 }, top: { x: t, z: 0 } }[side];
+    const dir = { right: V(1, 0, 0), left: V(-1, 0, 0), bottom: V(0, 0, 1), top: V(0, 0, -1) }[side];
+    return { ...g, side, t, inner, dir };
+  }) : [];
+  const gateTile = new Set(gates.map(g => g.inner.x + ',' + g.inner.z));
+  const RIVER = [N / 2 + .9, N / 2 + 2.9];     // הנהר מסביב לחצר
   if (area === 'yard'){
-    const grass = mesh(new THREE.PlaneGeometry(N + 8, N + 8), mat('#7cc855', { r: 1 })); grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true; scene.add(grass);
+    scene.background = new THREE.Color('#9fd8ff');
+    const water = mesh(new THREE.PlaneGeometry(N + 60, N + 60), mat('#4fb3e8', { r: .25, m: .1 })); water.rotation.x = -Math.PI / 2; water.position.y = -.25; water.receiveShadow = true; water.castShadow = false; scene.add(water);
+    const island = mesh(new THREE.BoxGeometry(N + 1.8, .5, N + 1.8), mat('#7cc855', { r: 1 })); island.position.y = -.25; scene.add(island);
+    // הגדה שמעבר לנהר: מסגרת של דשא
+    const o2 = RIVER[1], far = N / 2 + 26;
+    [[0, -(o2 + far) / 2, far * 2, far - o2], [0, (o2 + far) / 2, far * 2, far - o2], [-(o2 + far) / 2, 0, far - o2, o2 * 2], [(o2 + far) / 2, 0, far - o2, o2 * 2]].forEach(([x, z, a, b]) => {
+      const g = mesh(new THREE.BoxGeometry(a, .5, b), mat('#86cf5c', { r: 1 })); g.position.set(x, -.25, z); scene.add(g);
+    });
     // משבצות דמקה עדינות
     for (let x = 0; x < N; x++) for (let z = 0; z < N; z++) if ((x + z) % 2){
       const t = mesh(new THREE.PlaneGeometry(1, 1), mat('#74bd4f', { r: 1 })); t.rotation.x = -Math.PI / 2; t.position.set(tileW(x), .002, tileW(z)); t.castShadow = false; scene.add(t);
     }
-    // שביל מהדלת ועד הגדר
+    // שביל מהדלת
     for (let z = HOUSE.d; z < N; z++){ const p = mesh(new THREE.PlaneGeometry(.9, .9), mat('#e0c9a6', { r: 1 })); p.rotation.x = -Math.PI / 2; p.position.set(tileW(2), .004, tileW(z)); p.castShadow = false; scene.add(p); }
-    // גדר
-    const fence = mat('#fafafa', { r: .7 });
-    for (let i = 0; i <= N; i++){
-      [[i - N / 2, -N / 2 - .3], [i - N / 2, N / 2 + .3], [-N / 2 - .3, i - N / 2], [N / 2 + .3, i - N / 2]].forEach(([x, z]) => scene.add(mesh(new THREE.BoxGeometry(.12, .7, .12), fence, V(x, .35, z))));
+    // גדר, עם פתח מול כל שער
+    const fence = mat('#fafafa', { r: .7 }), F = N / 2 + .3;
+    const gap = (side, i) => gates.some(g => g.side === side && g.t === i);
+    for (let i = 0; i < N; i++){
+      [['top', i - N / 2 + .5, -F, true], ['bottom', i - N / 2 + .5, F, true], ['left', -F, i - N / 2 + .5, false], ['right', F, i - N / 2 + .5, false]].forEach(([side, x, z, horiz]) => {
+        if (gap(side, i)) return;
+        [.25, .5].forEach(y => scene.add(mesh(new THREE.BoxGeometry(horiz ? 1.02 : .06, .08, horiz ? .06 : 1.02), fence, V(x, y, z))));
+      });
     }
-    [[0, -N / 2 - .3, N, .06], [0, N / 2 + .3, N, .06], [-N / 2 - .3, 0, .06, N], [N / 2 + .3, 0, .06, N]].forEach(([x, z, a, b]) => {
-      scene.add(mesh(new THREE.BoxGeometry(a + .1, .08, b + .1), fence, V(x, .5, z))); scene.add(mesh(new THREE.BoxGeometry(a + .1, .08, b + .1), fence, V(x, .25, z)));
-    });
-    // עצים מסביב
-    [[-9, -6], [-9, 2], [9, -4], [9, 5], [-4, -9], [5, -9], [-9, 8], [8, 9]].forEach(([x, z], i) => {
+    for (let i = 0; i <= N; i++) [[i - N / 2, -F], [i - N / 2, F], [-F, i - N / 2], [F, i - N / 2]].forEach(([x, z]) => scene.add(mesh(new THREE.BoxGeometry(.12, .7, .12), fence, V(x, .35, z))));
+    // עצים מעבר לנהר
+    [[-12, -6], [-12, 3], [12, -5], [12, 6], [-5, -12], [6, -12], [-12, 11], [11, 12], [0, 13], [-9, 13]].forEach(([x, z], i) => {
       const t = YARD.tree.build(); t.position.set(x, 0, z); t.scale.setScalar(1.3 + (i % 3) * .2); scene.add(t);
     });
+    gates.forEach(g => scene.add(buildGate(g)));
   } else {
     scene.add(buildRoom(area));
   }
@@ -97,6 +154,7 @@ export function mountPlace(host, o){
     if (p.x < 0 || p.z < 0 || p.x + w > N || p.z + d > N) return false;
     for (let x = p.x; x < p.x + w; x++) for (let z = p.z; z < p.z + d; z++){
       if (area === 'yard' && x === DOOR.x && z === DOOR.z) return false;   // לא חוסמים את הדלת
+      if (gateTile.has(x + ',' + z)) return false;                             // וגם לא את השערים
       if (!def.walk && occ.has(x + ',' + z)) return false;
       if (def.walk){ for (const q of placed) if (q.i !== skip && defOf(area, q.i, items).walk){ const [qw, qd] = dims(defOf(area, q.i, items), q.r || 0); if (x >= q.x && x < q.x + qw && z >= q.z && z < q.z + qd) return false; } if (houseTiles.has(x + ',' + z)) return false; }
     }
@@ -108,6 +166,8 @@ export function mountPlace(host, o){
   avatar.scale.setScalar(S); scene.add(avatar);
   const start = area === 'yard' ? { x: DOOR.x, z: DOOR.z + 1 } : { x: 1, z: N - 1 };
   avatar.position.set(tileW(start.x), 0, tileW(start.z));
+  const arrive = gates.find(g => g.kid === o.spawnGate);
+  if (arrive){ avatar.position.copy(arrive.far); }
   let pet = null;
   if (o.worn?.pet){ pet = buildPet(o.worn.pet, items); pet.scale.setScalar(.5); pet.position.copy(avatar.position).add(V(.8, 0, .4)); scene.add(pet); }
   const U = avatar.userData;
@@ -185,6 +245,28 @@ export function mountPlace(host, o){
     return nearestFree(front);
   }
 
+  // ---------- חציית גשר ושער ----------
+  let crossing = null;
+  function cross(g, way){
+    stopUse(); state = 'cross'; marker.visible = false; follow = true;
+    crossing = way === 'out' ? { g, from: g.near.clone(), to: g.far.clone(), t: 0, way } : { g, from: g.far.clone(), to: g.near.clone(), t: 0, way };
+  }
+  function runCross(dt, t){
+    const c = crossing, dur = 1.7; c.t += dt; const k = Math.min(1, c.t / dur);
+    avatar.position.lerpVectors(c.from, c.to, k);
+    // הגשר מקושת: עולים ויורדים
+    const out = Math.max(Math.abs(avatar.position.x), Math.abs(avatar.position.z)) - (N / 2 + .3);
+    avatar.position.y = out > 0 ? Math.sin(Math.PI * Math.min(1, out / 3.2)) * .25 : 0;
+    const d = c.to.clone().sub(c.from); avatar.rotation.y = Math.atan2(d.x, d.z);
+    U.legs.forEach((l, i) => l.rotation.x = Math.sin(t * 11 + i * Math.PI) * .7);
+    U.arms.forEach((a, i) => a.rotation.x = Math.sin(t * 11 + i * Math.PI) * .6);
+    const gu = c.g.obj.userData; gu.open = Math.min(1, gu.open + dt * 2);
+    if (k >= 1){
+      crossing = null; state = c.way === 'out' ? 'wait' : 'idle'; avatar.position.y = 0;
+      if (c.way === 'out') Promise.resolve(o.onGate?.(c.g.kid)).then(ok => { if (!ok) cross(c.g, 'in'); });
+    }
+  }
+
   // ---------- שימוש במתקנים ----------
   function startUse(ob){
     if (!ob.def.use){ msg(''); return; }
@@ -249,12 +331,12 @@ export function mountPlace(host, o){
   function hit(e){
     const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
     ray.setFromCamera(ndc, cam);
-    const list = [...[...objs.values()].map(o => o.g), ...(house ? [house] : [])];
+    const list = [...[...objs.values()].map(o => o.g), ...(house ? [house] : []), ...gates.map(g => g.obj)];
     const h = ray.intersectObjects(list, true)[0];
-    let itemId = null, isHouse = false;
-    if (h){ let m = h.object; while (m && !m.userData.itemId && !m.userData.isHouse) m = m.parent; if (m){ itemId = m.userData.itemId || null; isHouse = !!m.userData.isHouse; } }
+    let itemId = null, isHouse = false, gateKid = h?.object.userData.gateKid || null;
+    if (h && !gateKid){ let m = h.object; while (m && !m.userData.itemId && !m.userData.isHouse) m = m.parent; if (m){ itemId = m.userData.itemId || null; isHouse = !!m.userData.isHouse; } }
     const g = ray.ray.intersectPlane(groundPlane, V(0, 0, 0));
-    return { itemId, isHouse, ground: g ? { x: toTile(g.x), z: toTile(g.z), wx: g.x, wz: g.z } : null };
+    return { itemId, isHouse, gateKid, ground: g ? { x: toTile(g.x), z: toTile(g.z), wx: g.x, wz: g.z } : null };
   }
   const pointers = new Map(); let down = null, pinch0 = 0, zoom0 = 1;
   canvas.addEventListener('pointerdown', e => {
@@ -302,6 +384,7 @@ export function mountPlace(host, o){
     if (mode === 'edit'){ if (!d.h.itemId) select(null); return; }
     // מצב משחק
     if (d.h.isHouse && area === 'yard'){ walkTo(DOOR, () => o.onEnter?.()); return; }
+    if (d.h.gateKid){ const g = gates.find(x => x.kid === d.h.gateKid); if (g) walkTo(g.inner, () => cross(g, 'out')); return; }
     if (d.h.itemId){
       const ob = objs.get(d.h.itemId);
       if (!ob.def.use){ msg(''); return; }
@@ -328,6 +411,7 @@ export function mountPlace(host, o){
     if (!host.isConnected || host.offsetParent === null) return;
     const dt = Math.min(.05, (now - last) / 1000), t = (now - t0) / 1000; last = now;
     house?.userData.anim?.(t);
+    gates.forEach(g => { const u = g.obj.userData; if (!crossing || crossing.g !== g) u.open = Math.max(0, u.open - dt * .8); u.doors.forEach(d => d.piv.rotation.y = d.s * u.open * 1.4); });
     for (const ob of objs.values()) ob.g.userData.anim?.(t, use && use.ob === ob, dt);
     if (state === 'walk' && path.length){
       const nx = path[0], d = nx.clone().sub(avatar.position); d.y = 0; const dist = d.length(), step = 2.4 * dt;
@@ -337,6 +421,7 @@ export function mountPlace(host, o){
       U.arms.forEach((a, i) => { a.rotation.x = Math.sin(t * 11 + i * Math.PI) * .6; a.rotation.z = (i ? 1 : -1) * .3; });
       U.body.position.y = Math.abs(Math.sin(t * 11)) * .05;
     } else if (state === 'use' && use) runUse(dt, t);
+    else if (state === 'cross' && crossing) runCross(dt, t);
     else {
       U.legs.forEach(l => l.rotation.x *= .8); U.arms.forEach((a, i) => { a.rotation.x *= .8; a.rotation.z = (i ? 1 : -1) * (.32 + Math.sin(t * 2.2) * .03); });
       U.body.position.y = Math.sin(t * 2.2) * .02;
@@ -350,12 +435,13 @@ export function mountPlace(host, o){
     }
     marker.scale.setScalar(1 + Math.sin(t * 6) * .1);
     if (follow && mode === 'play' && !down){
-      const fx = Math.max(-N / 2, Math.min(N / 2, avatar.position.x)), fz = Math.max(-N / 2, Math.min(N / 2, avatar.position.z - .5));
+      const L = N / 2 + 3, fx = Math.max(-L, Math.min(L, avatar.position.x)), fz = Math.max(-L, Math.min(L, avatar.position.z - .5));
       target.x += (fx - target.x) * Math.min(1, dt * 3); target.z += (fz - target.z) * Math.min(1, dt * 3); placeCam();
     }
     renderer.render(scene, cam);
   }
   raf = requestAnimationFrame(loop);
+  if (arrive) setTimeout(() => cross(arrive, 'in'), 300);
 
   return {
     setMode(m){
@@ -388,6 +474,6 @@ export function mountPlace(host, o){
     },
     dispose(){ cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
     // לבדיקות: תמונה של המסך
-    _debug: { tap: (x, z) => walkTo({ x, z }), use: id => { const ob = objs.get(id); const t = approach(ob); if (t){ avatar.position.set(tileW(t.x), 0, tileW(t.z)); startUse(ob); } }, avatar, cam, state: () => state }
+    _debug: { gate: id => { const g = gates.find(x => x.kid === id); if (g) walkTo(g.inner, () => cross(g, 'out')); }, tap: (x, z) => walkTo({ x, z }), use: id => { const ob = objs.get(id); const t = approach(ob); if (t){ avatar.position.set(tileW(t.x), 0, tileW(t.z)); startUse(ob); } }, avatar, cam, state: () => state }
   };
 }

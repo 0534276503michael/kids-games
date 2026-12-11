@@ -12,13 +12,21 @@ export const PlaceUI = {
   kidId: null, visitor: null, area: 'yard', mode: 'play', layout: null, scene: null, saveT: null, shopCat: 'yard', back: null,
 
   // owner = של מי העולם, visitor = מי מבקר (null = הבעלים עצמו)
-  async open(ownerId, visitorId = null, back = null){
+  async open(ownerId, visitorId = null, back = null, fromKid = null){
+    this.fromKid = fromKid;
     if (window.__kgTestClient) window.__kgPlace = this;   // לבדיקות אוטומטיות
     this.kidId = ownerId; this.visitor = visitorId; this.back = back; this.area = 'yard'; this.mode = 'play'; this.shopOpen = false; this.visitOpen = false; this.dirty = false;
     this.layout = JSON.parse(JSON.stringify(Cloud.places[ownerId] || {}));
     this.layout.yard = this.layout.yard || []; this.layout.rooms = this.layout.rooms || {};
     show('s-place'); this.render();
-    Cloud.loadPlaces().then(() => { if (this.kidId !== ownerId || this.dirty) return; this.layout = JSON.parse(JSON.stringify(Cloud.places[ownerId] || { yard: [], rooms: {} })); this.layout.yard ||= []; this.layout.rooms ||= {}; this.mount(); });
+    // מרעננים מהשרת (סידור ושערים) ובונים מחדש פעם אחת
+    const token = this.token = {};
+    Promise.all([Cloud.loadPlaces(), Cloud.loadGates()]).then(() => {
+      if (this.token !== token || this.dirty) return;
+      this.layout = JSON.parse(JSON.stringify(Cloud.places[ownerId] || { yard: [], rooms: {} })); this.layout.yard ||= []; this.layout.rooms ||= {};
+      this.mount();
+      setTimeout(() => { if (this.token === token) this.fromKid = null; }, 1500);
+    });
   },
   get owner(){ return Cloud.kid(this.kidId); },
   get me(){ return Cloud.kid(this.visitor || this.kidId); },
@@ -37,16 +45,16 @@ export const PlaceUI = {
     $('pl-modes').hidden = !this.own;
     $('pl-play').classList.toggle('sel', this.mode === 'play'); $('pl-edit').classList.toggle('sel', this.mode === 'edit');
     $('pl-shopbtn').hidden = !this.own;
-    $('pl-visit').hidden = !this.own || Cloud.kids.length < 2;
-    this.renderTools(); this.renderStore(); this.renderShop(); this.renderVisit();
+    $('pl-visit').hidden = !this.own;
+    this.renderTools(); this.renderStore(); this.renderShop();
     if (!this.scene) this.mount();
   },
   hint(){
-    if (!this.own) return 'לוחצים על הקרקע כדי ללכת, ועל מתקן כדי לשחק בו';
+    if (!this.own) return 'לוחצים על הקרקע כדי ללכת ועל מתקן כדי לשחק. השער "הביתה" מחזיר לעולם שלך';
     if (this.mode === 'edit') return 'גוררים פריט למקום אחר. בוחרים פריט כדי לסובב אותו או להחזיר למחסן';
     const o = this.owned();
     if (this.area === 'yard' && !o.has('house')) return 'לוחצים על הקרקע כדי ללכת. בחנות 🛒 אפשר לקנות בית, מתקנים ועוד';
-    return 'לוחצים על הקרקע כדי ללכת, על מתקן כדי לשחק בו' + (this.area === 'yard' ? ', ועל הבית כדי להיכנס' : '');
+    return 'לוחצים על הקרקע כדי ללכת, על מתקן כדי לשחק בו' + (this.area === 'yard' ? ', על הבית כדי להיכנס, ועל שער כדי לבקר אצל אח או אחות' : '');
   },
   async mount(){
     this.scene?.dispose(); this.scene = null;
@@ -56,7 +64,8 @@ export const PlaceUI = {
     const me = this.me, list = this.area === 'yard' ? this.layout.yard : (this.layout.rooms[this.area] || []);
     this.scene = mountPlace($('pl-stage'), {
       area: this.area, owned: this.owned(), placed: list, items: Cloud.items, look: lookOf(me), worn: wornOf(me), editable: this.own,
-      onChange: l => this.changed(l), onSelect: () => this.renderTools(), onMsg: t => this.msg(t), onEnter: () => this.enterHouse()
+      onChange: l => this.changed(l), onSelect: () => this.renderTools(), onMsg: t => this.msg(t), onEnter: () => this.enterHouse(),
+      gates: this.gates(), spawnGate: this.fromKid, onGate: id => this.throughGate(id)
     });
     this.scene.setMode(this.mode);
     $('pl-hint').textContent = this.hint();
@@ -141,16 +150,39 @@ export const PlaceUI = {
   },
 
   // ---------- ביקור ----------
-  renderVisit(){
-    const box = $('pl-visitlist'); box.hidden = !(this.own && this.visitOpen); if (box.hidden) return;
-    const others = Cloud.kids.filter(x => x.id !== this.kidId);
-    box.replaceChildren(el('div', { class: 'pl-sub' }, '👋 אצל מי מבקרים? אפשר להסתובב ולשחק, בלי לשנות כלום'),
-      el('div', { class: 'pl-row' }, ...others.map(x => el('button', { class: 'pl-chip', style: { borderColor: x.color }, onclick: () => this.visit(x.id) }, '🏡', el('span', {}, x.name)))));
+  // שערים: אחד לכל אח או אחות. בעולם של מישהו אחר, השער אליי הוא "הביתה"
+  gates(){
+    const me = this.me;
+    return Cloud.kids.filter(x => x.id !== this.kidId).map(x => {
+      const home = !this.own && x.id === me.id;
+      return { kid: x.id, label: home ? `🏠 הביתה` : `העולם של ${x.name}`, sub: home ? `לעולם של ${x.name}` : (Cloud.gateCodes.has(x.id) ? '🔒 צריך קוד כניסה' : '⛔ עוד אין קוד'), locked: !home };
+    });
   },
-  visit(id){
-    beep(700); this.visitOpen = false;
-    const me = this.kidId, back = this.back;
-    this.open(id, me, () => this.open(me, null, back));
+  async throughGate(id){
+    const me = this.me, target = Cloud.kid(id); if (!target) return false;
+    const from = this.kidId;
+    const go = () => { beep(800); this.scene?.dispose(); this.scene = null;
+      if (id === me.id) this.open(me.id, null, this.homeBack || this.back, from);
+      else { if (this.own) this.homeBack = this.back; this.open(id, me.id, () => this.open(me.id, null, this.homeBack), from); }
+      return true; };
+    if (id === me.id) return go();
+    if (!Cloud.gateCodes.has(id)){ this.msg(`${target.name} עוד לא בחר/ה קוד כניסה לעולם`); return false; }
+    const key = `kgGate_${me.id}_${id}`, saved = localStorage.getItem(key);
+    if (saved && await Cloud.openGate(id, saved)) return go();
+    const code = await ask({ title: `🔒 השער לעולם של ${target.name}`, text: `מה קוד הכניסה? (${target.name} יכול/ה לתת לך אותו)`, input: '', type: 'pin', ok: 'פתיחה',
+      validate: async v => (await Cloud.openGate(id, v)) ? null : 'הקוד לא נכון' });
+    if (!code){ return false; }
+    try{ localStorage.setItem(key, code); }catch(e){}
+    return go();
+  },
+  async setCode(){
+    const k = this.owner, has = Cloud.gateCodes.has(k.id);
+    const code = await ask({ title: '🔑 קוד הכניסה לעולם שלי', text: (has ? 'יש לך כבר קוד. אפשר לבחור חדש.' : 'בלי קוד, אף אחד לא יכול להיכנס.') + ' בוחרים 4 ספרות ונותנים אותן רק למי שרוצים שיבקר.',
+      input: '', type: 'pin', ok: 'שמירה', validate: v => /^[0-9]{4}$/.test(v) ? null : 'בדיוק 4 ספרות' });
+    if (!code) return;
+    const err = await Cloud.setGateCode(k, code);
+    if (err){ await ask({ title: 'לא נשמר', text: err }); return; }
+    beep(800); this.msg('🔑 הקוד נשמר. תנו אותו למי שרוצים שיבקר');
   },
 
   bind(){
@@ -159,7 +191,7 @@ export const PlaceUI = {
     $('pl-rot').onclick = () => { beep(650); this.scene?.rotate(); };
     $('pl-del').onclick = () => { beep(500); this.scene?.remove(); };
     $('pl-shopbtn').onclick = () => { beep(600); this.shopOpen = !this.shopOpen; this.shopCat = this.area === 'yard' ? (this.owned().has('house') ? 'yard' : 'house') : 'furni'; this.renderShop(); if (this.shopOpen) $('pl-shop').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-    $('pl-visit').onclick = () => { beep(600); this.visitOpen = !this.visitOpen; this.renderVisit(); };
+    $('pl-visit').onclick = () => { beep(600); this.setCode(); };
     $('pl-back').onclick = () => {
       beep(500);
       if (this.area !== 'yard'){ this.go('yard'); return; }       // מחדר: חוזרים לחצר
