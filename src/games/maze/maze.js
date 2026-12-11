@@ -2,6 +2,7 @@
 // מקבל מהעולם ctx (שחקנים, award, best/setBest, exit) ולא יודע כלום על שרת או מטבעות.
 import { $, show, mins, el } from '../../core/ui.js';
 import { store } from '../../core/store.js';
+import { emojiImage } from '../../core/emoji3d.js';
 import { beep, fanfare, sadSound, confetti } from '../../core/fx.js';
 
 const TEMPLATE = `
@@ -220,6 +221,8 @@ export function mount(root, ctx){
     draw();
   }
   function emojiAt(e, r, c, scale = .78){
+    const im = emojiImage(e);
+    if (im){ const s = cs * scale * 1.1; cx.drawImage(im, c*cs + (cs - s) / 2, r*cs + (cs - s) / 2, s, s); return; }
     cx.font = `${Math.floor(cs*scale)}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;
     cx.textAlign = 'center'; cx.textBaseline = 'middle';
     cx.fillText(e, c*cs + cs/2, r*cs + cs/2 + cs*.05);
@@ -498,9 +501,14 @@ export function mount(root, ctx){
   cv.addEventListener('pointerup', stopPaint); cv.addEventListener('pointercancel', stopPaint);
 
   chooseScreen();
+  // כשאייקוני התלת-ממד של ההתחלה והיעד נטענים, מציירים שוב
+  const onIcons = () => draw();
+  window.addEventListener('emoji3d-load', onIcons);
+  emojiImage('🟢'); emojiImage('⭐');
 
   // יציאה מהמשחק: מנקים טיימרים ומאזינים
   return () => {
+    window.removeEventListener('emoji3d-load', onIcons);
     stopTimer(); phase = '';
     document.removeEventListener('keydown', onKey);
     window.removeEventListener('resize', onResize);

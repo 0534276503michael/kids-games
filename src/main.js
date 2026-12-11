@@ -9,6 +9,10 @@ import { FamilyUI } from './family-ui.js';
 import { DevUI } from './dev-ui.js';
 import { AppSettings } from './app-settings.js';
 import { showReward } from './reward.js';
+import { startEmoji3d } from './core/emoji3d.js';
+
+// אייקוני תלת-ממד במקום אימוג׳י, בכל הדף
+startEmoji3d();
 
 // ---------- לוח הנקודות מופיע רק במסכי משחק ----------
 document.addEventListener('screen', e => {

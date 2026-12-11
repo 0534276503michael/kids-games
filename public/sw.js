@@ -1,6 +1,6 @@
 // שומר את קבצי האפליקציה כדי שתיפתח מהר ותעבוד גם בלי אינטרנט.
 // קודם רשת (כדי לקבל עדכונים), ואם אין רשת, מהזיכרון. בקשות ל-Supabase ול-Google עוברות כרגיל.
-const CACHE = 'kg-v4';
+const CACHE = 'kg-v5';
 const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -15,6 +15,14 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  // אייקוני התלת-ממד לא משתנים: קודם מהזיכרון
+  if (new URL(req.url).pathname.startsWith('/e/')){
+    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
+      if (res.ok){ const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+      return res;
+    })));
+    return;
+  }
   e.respondWith(fetch(req).then(res => {
     if (res.ok){ const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
     return res;
