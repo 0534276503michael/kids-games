@@ -180,7 +180,9 @@ export function mountCity(host, o){
     if (grounded() && y < .3 && dir.z < -.5){ const L = ladders.find(l => Math.abs(avatar.position.x - l.x) < .8 && Math.abs(avatar.position.z - l.zb) < 1); if (L){ climb = { L, up: true }; avatar.position.x = L.x; avatar.position.z = L.zb; avatar.rotation.y = Math.PI; return; } }
     if (grounded() && onRoof && dir.z > .5){ const L = ladders.find(l => l.solid === onRoof && Math.abs(avatar.position.x - l.x) < .9 && Math.abs(avatar.position.z - l.zt) < 1.1); if (L){ climb = { L, up: false }; avatar.position.x = L.x; avatar.position.z = L.zb; avatar.rotation.y = Math.PI; return; } }
     const nx = avatar.position.x + dir.x * step, nz = avatar.position.z + dir.z * step;
-    const free = (x, z) => !blocked(x, z, .25, y) && (y > .6 || !cars.some(c => c !== inCar && inCarBox(c, x, z, .15)));
+    // כבר צמודים לקיר (למשל אחרי ריחוף)? מותר לזוז, רק לא עמוק יותר פנימה
+    const stuckNow = blocked(avatar.position.x, avatar.position.z, .25, y);
+    const free = (x, z) => (stuckNow ? !blocked(x, z, 0, y) : !blocked(x, z, .25, y)) && (y > .6 || !cars.some(c => c !== inCar && inCarBox(c, x, z, .15)));
     if (free(nx, avatar.position.z)) avatar.position.x = nx;
     if (free(avatar.position.x, nz)) avatar.position.z = nz;
     const ang = Math.atan2(dir.x, dir.z); avatar.rotation.y += angDiff(ang, avatar.rotation.y) * Math.min(1, dt * 14);
@@ -193,6 +195,15 @@ export function mountCity(host, o){
   const umbrella = new THREE.Group();
   { const top = mesh(new THREE.SphereGeometry(.75, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#ff7043', { r: .6, side: THREE.DoubleSide })); top.position.y = 1.45; umbrella.add(top);
     umbrella.add(mesh(new THREE.CylinderGeometry(.03, .03, .9, 6), mat('#5d4037'), V(0, 1.05, 0))); umbrella.visible = false; scene.add(umbrella); }
+  // ביטחון: אם הדמות בתוך קיר של בניין (גבוה ממנה), דוחפים אותה החוצה לצד הקרוב
+  function unstick(){
+    const a = avatar.position;
+    for (const s of solids){
+      if (s.h && s.h <= a.y + .05) continue;
+      const dx = a.x - s.x, dz = a.z - s.z, ix = s.hw - Math.abs(dx), iz = s.hd - Math.abs(dz);
+      if (ix > 0 && iz > 0){ if (ix < iz) a.x = s.x + Math.sign(dx || 1) * (s.hw + .35); else a.z = s.z + Math.sign(dz || 1) * (s.hd + .35); }
+    }
+  }
   function stepVertical(dt, t){
     if (inCar){ vy = 0; para = false; onRoof = null; umbrella.visible = false; return; }
     const a = avatar.position;
@@ -204,8 +215,14 @@ export function mountCity(host, o){
       else if (!climb.up && a.y <= 0){ a.y = 0; a.z = L.zb + .3; onRoof = null; climb = null; restPose(); }
       return;
     }
+    unstick();
     const sup = support(a.x, a.z, a.y);
-    if (vy === 0 && a.y > sup.h + .02) vy = -.01;           // הלכו מעבר לקצה
+    if (vy === 0 && a.y > sup.h + .02){                       // הלכו מעבר לקצה: מתרחקים קצת מהקיר ומתחילים ליפול
+      vy = -.01;
+      const s = onRoof; if (s){ const dx = a.x - s.x, dz = a.z - s.z, ox = Math.abs(dx) - s.hw, oz = Math.abs(dz) - s.hd;
+        if (ox > oz) a.x = s.x + Math.sign(dx) * Math.max(Math.abs(dx), s.hw + .4); else a.z = s.z + Math.sign(dz) * Math.max(Math.abs(dz), s.hd + .4); }
+      onRoof = null;
+    }
     if (vy !== 0){
       vy = para ? -2.4 : vy - 20 * dt;
       if (!para && vy < 0 && a.y - sup.h > 2.2){ para = true; o.onPara?.(); }
