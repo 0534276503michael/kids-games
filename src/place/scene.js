@@ -326,9 +326,10 @@ export function mountPlace(host, o){
     if (!ot){
       const root = buildAvatar(info.look, { ...info.worn, pet: undefined, bg: undefined }, items); root.scale.setScalar(S);
       const tag = nameTag(info.name, info.color); scene.add(root); scene.add(tag);
-      ot = { root, tag, target: null, seen: 0 }; others.set(k, ot);
+      ot = { root, tag, target: null, seen: 0, name: info.name }; others.set(k, ot);
       root.position.set(pose[0], pose[1], pose[2]);
     }
+    if (ot.name !== info.name){ scene.remove(ot.tag); ot.tag = nameTag(info.name, info.color); scene.add(ot.tag); ot.name = info.name; }
     ot.target = pose; ot.seen = performance.now();
   }
   function removeOther(k){ const ot = others.get(k); if (!ot) return; scene.remove(ot.root); scene.remove(ot.tag); others.delete(k); }

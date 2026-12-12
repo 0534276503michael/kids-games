@@ -231,9 +231,28 @@ export const PlaceUI = {
       last = pose; lastAt = now;
       Cloud.live.send({ k: this.me.id, w: this.kidId, a: this.area, p: pose });
     }, 250);
+    this.startResident();
+  },
+  // מי שגר בעולם תמיד "בבית": גם כשהוא לא מחובר, הדמות שלו עומדת ליד הדלת ומנופפת למבקרים.
+  // כשהוא מחובר באמת, רואים את הדמות האמיתית שלו זזה במקומה.
+  startResident(){
+    clearInterval(this.resT); this.ownerLiveAt = 0;
+    if (this.own || this.area !== 'yard') return;
+    const k = this.owner; if (!k) return;
+    const info = { look: lookOf(k), worn: wornOf(k), name: `🏠 ${k.name}`, color: k.color };
+    let t = 0;
+    const tick = () => {
+      if (!this.scene || Date.now() - this.ownerLiveAt < 5000) return;
+      t += .5;
+      const wave = (t % 6) < 1.5, w = wave ? Math.sin(t * 9) * .25 : 0;
+      // ליד הדלת, פונה לחצר: [x,y,z, סיבוב x,y,z, רגליים, ידיים, עיניים, נשימה]
+      this.scene.updateOther(k.id, info, [-3.5, 0, -1.2, 0, .3, 0, 0, 0, 0, -.32, wave ? -.2 : 0, wave ? 2.5 + w : .32, (t % 4) < .5 ? .15 : 1, Math.sin(t * 2.2) * .02]);
+    };
+    tick(); this.resT = setInterval(tick, 500);
   },
   onLive(m){
     if (!this.scene || !m || m.k === this.me?.id) return;
+    if (m.k === this.kidId && !m.gone && !m.say) this.ownerLiveAt = Date.now();
     if (m.say){
       // בועה של ילד אחר שנמצא כאן, ומקריאים אותה בקול (לילדים שעוד לא קוראים)
       if (m.w !== this.kidId || m.a !== this.area || !this.scene.hasOther(m.k)) return;
@@ -284,7 +303,7 @@ export const PlaceUI = {
       };
     }
   },
-  stopPresence(){ clearInterval(this.presT); this.presT = null; if (this.me) Cloud.live.send({ k: this.me.id, gone: true }); },
+  stopPresence(){ clearInterval(this.presT); clearInterval(this.resT); this.presT = null; if (this.me) Cloud.live.send({ k: this.me.id, gone: true }); },
 
   // ---------- ג'ויסטיק ומסך מלא ----------
   get touch(){ return window.matchMedia?.('(pointer: coarse)').matches; },
