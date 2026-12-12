@@ -54,7 +54,7 @@ export const CityUI = {
   async enter(p){
     const me = this.me;
     if (p.kind === 'home'){
-      if (await ask({ title: '🏠 לחזור הביתה?', text: 'חוזרים לעולם שלך, לחצר.', ok: 'הביתה' })) this.leave();
+      if (await ask({ title: '🏠 לחזור הביתה?', text: this.scene?.inCar ? 'משאירים את הרכב בחניה וחוזרים לעולם שלך, לחצר.' : 'חוזרים לעולם שלך, לחצר.', ok: 'הביתה' })) this.leave();
       return;
     }
     if (p.kind === 'shop') return this.openShop(p);
@@ -77,7 +77,7 @@ export const CityUI = {
   jobBar(label){ $('ct-job').hidden = !label; $('ct-job-t').textContent = label || ''; },
   hud(h){
     $('ct-arrow').hidden = !h;
-    if (h){ $('ct-arrow').firstElementChild.style.transform = `rotate(${h.angle}rad)`; $('ct-dist').textContent = `${h.dist} מ׳`; }
+    if (h){ $('ct-arrow').firstElementChild.style.transform = `rotate(${h.angle}rad)`; $('ct-dist').textContent = `${h.home ? '🏠 ' : ''}${h.dist} מ׳`; $('ct-arrow').classList.toggle('home', !!h.home); }
   },
   async jobDone(kind){
     const me = this.me, r = await Cloud.jobDone(me, kind);
@@ -187,6 +187,7 @@ export const CityUI = {
 
   bind(){
     $('ct-back').onclick = () => this.leave();
+    $('ct-home').onclick = () => this.leave();
     $('ct-shop-x').onclick = () => { beep(500); this.closeShop(); };
     $('ct-job-x').onclick = () => { beep(500); this.scene?.cancelJob(); };
     $('ct-quick').replaceChildren(...QUICK.map(q => el('button', { class: 'pl-q', onclick: () => this.sendSay(q) }, q)));

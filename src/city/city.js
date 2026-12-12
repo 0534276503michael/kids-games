@@ -248,7 +248,7 @@ export function mountCity(host, o){
     if (now && now !== inRing){
       inRing = now;
       if (job && job.dest === now.p.id && (!job.needCar || inCar) && job.stage === 'go'){ finishJob(); return; }
-      if (inCar){ if (now.p.kind !== 'job' || !job) msg(`${now.p.icon} ${now.p.name}: צריך לצאת מהרכב כדי להיכנס`); return; }
+      if (inCar && now.p.kind !== 'home'){ if (now.p.kind !== 'job' || !job) msg(`${now.p.icon} ${now.p.name}: צריך לצאת מהרכב כדי להיכנס`); return; }
       o.onPlace?.(now.p);
     }
     if (!now) inRing = null;
@@ -304,8 +304,10 @@ export function mountCity(host, o){
   }
   // חץ במסך שמראה לאן ללכת
   function hud(){
-    if (!job) return null;
-    const p = inCar ? inCar.g.position : avatar.position, dx = job.ring.position.x - p.x, dz = job.ring.position.z - p.z;
+    const p = inCar ? inCar.g.position : avatar.position;
+    // בלי עבודה: חץ קטן הביתה, כשמתרחקים
+    if (!job){ const dx = home.pos.x - p.x, dz = home.pos.z - p.z, d = Math.hypot(dx, dz); return d > 14 ? { home: true, angle: Math.atan2(dx, -dz), dist: Math.round(d) } : null; }
+    const dx = job.ring.position.x - p.x, dz = job.ring.position.z - p.z;
     return { label: job.label, angle: Math.atan2(dx, -dz), dist: Math.round(Math.hypot(dx, dz)) };
   }
 

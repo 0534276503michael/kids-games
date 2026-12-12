@@ -444,3 +444,7 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
 .ct-item button{padding:6px 10px;font-size:.95em}
 .ct-note{opacity:.75}
 .pl-stagewrap.full .ct-stage{height:100%;border-radius:0}
+
+.ct-home{position:absolute;top:10px;left:10px;background:#0007;color:#fff;font-size:.95em;padding:7px 12px;box-shadow:none;z-index:3}
+.ct-job:not([hidden]) ~ .ct-home{top:58px}
+.ct-arrow.home span{font-size:1.5rem;opacity:.85}
