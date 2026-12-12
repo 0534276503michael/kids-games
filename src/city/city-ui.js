@@ -28,8 +28,8 @@ export const CityUI = {
   render(){
     const k = this.me; if (!k) return;
     $('ct-coins').textContent = `🪙 ${k.coins || 0}`;
-    $('ct-hint').textContent = this.touch ? 'הולכים עם העיגול. ✋ כדי להיכנס לרכב או לצאת. נכנסים לבניין דרך העיגול שמול הדלת'
-      : 'הולכים ונוהגים עם החיצים. רווח כדי להיכנס לרכב או לצאת, Enter כדי לדבר. נכנסים לבניין דרך העיגול שמול הדלת';
+    $('ct-hint').textContent = this.touch ? 'הולכים עם העיגול. ✋ ליד רכב: נכנסים או יוצאים, ובכל מקום אחר: קפיצה. יש סולמות צהובים לגגות, וכל יום מסתתרים בעיר 12 כוכבים ⭐'
+      : 'חיצים: הולכים ונוהגים. רווח: נכנסים לרכב או יוצאים, ובכל מקום אחר קופצים. H: צופר. Enter: לדבר. יש סולמות צהובים לגגות, וכל יום מסתתרים בעיר 12 כוכבים ⭐';
     const on = this.touch; $('ct-joy').hidden = !on; $('ct-act').hidden = !on;
   },
   async mount(){
@@ -44,11 +44,25 @@ export const CityUI = {
       ownedCars: Cloud.items.filter(i => i.category === 'car' && Cloud.owns(me.id, i.id)).map(i => i.id),
       onPlace: p => this.enter(p), onMsg: t => this.msg(t), onChat: () => this.openChat(),
       onJob: label => this.jobBar(label), onJobDone: kind => this.jobDone(kind), onHud: h => this.hud(h),
-      onBump: () => beep(140, .08, 'square'), onHorn: () => beep(520, .12, 'square')
+      onBump: () => beep(140, .08, 'square'), onHorn: () => { beep(440, .18, 'square'); setTimeout(() => beep(440, .18, 'square'), 220); },
+      onJump: () => beep(620, .06), onPara: () => this.once('para', '☂️ המטרייה נפתחה! אפשר לרחף ולכוון'), onRoof: () => this.once('roof', '🏙️ על הגג! אפשר לקפוץ ולרחף למטה עם מטרייה'),
+      stars: { seed: this.today(), got: this.starsGot() }, onStar: id => this.star(id)
     });
     this.startPresence();
     if (window.__kgTestClient) window.__kgCityScene = this.scene;
+    this.starsChip();
   },
+  today(){ const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; },
+  starsKey(){ return `kgStars_${this.kidId}_${this.today()}`; },
+  starsGot(){ try{ return new Set(JSON.parse(localStorage.getItem(this.starsKey()) || '[]')); }catch(e){ return new Set(); } },
+  star(id){
+    const got = this.starsGot(); got.add(id); try{ localStorage.setItem(this.starsKey(), JSON.stringify([...got])); }catch(e){}
+    const info = this.scene?.starsInfo(); fanfare();
+    this.msg(info && info.got >= info.total ? '🌟 מצאת את כל הכוכבים של היום! מחר יהיו חדשים' : `⭐ מצאת כוכב! ${info?.got}/${info?.total}`);
+    this.starsChip();
+  },
+  starsChip(){ const i = this.scene?.starsInfo(); $('ct-stars').textContent = i ? `⭐ ${i.got}/${i.total}` : ''; },
+  once(k, t){ const key = 'kgCityTip_' + k; if (localStorage.getItem(key)) return; try{ localStorage.setItem(key, '1'); }catch(e){} this.msg(t); },
   msg(t){ const m = $('ct-msg'); m.textContent = t; m.classList.add('on'); clearTimeout(this.msgT); this.msgT = setTimeout(() => m.classList.remove('on'), 2800); },
 
   // ---------- נכנסים לבניין ----------
@@ -77,6 +91,7 @@ export const CityUI = {
   },
   jobBar(label){ $('ct-job').hidden = !label; $('ct-job-t').textContent = label || ''; },
   hud(h){
+    $('ct-horn').hidden = !this.scene?.inCar;
     $('ct-arrow').hidden = !h;
     if (h){ $('ct-arrow').firstElementChild.style.transform = `rotate(${h.angle}rad)`; $('ct-dist').textContent = `${h.dist} מ׳`; }
   },
@@ -216,6 +231,7 @@ export const CityUI = {
 
   bind(){
     $('ct-map').onclick = () => this.toggleMap();
+    $('ct-horn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.scene?.horn(); });
     $('ct-mapbox').onclick = () => this.toggleMap(false);
     $('ct-shop-x').onclick = () => { beep(500); this.closeShop(); };
     $('ct-job-x').onclick = () => { beep(500); this.scene?.cancelJob(); };

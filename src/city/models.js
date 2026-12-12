@@ -160,17 +160,31 @@ export function buildBlock(bx, bz, place){
     const s = sign(place.icon, place.name, '#ffffff', h + 2.4, 1); g.add(s);
     return { g, solids, place };
   }
-  // בניין רגיל: אחד או שניים, בגבהים שונים
-  const two = r() > .5, color = FILL[Math.floor(r() * FILL.length)];
-  if (two){
-    const h1 = 5 + Math.floor(r() * 8), h2 = 5 + Math.floor(r() * 10);
-    const a = tower(B * 2 - .4, h1, B - .3, color); a.position.z = -B / 2; g.add(a);
-    const b = tower(B * 2 - .4, h2, B - .3, FILL[Math.floor(r() * FILL.length)]); b.position.z = B / 2; g.add(b);
-  } else {
-    const t = tower(B * 2 - .4, 6 + Math.floor(r() * 12), B * 2 - .4, color); g.add(t);
-  }
-  solids.push({ x: c.x, z: c.z, hw: B, hd: B });
-  return { g, solids, place: null };
+  // בניין רגיל: אחד או שניים, בגבהים שונים. על הבניין הדרומי (שרואים) יש סולם לגג, ועל הגג הפתעות
+  const two = r() > .5, color = FILL[Math.floor(r() * FILL.length)], W = B * 2 - .4, extras = [], ladders = [];
+  const towers = two
+    ? [{ z: -B / 2, d: B - .3, h: 5 + Math.floor(r() * 8), col: color }, { z: B / 2, d: B - .3, h: 5 + Math.floor(r() * 8), col: FILL[Math.floor(r() * FILL.length)] }]
+    : [{ z: 0, d: W, h: 6 + Math.floor(r() * 9), col: color }];
+  towers.forEach(tw => {
+    const t = tower(W, tw.h, tw.d, tw.col); t.position.z = tw.z; g.add(t);
+    solids.push({ x: c.x, z: c.z + tw.z, hw: W / 2, hd: tw.d / 2, h: tw.h + .3, roof: true });
+  });
+  // הסולם: על הפנים הדרומיים של הבניין הדרומי, בצד ימין
+  const st = towers[towers.length - 1], face = st.z + st.d / 2, lx = W / 2 - 1.2, lh = st.h + .3;
+  const lad = new THREE.Group(), lm = mat('#ffb300', { r: .5, m: .3 });
+  [-.32, .32].forEach(x => lad.add(mesh(box(.09, lh + .9, .09), lm, V(x, (lh + .9) / 2, 0))));
+  for (let y = .35; y < lh + .8; y += .45) lad.add(mesh(box(.64, .06, .07), lm, V(0, y, 0)));
+  [-.32, .32].forEach(x => lad.add(mesh(new THREE.TorusGeometry(.32, .045, 8, 16, Math.PI), lm, V(0, lh + .9, .0), [0, 0, 0])));
+  lad.position.set(lx, 0, face + .12); g.add(lad);
+  ladders.push({ x: c.x + lx, zb: c.z + face + .55, zt: c.z + face - .7, h: lh, solid: solids[solids.length - 1] });
+  // על הגג: טרמפולינה, מנחת מסוקים או בריכה (לפעמים)
+  const pick = r(), roofY = lh, rc = V(0, roofY, st.z - .5);
+  if (pick < .35){ const tr = YARD.trampoline.build(); tr.scale.setScalar(1.6); tr.position.copy(rc); g.add(tr); extras.push({ kind: 'tramp', x: c.x + rc.x, z: c.z + rc.z, y: roofY }); }
+  else if (pick < .6){ const hp = mesh(new THREE.CircleGeometry(2.2, 32), mat('#37474f', { r: .9 })); hp.rotation.x = -Math.PI / 2; hp.position.set(rc.x, roofY + .02, rc.z); hp.castShadow = false; g.add(hp);
+    const hh = mesh(new THREE.RingGeometry(1.6, 1.85, 32), mat('#ffd54f')); hh.rotation.x = -Math.PI / 2; hh.position.set(rc.x, roofY + .03, rc.z); hh.castShadow = false; g.add(hh); }
+  else if (pick < .75){ const pl = YARD.pool.build(); pl.scale.setScalar(1.3); pl.position.copy(rc); g.add(pl); }
+  extras.push({ kind: 'roofstar', x: c.x - 2, z: c.z + st.z - 1, y: roofY });
+  return { g, solids, place: null, ladders, extras };
 }
 
 // ---------------- רכבים ----------------
