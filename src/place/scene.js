@@ -23,9 +23,9 @@ export function defOf(area, id, items){
 const dims = (def, r) => r % 2 ? [def.d, def.w] : [def.w, def.d];
 
 // שלט עם טקסט
-function signTex(text, sub){
+function signTex(text, sub, blue){
   const c = document.createElement('canvas'); c.width = 512; c.height = 160; const x = c.getContext('2d');
-  x.fillStyle = '#fff8e1'; x.fillRect(0, 0, 512, 160); x.strokeStyle = '#8d5a33'; x.lineWidth = 14; x.strokeRect(7, 7, 498, 146);
+  x.fillStyle = blue ? '#e3f2fd' : '#fff8e1'; x.fillRect(0, 0, 512, 160); x.strokeStyle = blue ? '#1565c0' : '#8d5a33'; x.lineWidth = 14; x.strokeRect(7, 7, 498, 146);
   x.direction = 'rtl'; x.textAlign = 'center'; x.fillStyle = '#4e342e';
   x.font = 'bold 54px Rubik, Arial, sans-serif'; x.fillText(text, 256, sub ? 76 : 96);
   if (sub){ x.font = 'bold 38px Rubik, Arial, sans-serif'; x.fillStyle = '#8d5a33'; x.fillText(sub, 256, 128); }
@@ -45,10 +45,12 @@ function buildGate(g){
   [-.6, .6].forEach(x => { b.add(mesh(new THREE.BoxGeometry(.07, .07, len), dark, V(x, .65, 0))); for (let i = 0; i < 4; i++) b.add(mesh(new THREE.BoxGeometry(.08, .6, .08), dark, V(x, .3 + Math.sin((i + .5) / 4 * Math.PI) * .2, -len / 2 + .4 + i * .8))); });
   // השער והשלט בקצה הגשר
   const gate = new THREE.Group(); gate.position.set(0, 0, len / 2 + .35); b.add(gate);
-  [-.7, .7].forEach(x => gate.add(mesh(new THREE.BoxGeometry(.2, 2.3, .2), dark, V(x, 1.15, 0))));
-  gate.add(mesh(new THREE.BoxGeometry(1.8, .2, .25), dark, V(0, 2.3, 0)));
+  const post = g.friends ? mat('#1e88e5', { r: .5 }) : dark;
+  [-.7, .7].forEach(x => gate.add(mesh(new THREE.BoxGeometry(.2, 2.3, .2), post, V(x, 1.15, 0))));
+  gate.add(mesh(new THREE.BoxGeometry(1.8, .2, .25), post, V(0, 2.3, 0)));
+  if (g.friends) gate.add(mesh(new THREE.SphereGeometry(.28, 16, 12), mat('#42a5f5', { r: .3 }), V(0, 2.55, 0)));
   // שלט שתמיד פונה למצלמה, כדי שאפשר לקרוא אותו מכל כיוון
-  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex(g.label, g.sub), depthTest: true })); sign.scale.set(3.4, 1.06, 1); sign.position.set(0, 3.2, 0); gate.add(sign);
+  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex(g.label, g.sub, g.friends), depthTest: true })); sign.scale.set(3.4, 1.06, 1); sign.position.set(0, 3.2, 0); gate.add(sign);
   const doors = [-1, 1].map(s => { const piv = new THREE.Group(); piv.position.set(s * .6, 0, 0); gate.add(piv);
     piv.add(mesh(new THREE.BoxGeometry(.58, 1.3, .06), mat(g.locked ? '#c62828' : '#2e7d32', { r: .7 }), V(-s * .29, .8, 0)));
     piv.add(mesh(new THREE.BoxGeometry(.6, .06, .08), dark, V(-s * .29, 1.2, 0))); return { piv, s }; });

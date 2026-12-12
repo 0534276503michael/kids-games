@@ -237,6 +237,7 @@ export const FamilyUI = {
   renderParent(){
     $('par-title').textContent = `👨‍👩‍👧 ${Cloud.member.family_name} · הורים`;
     $('par-code').textContent = Cloud.member.family_code || '';
+    this.renderFriends(); Cloud.loadFriends().then(() => { if (this.current === 'parent') this.renderFriends(); });
     $('btn-dev').hidden = !Cloud.isAdmin;
     const box = $('par-kids'); box.innerHTML = '';
     Cloud.kids.forEach(k => {
@@ -398,6 +399,31 @@ export const FamilyUI = {
       } });
     if (v){ beep(800); this.refresh(); }
   },
+  // משפחות חברות
+  renderFriends(){
+    const fams = Cloud.friends.families;
+    $('fr-list').replaceChildren(...(fams.length ? fams.map(f => el('div', { class: 'spread', style: 'margin:6px 0' },
+      el('span', {}, `🤝 משפחת ${f.name} · ${Cloud.friends.kids.filter(k => k.family_id === f.id).map(k => k.name).join(', ') || 'עוד אין ילדים'}`),
+      el('button', { class: 'ghost', onclick: () => this.removeFriend(f) }, 'ביטול'))) : [el('p', { style: 'opacity:.7' }, 'עוד אין משפחות חברות')]));
+  },
+  async makeFriendCode(){
+    beep(600);
+    const r = await Cloud.friendCode();
+    $('fr-note').textContent = r.error ? r.error : `קוד החברות: ${r.code} · שלחו אותו להורה במשפחה השנייה. הוא נכנס לאזור ההורים, לוחץ "➕ יש לי קוד מהורה אחר" ומקליד אותו. בתוקף לשבוע ולשימוש אחד.`;
+  },
+  async addFriend(){
+    let name = null;
+    const code = await ask({ title: '➕ חיבור למשפחה חברה', text: 'הקלידו את קוד החברות שקיבלתם מההורה במשפחה השנייה (8 תווים)', input: '', ok: 'חיבור',
+      validate: async v => { const r = await Cloud.addFriend(v); if (r.error) return r.error; name = r.name; return null; } });
+    if (!code || !name) return;
+    beep(800); this.renderFriends(); $('fr-note').textContent = `🎉 מחוברים למשפחת ${name}! הילדים יכולים לבקר דרך השער הכחול בעולם שלהם.`;
+  },
+  async removeFriend(f){
+    const ok = await ask({ title: `לבטל את החברות עם משפחת ${f.name}?`, text: 'הילדים לא יוכלו לבקר זה אצל זה. אפשר להתחבר שוב עם קוד חדש.', ok: 'ביטול חברות', cancel: 'השארה' });
+    if (!ok) return;
+    const err = await Cloud.removeFriend(f.id);
+    $('fr-note').textContent = err || `החברות עם משפחת ${f.name} בוטלה`; this.renderFriends();
+  },
   async invite(){
     beep(600);
     const r = await Cloud.invite();
@@ -488,6 +514,8 @@ export const FamilyUI = {
     $('btn-addkid').onclick = () => this.addKid();
     $('new-kid').addEventListener('keydown', e => { if (e.key === 'Enter') this.addKid(); });
     $('btn-invite').onclick = () => this.invite();
+    $('fr-make').onclick = () => this.makeFriendCode();
+    $('fr-add').onclick = () => this.addFriend();
     $('btn-pin').onclick = () => this.changePin();
     $('btn-hist').onclick = () => this.history(null, () => this.showParent());
     const pk = fn => () => { const k = Cloud.kid(this.pkId); if (k) fn(k); };

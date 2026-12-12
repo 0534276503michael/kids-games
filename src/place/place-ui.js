@@ -22,7 +22,7 @@ export const PlaceUI = {
     this.fromKid = fromKid;
     if (window.__kgTestClient) window.__kgPlace = this;   // לבדיקות אוטומטיות
     this.kidId = ownerId; this.visitor = visitorId; this.back = back; this.area = 'yard'; this.mode = 'play'; this.shopOpen = false; this.visitOpen = false; this.dirty = false;
-    this.layout = JSON.parse(JSON.stringify(Cloud.places[ownerId] || {}));
+    this.layout = JSON.parse(JSON.stringify(Cloud.placeOf(ownerId) || {}));
     this.layout.yard = this.layout.yard || []; this.layout.rooms = this.layout.rooms || {};
     // מעבר בשער: המסך כבר פתוח, אז לא קופצים למעלה, ובונים את העולם פעם אחת בלבד (מאחורי מסך מעבר)
     const viaGate = this.fading;
@@ -31,11 +31,11 @@ export const PlaceUI = {
     this.render();
     const token = this.token = {};
     const before = JSON.stringify([this.layout, this.gates()]);
-    const loaded = Promise.all([Cloud.loadPlaces(), Cloud.loadGates()]);
+    const loaded = Promise.all([Cloud.loadPlaces(), Cloud.loadGates(), Cloud.loadFriends()]);
     // לא מחכים לנצח לשרת: אחרי 2.5 שניות בונים ממה שיש
     (viaGate ? Promise.race([loaded, new Promise(r => setTimeout(r, 2500))]) : loaded).then(async () => {
       if (this.token !== token || this.dirty) return;
-      this.layout = JSON.parse(JSON.stringify(Cloud.places[ownerId] || { yard: [], rooms: {} })); this.layout.yard ||= []; this.layout.rooms ||= {};
+      this.layout = JSON.parse(JSON.stringify(Cloud.placeOf(ownerId) || { yard: [], rooms: {} })); this.layout.yard ||= []; this.layout.rooms ||= {};
       this.holdMount = false;
       // בונים מחדש רק אם משהו השתנה (או שעוד לא נבנה)
       if (!this.scene || JSON.stringify([this.layout, this.gates()]) !== before) await this.mount();
@@ -49,7 +49,9 @@ export const PlaceUI = {
       }
     });
   },
-  get owner(){ return Cloud.kid(this.kidId); },
+  get owner(){ return Cloud.anyKid(this.kidId); },
+  // עולם של ילד ממשפחה חברה
+  get foreign(){ return !Cloud.kid(this.kidId); },
   get me(){ return Cloud.kid(this.visitor || this.kidId); },
   get own(){ return !this.visitor; },
   owned(){ return new Set(Cloud.items.filter(i => Cloud.owns(this.kidId, i.id)).map(i => i.id)); },
@@ -57,7 +59,7 @@ export const PlaceUI = {
 
   render(){
     const k = this.owner; if (!k) return;
-    $('pl-title').textContent = this.own ? `🏡 העולם של ${k.name}` : `👋 ביקור אצל ${k.name}`;
+    $('pl-title').textContent = this.own ? `🏡 העולם של ${k.name}` : `👋 ביקור אצל ${k.name}` + (this.foreign ? ` (משפחת ${Cloud.familyName(k.family_id)})` : '');
     $('pl-coins').textContent = this.own ? `🪙 ${k.coins || 0}` : '';
     // לשוניות: חצר וחדרים
     $('pl-areas').replaceChildren(el('button', { class: 'opt tab' + (this.area === 'yard' ? ' sel' : ''), onclick: () => this.go('yard') }, '🌳 חצר'),
@@ -180,29 +182,62 @@ export const PlaceUI = {
   // ---------- ביקור ----------
   // שערים: אחד לכל אח או אחות. בעולם של מישהו אחר, השער אליי הוא "הביתה"
   gates(){
-    const me = this.me;
+    const me = this.me, foreign = this.foreign, owner = this.owner;
     // "מפה": כל ילד במקום קבוע על מעגל. השער לעולם של מישהו נמצא בצד שבו העולם שלו נמצא,
-    // ולכן בעולם שלו השער חזרה נמצא בצד ההפוך
-    const ks = Cloud.kids, n = ks.length, pos = i => [Math.cos(i / n * Math.PI * 2), Math.sin(i / n * Math.PI * 2)];
+    // ולכן בעולם שלו השער חזרה נמצא בצד ההפוך. בעולם של משפחה חברה, המפה היא של הילדים שם
+    const ks = foreign ? Cloud.friends.kids.filter(x => x.family_id === owner?.family_id) : Cloud.kids;
+    const n = ks.length, pos = i => [Math.cos(i / n * Math.PI * 2), Math.sin(i / n * Math.PI * 2)];
     const io = ks.findIndex(x => x.id === this.kidId), used = {};
     const RANGE = { right: [2, 12], left: [5, 12], bottom: [3, 12], top: [6, 12] };
+    const free = (side, t) => !(used[side]?.has(t) || used[side]?.has(t - 1) || used[side]?.has(t + 1));
+    const take = (side, t) => { (used[side] = used[side] || new Set()).add(t); return { side, t }; };
     const place = x => {
       const [ax, az] = pos(io), [bx, bz] = pos(ks.indexOf(x)), dx = bx - ax, dz = bz - az;
       const side = Math.abs(dx) >= Math.abs(dz) ? (dx > 0 ? 'right' : 'left') : (dz > 0 ? 'bottom' : 'top');
       const along = side === 'right' || side === 'left' ? dz / Math.abs(dx || 1) : dx / Math.abs(dz || 1);
       const [lo, hi] = RANGE[side]; let t = Math.max(lo, Math.min(hi, 7 + Math.round(along * 5)));
-      used[side] = used[side] || new Set();
-      for (let k = 0; used[side].has(t) || used[side].has(t - 1) || used[side].has(t + 1); k++) t = Math.max(lo, Math.min(hi, t + (k % 2 ? -(k + 1) * 2 : (k + 1) * 2)));
-      used[side].add(t); return { side, t };
+      for (let k = 0; !free(side, t); k++) t = Math.max(lo, Math.min(hi, t + (k % 2 ? -(k + 1) * 2 : (k + 1) * 2)));
+      return take(side, t);
     };
-    return ks.filter(x => x.id !== this.kidId).map(x => {
+    const lock = id => Cloud.isLocked(id) ? '🔒 צריך קוד כניסה' : '🔓 פתוח לביקור';
+    const list = ks.filter(x => x.id !== this.kidId).map(x => {
       const home = !this.own && x.id === me.id;
-      return { ...place(x), kid: x.id, label: home ? `🏠 הביתה` : `העולם של ${x.name}`, sub: home ? `לעולם של ${x.name}` : (Cloud.gateCodes.has(x.id) ? '🔒 צריך קוד כניסה' : '🔓 פתוח לביקור'), locked: !home && Cloud.gateCodes.has(x.id) };
+      return { ...place(x), kid: x.id, label: home ? `🏠 הביתה` : `העולם של ${x.name}`, sub: home ? `לעולם של ${x.name}` : lock(x.id), locked: !home && Cloud.isLocked(x.id) };
+    });
+    // שער החברים: תמיד באותו מקום פנוי בכל עולם. בעולם של משפחה חברה, שם נמצא השער "הביתה"
+    let spot = null;
+    for (const side of ['top', 'bottom', 'left', 'right']){
+      const [lo, hi] = RANGE[side], mid = Math.round((lo + hi) / 2);
+      for (let d = 0; d <= hi - lo && !spot; d++) for (const t of [mid + d, mid - d]) if (!spot && t >= lo && t <= hi && free(side, t)) spot = take(side, t);
+      if (spot) break;
+    }
+    if (spot) list.push(foreign
+      ? { ...spot, kid: '@home', label: '🏠 הביתה', sub: `לעולם של ${me.name}`, friends: true }
+      : { ...spot, kid: '@friends', label: '🌍 משפחות חברות', sub: Cloud.friends.families.length ? 'לבקר אצל חברים' : 'הורה יכול לחבר משפחות', friends: true });
+    return list;
+  },
+  // בחירת חבר לביקור: לפי משפחה, עם מנעול למי שבחר קוד
+  pickFriend(){
+    return new Promise(res => {
+      const fams = Cloud.friends.families;
+      const done = v => { box.remove(); res(v); };
+      const box = el('div', { class: 'pl-pick' },
+        el('div', { class: 'pl-chat-top' }, el('span', {}, '🌍 לאן הולכים?'), el('button', { class: 'ghost xbtn', 'aria-label': 'סגירה', onclick: () => done(null) }, '✕')),
+        ...(fams.length ? fams.map(f => el('div', { class: 'pl-pick-fam' }, el('b', {}, `משפחת ${f.name}`),
+          el('div', { class: 'pl-pick-kids' }, ...Cloud.friends.kids.filter(k => k.family_id === f.id).map(k =>
+            el('button', { class: 'pl-pick-kid', style: `--c:${k.color || '#7cc'}`, onclick: () => done(k.id) }, `${Cloud.isLocked(k.id) ? '🔒 ' : ''}${k.name}`)))))
+          : [el('p', {}, 'עוד אין משפחות חברות. הורה יכול לחבר משפחה באזור ההורים, ב"🌍 משפחות חברות".')]));
+      $('pl-stage').parentElement.append(box);
     });
   },
   async throughGate(id){
-    const me = this.me, target = Cloud.kid(id); if (!target) return false;
-    const from = this.kidId;
+    const me = this.me;
+    if (id === '@friends'){ const pick = await this.pickFriend(); if (!pick) return false; return this.throughGate(pick); }
+    if (id === '@home') id = me.id;
+    const target = Cloud.anyKid(id); if (!target) return false;
+    const toForeign = !Cloud.kid(id);
+    // מגיעים לעולם החדש דרך השער שמוביל לעולם שממנו באו: בין משפחות זה שער החברים או "הביתה"
+    const from = toForeign && !this.foreign ? '@home' : (!toForeign && this.foreign ? '@friends' : this.kidId);
     const go = async () => { beep(800);
       // מסך מעבר רך: מחשיכים בעדינות, מחליפים עולם מאחוריו, ומאירים כשהעולם החדש מוכן
       this.fading = true; this.fadeOut(id === me.id ? `🏠 חוזרים הביתה…` : `🌉 עוברים לעולם של ${target.name}…`);
@@ -212,7 +247,7 @@ export const PlaceUI = {
       else { if (this.own) this.homeBack = this.back; this.open(id, me.id, () => this.open(me.id, null, this.homeBack), from); }
       return true; };
     if (id === me.id) return go();
-    if (!Cloud.gateCodes.has(id)) return go();      // בלי קוד: העולם פתוח
+    if (!Cloud.isLocked(id)) return go();      // בלי קוד: העולם פתוח
     const key = `kgGate_${me.id}_${id}`, saved = localStorage.getItem(key);
     if (saved && await Cloud.openGate(id, saved)) return go();
     const code = await ask({ title: `🔒 השער לעולם של ${target.name}`, text: `מה קוד הכניסה? (${target.name} יכול/ה לתת לך אותו)`, input: '', type: 'pin', ok: 'פתיחה',
@@ -244,7 +279,7 @@ export const PlaceUI = {
   // ---------- נוכחות: רואים ילדים אחרים שנמצאים באותו עולם ובאותו מקום ----------
   startPresence(){
     clearInterval(this.presT);
-    Cloud.live.join(msg => this.onLive(msg));
+    Cloud.live.join(msg => this.onLive(msg), this.foreign ? this.owner?.family_id : null);
     let last = null, lastAt = 0;
     this.presT = setInterval(() => {
       if (!this.scene || document.hidden || document.getElementById('s-place')?.classList.contains('active') === false) return;
@@ -279,12 +314,12 @@ export const PlaceUI = {
       // בועה של ילד אחר שנמצא כאן, ומקריאים אותה בקול (לילדים שעוד לא קוראים)
       if (m.w !== this.kidId || m.a !== this.area || !this.scene.hasOther(m.k)) return;
       this.scene.say(m.k, m.say);
-      const k = Cloud.kid(m.k);
+      const k = Cloud.anyKid(m.k);
       if (!isMuted() && hebrewVoice()) speak(`${k?.name || ''} אומר: ${m.say.replace(/\p{Extended_Pictographic}/gu, '')}`, 1);
       return;
     }
     if (m.gone || m.w !== this.kidId || m.a !== this.area){ this.scene.removeOther(m.k); return; }
-    const k = Cloud.kid(m.k); if (!k) return;
+    const k = Cloud.anyKid(m.k); if (!k) return;
     this.scene.updateOther(m.k, { look: lookOf(k), worn: wornOf(k), name: k.name, color: k.color }, m.p);
   },
   // ---------- בועות דיבור ----------

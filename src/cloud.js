@@ -199,7 +199,10 @@ export const Cloud = {
   tasksOf(kidId){ return this.tasks.filter(t => t.kid_id === kidId); },
   hasLimits(kidId){ const l = this.limits[kidId]; return !!(l && (l.daily_minutes || l.session_minutes)); },
   kid(id){ return this.kids.find(k => k.id === id); },
-  owns(kidId, itemId){ return (this.owned[kidId] || []).includes(itemId); },
+  // ילד מהמשפחה או ממשפחה חברה
+  anyKid(id){ return this.kid(id) || this.friends.kids.find(k => k.id === id); },
+  familyName(fid){ return this.friends.families.find(f => f.id === fid)?.name || ''; },
+  owns(kidId, itemId){ return (this.owned[kidId] || this.friends.owned[kidId] || []).includes(itemId); },
 
   // ---------- פעולות הורים ----------
   async addKid(name, color){
@@ -287,12 +290,37 @@ export const Cloud = {
       if (!error){ this.places = Object.fromEntries(data.map(p => [p.kid_id, p.layout || {}])); this.saveCache(); }
     }catch(e){}
   },
-  // ערוץ חי של המשפחה (Supabase Realtime): מי נמצא איפה בעולמות, בזמן אמת
+  placeOf(kidId){ return this.places[kidId] || this.friends.places[kidId] || null; },
+  // משפחות חברות: הילדים, מה יש להם והסידור של העולם שלהם (רק מה שצריך לביקור)
+  friends: { families: [], kids: [], owned: {}, places: {}, locked: [] },
+  async loadFriends(){
+    try{
+      const { data, error } = await this.sb.rpc('friend_world');
+      if (!error && data) this.friends = { families: data.families || [], kids: (data.kids || []).map(k => ({ ...k, name: clean(k.name), avatar: k.avatar || {} })), owned: data.owned || {}, places: data.places || {}, locked: data.locked || [] };
+    }catch(e){}
+  },
+  isLocked(kidId){ return this.gateCodes.has(kidId) || this.friends.locked.includes(kidId); },
+  async friendCode(){
+    const { data, error } = await this.sb.rpc('create_friend_code');
+    return error ? { error: msg(error) } : { code: data };
+  },
+  async addFriend(code){
+    const { data, error } = await this.sb.rpc('add_friend_family', { code });
+    if (error) return { error: msg(error) };
+    await this.loadFriends(); return { name: data };
+  },
+  async removeFriend(fid){
+    const { error } = await this.sb.rpc('remove_friend_family', { fid });
+    if (error) return msg(error);
+    await this.loadFriends(); return null;
+  },
+  // ערוץ חי של המשפחה (Supabase Realtime): מי נמצא איפה בעולמות, בזמן אמת.
+  // מבקרים ממשפחה חברה מצטרפים לערוץ של המשפחה שבעולם שלה הם נמצאים
   live: {
     ch: null, fam: null, cbs: new Set(),
-    join(cb){
+    join(cb, famId){
       const C = Cloud; this.cbs.clear(); this.cbs.add(cb);
-      const fam = C.member?.family_id; if (!fam || !C.sb?.channel) return;
+      const fam = famId || C.member?.family_id; if (!fam || !C.sb?.channel) return;
       if (this.ch && this.fam === fam) return;
       try{ this.ch?.unsubscribe(); }catch(e){}
       this.fam = fam;

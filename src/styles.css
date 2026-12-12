@@ -418,3 +418,12 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
   opacity:0;pointer-events:none;transition:opacity .32s ease}
 .pl-fade.on{opacity:1;pointer-events:auto}
 .pl-stagewrap.full .pl-fade{border-radius:0}
+
+/* בחירת חבר לביקור */
+.pl-pick{position:absolute;inset:auto 10px 10px 10px;max-height:78%;overflow:auto;z-index:7;background:#fffffff2;color:#263238;border-radius:18px;padding:12px;box-shadow:0 8px 24px #0005}
+.pl-pick-fam{margin-top:10px}
+.pl-pick-fam b{display:block;margin-bottom:6px;color:#1565c0}
+.pl-pick-kids{display:flex;flex-wrap:wrap;gap:8px}
+.pl-pick-kid{background:var(--c);color:#fff;font-weight:800;border:0;border-radius:14px;padding:10px 16px;font-size:1.1rem;text-shadow:0 1px 2px #0006}
+.pl-pick p{margin:10px 0 0}
+.pl-pick .xbtn{color:#263238;background:#eceff1}
