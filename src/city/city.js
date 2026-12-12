@@ -116,15 +116,45 @@ export function mountCity(host, o){
   // ---------- מצלמה ----------
   const cam = new THREE.PerspectiveCamera(45, W / H, .5, 260);
   const target = V(sp.x, 0, sp.z);
-  let camH = 24, camD = 15;
+  let camH = 24, camD = 15, camYaw = 0, wantYaw = 0, ctrlYaw = 0, clearAt0 = 0, occT = 0;
   function placeCam(dt = 1){
     const want = inCar ? [32 + Math.abs(inCar.speed) * .6, 19] : [24, 15];
     camH += (want[0] - camH) * Math.min(1, dt * 1.5); camD += (want[1] - camD) * Math.min(1, dt * 1.5);
+    camYaw += angDiff(wantYaw, camYaw) * Math.min(1, dt * 1.8);
     const narrow = W / H < 1 ? 1.15 : 1;
-    cam.position.set(target.x, target.y + camH * narrow, target.z + camD * narrow); cam.lookAt(target); cam.aspect = W / H; cam.updateProjectionMatrix();
+    cam.position.set(target.x + Math.sin(camYaw) * camD * narrow, target.y + camH * narrow, target.z + Math.cos(camYaw) * camD * narrow); cam.lookAt(target); cam.aspect = W / H; cam.updateProjectionMatrix();
     sun.position.set(target.x - 14, 30, target.z + 12); sun.target.position.copy(target);
   }
   placeCam();
+
+  // ---------- המצלמה מסתובבת כשבניין מסתיר אותי ----------
+  // בודקים קו מהמצלמה לדמות מול הבניינים. אם מוסתר, מחפשים זווית פנויה קרובה ומסתובבים אליה בהדרגה.
+  // כשהזווית הרגילה (מדרום) פנויה שוב כמה שניות, חוזרים אליה.
+  function segHitsBox(a, b, s){
+    let t0 = 0, t1 = 1;
+    for (const [p, q, lo, hi] of [[a.x, b.x, s.x - s.hw, s.x + s.hw], [a.y, b.y, 0, s.h], [a.z, b.z, s.z - s.hd, s.z + s.hd]]){
+      const d = q - p;
+      if (Math.abs(d) < 1e-6){ if (p < lo || p > hi) return false; continue; }
+      let u = (lo - p) / d, v = (hi - p) / d; if (u > v) [u, v] = [v, u];
+      t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return false;
+    }
+    return true;
+  }
+  const _a = V(0, 0, 0), _b = V(0, 0, 0);
+  function hidden(yaw){
+    const p = inCar ? inCar.g.position : avatar.position, narrow = W / H < 1 ? 1.15 : 1;
+    _b.set(p.x, p.y + .9, p.z);
+    _a.set(target.x + Math.sin(yaw) * camD * narrow, target.y + camH * narrow, target.z + Math.cos(yaw) * camD * narrow);
+    for (const s of solids) if (s.h && s.h > p.y + .5 && Math.abs(s.x - p.x) < 30 && Math.abs(s.z - p.z) < 30 && segHitsBox(_a, _b, s)) return true;
+    return false;
+  }
+  function checkView(now){
+    if (now - occT < 200) return; occT = now;
+    if (!hidden(0)){ if (!clearAt0) clearAt0 = now; if (wantYaw !== 0 && now - clearAt0 > 2500) wantYaw = 0; }
+    else clearAt0 = 0;
+    if (!hidden(wantYaw)) return;
+    for (const d of [Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, 3 * Math.PI / 4, -3 * Math.PI / 4, Math.PI]){ const y = wantYaw + d; if (!hidden(y)){ wantYaw = Math.atan2(Math.sin(y), Math.cos(y)); return; } }
+  }
 
   // ---------- שליטה ----------
   const onKey = e => {
@@ -141,7 +171,10 @@ export function mountCity(host, o){
   function moveVec(){
     let x = joy.x, y = joy.y;
     if (keys.size){ x = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); const l = Math.hypot(x, y); if (l){ x /= l; y /= l; } }
-    return { x, y };
+    // "למעלה" = רחוק מהמצלמה. כשהמצלמה מסתובבת, הכיוונים מתעדכנים רק כשעוזבים את השליטה (כדי שהדמות לא תסתובב באמצע)
+    if (Math.hypot(x, y) < .08) ctrlYaw = camYaw;
+    const c = Math.cos(ctrlYaw), sn = Math.sin(ctrlYaw);
+    return { x: x * c - y * sn, y: x * sn + y * c };
   }
   function msg(t){ if (t) o.onMsg?.(t); }
 
@@ -411,7 +444,7 @@ export function mountCity(host, o){
     // בלי עבודה: חץ קטן הביתה, כשמתרחקים
     if (!job) return null;
     const dx = job.ring.position.x - p.x, dz = job.ring.position.z - p.z;
-    return { label: job.label, angle: Math.atan2(dx, -dz), dist: Math.round(Math.hypot(dx, dz)) };
+    return { label: job.label, angle: Math.atan2(dx, -dz) + camYaw, dist: Math.round(Math.hypot(dx, dz)) };
   }
 
   // ---------- ילדים אחרים ----------
@@ -502,6 +535,7 @@ export function mountCity(host, o){
     const p = inCar ? inCar.g.position : avatar.position, look = inCar ? inCar.speed * .35 : 0;
     const fx = p.x + (inCar ? Math.sin(inCar.ry) * look : 0), fz = p.z + (inCar ? Math.cos(inCar.ry) * look : 0) - .5;
     target.x += (fx - target.x) * Math.min(1, dt * 4); target.z += (fz - target.z) * Math.min(1, dt * 4); target.y += ((inCar ? 0 : avatar.position.y * .85) - target.y) * Math.min(1, dt * 3); placeCam(dt);
+    checkView(now);
     if (now - hudT > 150){ hudT = now; o.onHud?.(hud()); }
     renderer.render(scene, cam);
   }
@@ -514,7 +548,7 @@ export function mountCity(host, o){
     // למפה: ילדים אחרים ויעד העבודה
     othersPos(){ return [...others.values()].map(ot => ({ x: ot.root.position.x, z: ot.root.position.z, color: ot.color, name: ot.name })); },
     jobTarget(){ return job ? { x: job.ring.position.x, z: job.ring.position.z } : null; },
-    get inCar(){ return !!inCar; }, get height(){ return avatar.position.y; }, get job(){ return job; },
+    get inCar(){ return !!inCar; }, get camYaw(){ return camYaw; }, get height(){ return avatar.position.y; }, get job(){ return job; },
     where(){ const p = inCar ? inCar.g.position : avatar.position; return { x: r2(p.x), z: r2(p.z), ry: r2(inCar ? inCar.ry : avatar.rotation.y) }; },
     setLook(lk, wn){
       look = lk; worn = wn;

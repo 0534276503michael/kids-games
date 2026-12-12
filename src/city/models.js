@@ -149,7 +149,7 @@ export function buildBlock(bx, bz, place){
     const w = B * 2 - .4;
     if (place.id === 'maze'){ h = 13; } else if (place.id === 'space'){ h = 7; } else if (place.id === 'school'){ h = 7; }
     const b = tower(w, h, w, col); body.add(b);
-    solids.push({ x: c.x, z: c.z, hw: B, hd: B });
+    solids.push({ x: c.x, z: c.z, hw: B, hd: B, h: h + .3 });
     const front = new THREE.Group(); front.rotation.y = Math.atan2(d.x, d.z); front.position.copy(d.clone().multiplyScalar(w / 2)); g.add(front);
     front.add(mesh(box(1.8, 2.4, .2), mat('#5d4037'), V(0, 1.2, .05)));
     front.add(mesh(box(5.6, .25, 1.4), mat(col, { r: .5 }), V(0, 2.9, .6)));
