@@ -68,12 +68,14 @@ export function mountCity(host, o){
   });
   // הרכבים שקניתי: בחניה ליד הבית (על הכביש שמתחת לכיכר הבית)
   const hc = blockCenter(2, 2);
-  function addOwnedCar(id){
+  function addOwnedCar(id, color){
     if (!CAR_TYPES[id] || cars.some(c => c.type === id && c.owner === 'me')) return;
     const mine = cars.filter(c => c.owner === 'me'), x = hc.x - 8 + mine.reduce((a, c) => a + c.T.len + 1, 0) + CAR_TYPES[id].len / 2;
-    addCar(id, OWN_COLORS[id] || '#ffffff', x, hc.z + CELL / 2 + PARK, Math.PI / 2, 'mine').owner = 'me';
+    const c = addCar(id, color || OWN_COLORS[id] || '#ffffff', x, hc.z + CELL / 2 + PARK, Math.PI / 2, 'mine'); c.owner = 'me'; return c;
   }
-  (o.ownedCars || []).forEach(addOwnedCar);
+  // הרכב המשפחתי (כמו בחניה בבית), ואחריו הרכבים שקניתי
+  if (!(o.ownedCars || []).length) addOwnedCar('sedan', o.familyColor || '#1e88e5');
+  (o.ownedCars || []).forEach(id => addOwnedCar(id));
   // תנועה: רכבים שנוסעים בנתיב הימני ופונים בצמתים
   const npcs = [];
   const NPC_TYPES = ['sedan', 'hatch', 'van', 'bus', 'sedan', 'hatch', 'sedan', 'van', 'sedan'];
@@ -371,6 +373,8 @@ export function mountCity(host, o){
 
   // מתחילים בתוך עיגול של דלת (הבית, או הבניין שממנו חזרנו)? לא נכנסים שוב עד שיוצאים ממנו
   inRing = doors.find(d => Math.hypot(sp.x - d.pos.x, sp.z - d.pos.z) < 2.4) || null;
+  // יצאו מהבית ברכב: מתחילים בתוכו, בחניה ליד הבית
+  if (o.startCar){ const c = cars.find(x => x.owner === 'me' && x.type === o.startCar.type) || cars.find(x => x.owner === 'me'); if (c){ enterCar(c); target.set(c.x, 0, c.z); } }
 
   // ---------- לולאה ----------
   let raf = 0, last = performance.now(), t0 = last, blinkAt = 2, hudT = 0;

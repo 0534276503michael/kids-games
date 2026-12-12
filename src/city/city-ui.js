@@ -19,8 +19,8 @@ export const CityUI = {
   get me(){ return Cloud.kid(this.kidId); },
   get touch(){ return window.matchMedia?.('(pointer: coarse)').matches; },
 
-  open(kidId, back){
-    this.kidId = kidId; this.back = back; this.spawn = null;
+  open(kidId, back, opts = {}){
+    this.kidId = kidId; this.back = back; this.spawn = null; this.startCar = opts.car || null;
     if (window.__kgTestClient) window.__kgCity = this;
     show('s-city'); this.render(); this.mount();
   },
@@ -39,7 +39,7 @@ export const CityUI = {
     const { mountCity } = await import('./city.js'); if (tok !== this.tok) return;
     const me = this.me;
     this.scene = mountCity($('ct-stage'), {
-      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn,
+      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn, startCar: this.spawn ? null : this.startCar, familyColor: me.color,
       ownedCars: Cloud.items.filter(i => i.category === 'car' && Cloud.owns(me.id, i.id)).map(i => i.id),
       onPlace: p => this.enter(p), onMsg: t => this.msg(t), onChat: () => this.openChat(),
       onJob: label => this.jobBar(label), onJobDone: kind => this.jobDone(kind), onHud: h => this.hud(h),

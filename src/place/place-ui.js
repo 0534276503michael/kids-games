@@ -19,8 +19,8 @@ export const PlaceUI = {
   kidId: null, visitor: null, area: 'yard', mode: 'play', layout: null, scene: null, saveT: null, shopCat: 'yard', back: null,
 
   // owner = של מי העולם, visitor = מי מבקר (null = הבעלים עצמו)
-  async open(ownerId, visitorId = null, back = null, fromKid = null){
-    this.fromKid = fromKid;
+  async open(ownerId, visitorId = null, back = null, fromKid = null, hub = false){
+    this.fromKid = fromKid; this.hub = hub;
     if (window.__kgTestClient) window.__kgPlace = this;   // לבדיקות אוטומטיות
     this.kidId = ownerId; this.visitor = visitorId; this.back = back; this.area = 'yard'; this.mode = 'play'; this.shopOpen = false; this.visitOpen = false; this.dirty = false;
     this.layout = JSON.parse(JSON.stringify(Cloud.placeOf(ownerId) || {}));
@@ -54,12 +54,21 @@ export const PlaceUI = {
   // עולם של ילד ממשפחה חברה
   get foreign(){ return !Cloud.kid(this.kidId); },
   get me(){ return Cloud.kid(this.visitor || this.kidId); },
+  get wkey(){ return this.hub ? 'hub' : this.kidId; },
+  get akey(){ return this.hub ? 'hub' : this.area; },
   get own(){ return !this.visitor; },
   owned(){ return new Set(Cloud.items.filter(i => Cloud.owns(this.kidId, i.id)).map(i => i.id)); },
   rooms(){ const o = this.owned(); return Object.keys(ROOM_NAMES).filter(r => o.has(r)); },
 
   render(){
     const k = this.owner; if (!k) return;
+    if (this.hub){
+      $('pl-title').textContent = '🌉 כפר הביקורים'; $('pl-coins').textContent = ''; $('pl-areas').replaceChildren();
+      ['pl-modes', 'pl-shopbtn', 'pl-visit', 'pl-tools', 'pl-store', 'pl-shop'].forEach(id => { if ($(id)) $(id).hidden = true; });
+      if (!this.scene && !this.holdMount) this.mount();
+      return;
+    }
+    $('pl-store').hidden = false;
     $('pl-title').textContent = this.own ? `🏡 העולם של ${k.name}` : `👋 ביקור אצל ${k.name}` + (this.foreign ? ` (משפחת ${Cloud.familyName(k.family_id)})` : '');
     $('pl-coins').textContent = this.own ? `🪙 ${k.coins || 0}` : '';
     // לשוניות: חצר וחדרים
@@ -75,7 +84,8 @@ export const PlaceUI = {
   },
   hint(){
     const how = this.touch ? 'הולכים עם העיגול, ✋ כדי לשחק במתקן, 💬 כדי לדבר' : 'הולכים עם החיצים, רווח כדי לשחק במתקן, Enter כדי לדבר';
-    if (!this.own) return how + '. השער "הביתה" מחזיר לעולם שלך';
+    if (this.hub) return how + '. נכנסים לבית של מי שרוצים לבקר. הגשר מימין מחזיר הביתה';
+    if (!this.own) return how + '. הגשר "לבקר" מחזיר לכפר הביקורים';
     if (this.mode === 'edit') return 'גוררים פריט למקום אחר. בוחרים פריט כדי לסובב אותו או להחזיר למחסן';
     const o = this.owned();
     if (this.area === 'yard' && !o.has('house')) return how + '. בחנות 🛒 אפשר לקנות בית, מתקנים ועוד';
@@ -90,9 +100,9 @@ export const PlaceUI = {
     const { mountPlace } = await import('./scene.js');
     if (tok !== this.mountTok) return;
     this.scene?.dispose();
-    const me = this.me, list = this.area === 'yard' ? this.layout.yard : (this.layout.rooms[this.area] || []);
+    const me = this.me, list = this.hub ? [] : this.area === 'yard' ? this.layout.yard : (this.layout.rooms[this.area] || []);
     this.scene = mountPlace($('pl-stage'), {
-      area: this.area, owned: this.owned(), placed: list, items: Cloud.items, look: lookOf(me), worn: wornOf(me), editable: this.own,
+      area: this.hub ? 'hub' : this.area, owned: this.hub ? new Set() : this.owned(), placed: list, items: Cloud.items, look: lookOf(me), worn: wornOf(me), editable: this.own,
       onChange: l => this.changed(l), onSelect: () => this.renderTools(), onMsg: t => this.msg(t), onEnter: () => this.enterHouse(),
       gates: this.gates(), spawnGate: this.fromKid, onGate: id => this.throughGate(id), onExit: () => this.go('yard'), onChat: () => this.openChat()
     });
@@ -181,51 +191,36 @@ export const PlaceUI = {
   },
 
   // ---------- ביקור ----------
-  // שערים: אחד לכל אח או אחות. בעולם של מישהו אחר, השער אליי הוא "הביתה"
+  // בעולם: גשר אחד "לבקר" שמוביל לכפר הביקורים, ובעולם שלי גם יציאה לעיר (חניה עם רכב, בלי שלט).
+  // בכפר: בית לכל אח ואחות ולכל ילד ממשפחה חברה, וגשר הביתה.
+  familyCar(){
+    const me = this.me, own = Cloud.items.find(i => i.category === 'car' && Cloud.owns(me.id, i.id));
+    return own ? { type: own.id, color: { 'car-scooter': '#29b6f6', 'car-jeep': '#558b2f', 'car-sport': '#e53935', 'car-icecream': '#ffffff', 'car-fire': '#d32f2f', 'car-monster': '#7b1fa2' }[own.id] } : { type: 'sedan', color: me.color || '#1e88e5' };
+  },
   gates(){
-    const me = this.me, foreign = this.foreign, owner = this.owner;
-    // "מפה": כל ילד במקום קבוע על מעגל. השער לעולם של מישהו נמצא בצד שבו העולם שלו נמצא,
-    // ולכן בעולם שלו השער חזרה נמצא בצד ההפוך. בעולם של משפחה חברה, המפה היא של הילדים שם
-    const ks = foreign ? Cloud.friends.kids.filter(x => x.family_id === owner?.family_id) : Cloud.kids;
-    const n = ks.length, pos = i => [Math.cos(i / n * Math.PI * 2), Math.sin(i / n * Math.PI * 2)];
-    const io = ks.findIndex(x => x.id === this.kidId), used = {};
-    const RANGE = { right: [2, 12], left: [5, 12], bottom: [3, 12], top: [6, 12] };
-    const free = (side, t) => !(used[side]?.has(t) || used[side]?.has(t - 1) || used[side]?.has(t + 1));
-    const take = (side, t) => { (used[side] = used[side] || new Set()).add(t); return { side, t }; };
-    const place = x => {
-      const [ax, az] = pos(io), [bx, bz] = pos(ks.indexOf(x)), dx = bx - ax, dz = bz - az;
-      const side = Math.abs(dx) >= Math.abs(dz) ? (dx > 0 ? 'right' : 'left') : (dz > 0 ? 'bottom' : 'top');
-      const along = side === 'right' || side === 'left' ? dz / Math.abs(dx || 1) : dx / Math.abs(dz || 1);
-      const [lo, hi] = RANGE[side]; let t = Math.max(lo, Math.min(hi, 7 + Math.round(along * 5)));
-      for (let k = 0; !free(side, t); k++) t = Math.max(lo, Math.min(hi, t + (k % 2 ? -(k + 1) * 2 : (k + 1) * 2)));
-      return take(side, t);
-    };
-    const lock = id => Cloud.isLocked(id) ? '🔒 צריך קוד כניסה' : '🔓 פתוח לביקור';
-    const list = ks.filter(x => x.id !== this.kidId).map(x => {
-      const home = !this.own && x.id === me.id;
-      return { ...place(x), kid: x.id, label: home ? `🏠 הביתה` : `העולם של ${x.name}`, sub: home ? `לעולם של ${x.name}` : lock(x.id), locked: !home && Cloud.isLocked(x.id) };
-    });
-    // שער החברים: תמיד באותו מקום פנוי בכל עולם. בעולם של משפחה חברה, שם נמצא השער "הביתה"
-    let spot = null;
-    for (const side of ['top', 'bottom', 'left', 'right']){
-      const [lo, hi] = RANGE[side], mid = Math.round((lo + hi) / 2);
-      for (let d = 0; d <= hi - lo && !spot; d++) for (const t of [mid + d, mid - d]) if (!spot && t >= lo && t <= hi && free(side, t)) spot = take(side, t);
-      if (spot) break;
+    const me = this.me;
+    if (this.hub){
+      const list = [{ kid: '@home', side: 'right', t: 7, label: '🏠 הביתה', sub: `לעולם של ${me.name}` }];
+      const kids = [...Cloud.kids.filter(k => k.id !== me.id), ...Cloud.friends.kids];
+      const slots = []; for (const side of ['top', 'left', 'bottom']) for (const t of [2, 5, 8, 11]) slots.push([side, t]);
+      const shown = kids.length > slots.length ? kids.slice(0, slots.length - 1) : kids;
+      shown.forEach((k, i) => {
+        const lock = Cloud.isLocked(k.id), fam = !Cloud.kid(k.id);
+        list.push({ kid: k.id, type: 'house', side: slots[i][0], t: slots[i][1], label: (lock ? '🔒 ' : '') + k.name, sub: fam ? `משפחת ${Cloud.familyName(k.family_id)}` : (lock ? 'צריך קוד' : 'פתוח לביקור'), color: k.color, locked: lock });
+      });
+      if (shown.length < kids.length){ const [side, t] = slots[slots.length - 1]; list.push({ kid: '@more', type: 'house', side, t, label: '➕ עוד חברים', sub: 'לבחור מהרשימה', color: '#90a4ae' }); }
+      return list;
     }
-    // שער העיר: רק בעולם שלי
-    if (this.own){
-      let cs = null;
-      for (const side of ['bottom', 'right', 'left', 'top']){
-        const [lo, hi] = RANGE[side], mid = Math.round((lo + hi) / 2);
-        for (let d = 0; d <= hi - lo && !cs; d++) for (const t of [mid - d, mid + d]) if (!cs && t >= lo && t <= hi && free(side, t)) cs = take(side, t);
-        if (cs) break;
-      }
-      if (cs) list.push({ ...cs, kid: '@city', label: '🏙️ לעיר', sub: 'רחובות, חנויות ורכבים', tint: '#e65100' });
-    }
-    if (spot) list.push(foreign
-      ? { ...spot, kid: '@home', label: '🏠 הביתה', sub: `לעולם של ${me.name}`, friends: true }
-      : { ...spot, kid: '@friends', label: '🌍 משפחות חברות', sub: Cloud.friends.families.length ? 'לבקר אצל חברים' : 'הורה יכול לחבר משפחות', friends: true });
+    const list = [{ kid: '@hub', side: 'left', t: 7, label: '🌉 לבקר', sub: 'אחים וחברים' }];
+    if (this.own) list.push({ kid: '@city', type: 'drive', side: 'right', t: 11, car: this.familyCar() });
     return list;
+  },
+  openHub(from){ const me = this.me; this.open(me.id, null, () => this.throughGate('@home'), from, true); },
+  // מעבר רך לעולם אחר: מחשיכים, מחליפים מאחורי המסך, ומאירים כשמוכן
+  async travel(text, fn){
+    beep(800); this.fading = true; this.fadeOut(text);
+    await new Promise(r => setTimeout(r, 320));
+    this.scene?.dispose(); this.scene = null; fn(); return true;
   },
   // בחירת חבר לביקור: לפי משפחה, עם מנעול למי שבחר קוד
   pickFriend(){
@@ -243,28 +238,23 @@ export const PlaceUI = {
   },
   async throughGate(id){
     const me = this.me;
-    if (id === '@friends'){ const pick = await this.pickFriend(); if (!pick) return false; return this.throughGate(pick); }
-    if (id === '@home') id = me.id;
-    if (id === '@city'){
-      beep(800); this.fading = true; this.fadeOut('🏙️ יוצאים לעיר…');
+    if (id === '@more' || id === '@friends'){ const pick = await this.pickFriend(); if (!pick) return false; return this.throughGate(pick); }
+    if (id === '@hub'){ if (this.own && !this.hub) this.homeBack = this.back; const from = this.own ? '@home' : this.kidId; return this.travel('🌉 הולכים לבקר…', () => this.openHub(from)); }
+    if (id === '@home'){ const back = this.homeBack || this.back; return this.travel('🏠 חוזרים הביתה…', () => this.open(me.id, null, back, '@hub')); }
+    if (id === '@city' || id === '@city-car'){
+      beep(800); this.fading = true; this.fadeOut(id === '@city-car' ? '🚗 נוסעים לעיר…' : '🏙️ יוצאים לעיר…');
       await new Promise(r => setTimeout(r, 320));
-      const back = this.back; this.scene?.dispose(); this.scene = null; this.stopPresence();
+      const back = this.back, car = id === '@city-car' ? this.familyCar() : null; this.scene?.dispose(); this.scene = null; this.stopPresence();
       $('pl-fade').classList.remove('on'); this.fading = false; clearTimeout(this.fadeT);
-      CityUI.open(me.id, () => { this.fading = true; this.fadeOut('🏠 חוזרים הביתה…'); show('s-place'); this.open(me.id, null, back, '@city'); });
+      CityUI.open(me.id, () => { this.fading = true; this.fadeOut('🏠 חוזרים הביתה…'); show('s-place'); this.open(me.id, null, back, '@city'); }, { car });
       return true;
     }
     const target = Cloud.anyKid(id); if (!target) return false;
-    const toForeign = !Cloud.kid(id);
-    // מגיעים לעולם החדש דרך השער שמוביל לעולם שממנו באו: בין משפחות זה שער החברים או "הביתה"
-    const from = toForeign && !this.foreign ? '@home' : (!toForeign && this.foreign ? '@friends' : this.kidId);
-    const go = async () => { beep(800);
-      // מסך מעבר רך: מחשיכים בעדינות, מחליפים עולם מאחוריו, ומאירים כשהעולם החדש מוכן
-      this.fading = true; this.fadeOut(id === me.id ? `🏠 חוזרים הביתה…` : `🌉 עוברים לעולם של ${target.name}…`);
-      await new Promise(r => setTimeout(r, 320));
-      this.scene?.dispose(); this.scene = null;
-      if (id === me.id) this.open(me.id, null, this.homeBack || this.back, from);
-      else { if (this.own) this.homeBack = this.back; this.open(id, me.id, () => this.open(me.id, null, this.homeBack), from); }
-      return true; };
+    // מגיעים לעולם דרך הגשר "לבקר", וחוזרים ממנו לכפר, ליד הבית שלו
+    const go = () => this.travel(id === me.id ? '🏠 חוזרים הביתה…' : `🏡 נכנסים לעולם של ${target.name}…`, () => {
+      if (id === me.id) this.open(me.id, null, this.homeBack || this.back, '@hub');
+      else this.open(id, me.id, () => this.throughGate('@hub'), '@hub');
+    });
     if (id === me.id) return go();
     if (!Cloud.isLocked(id)) return go();      // בלי קוד: העולם פתוח
     const key = `kgGate_${me.id}_${id}`, saved = localStorage.getItem(key);
@@ -305,7 +295,7 @@ export const PlaceUI = {
       const pose = this.scene.getPose(), now = Date.now(), moved = !last || pose.some((v, i) => Math.abs(v - last[i]) > .02);
       if (!moved && now - lastAt < 2000) return;
       last = pose; lastAt = now;
-      Cloud.live.send({ k: this.me.id, w: this.kidId, a: this.area, p: pose });
+      Cloud.live.send({ k: this.me.id, w: this.wkey, a: this.akey, p: pose });
     }, 250);
     this.startResident();
   },
@@ -331,13 +321,13 @@ export const PlaceUI = {
     if (m.k === this.kidId && !m.gone && !m.say) this.ownerLiveAt = Date.now();
     if (m.say){
       // בועה של ילד אחר שנמצא כאן, ומקריאים אותה בקול (לילדים שעוד לא קוראים)
-      if (m.w !== this.kidId || m.a !== this.area || !this.scene.hasOther(m.k)) return;
+      if (m.w !== this.wkey || m.a !== this.akey || !this.scene.hasOther(m.k)) return;
       this.scene.say(m.k, m.say);
       const k = Cloud.anyKid(m.k);
       if (!isMuted() && hebrewVoice()) speak(`${k?.name || ''} אומר: ${m.say.replace(/\p{Extended_Pictographic}/gu, '')}`, 1);
       return;
     }
-    if (m.gone || m.w !== this.kidId || m.a !== this.area){ this.scene.removeOther(m.k); return; }
+    if (m.gone || m.w !== this.wkey || m.a !== this.akey){ this.scene.removeOther(m.k); return; }
     const k = Cloud.anyKid(m.k); if (!k) return;
     this.scene.updateOther(m.k, { look: lookOf(k), worn: wornOf(k), name: k.name, color: k.color }, m.p);
   },
@@ -354,7 +344,7 @@ export const PlaceUI = {
     const now = Date.now(); if (now - (this.lastSay || 0) < 700) return; this.lastSay = now;   // לא מציפים
     beep(880, .05, 'triangle');
     this.scene.say(null, text);
-    Cloud.live.send({ k: this.me.id, w: this.kidId, a: this.area, say: text });
+    Cloud.live.send({ k: this.me.id, w: this.wkey, a: this.akey, say: text });
     $('pl-chat-in').value = ''; this.closeChat();
   },
   bindChat(){
