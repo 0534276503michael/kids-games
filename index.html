@@ -235,7 +235,6 @@
 <!-- העולם שלי -->
 <!-- העיר -->
 <div class="screen" id="s-city">
-  <button class="ghost" id="ct-back" data-back>חזרה</button>
   <div class="spread pl-head"><h2>🏙️ העיר</h2><div class="coin" id="ct-coins"></div></div>
   <div class="pl-stagewrap" id="ct-wrap">
     <div id="ct-stage" class="pl-stage ct-stage"></div>
@@ -243,7 +242,8 @@
     <div class="ct-job" id="ct-job" hidden><span id="ct-job-t"></span><button class="ghost xbtn" id="ct-job-x" aria-label="ביטול העבודה">✕</button></div>
     <div class="ct-arrow" id="ct-arrow" hidden><span>⬆️</span><b id="ct-dist"></b></div>
     <button class="pl-full" id="ct-full" aria-label="מסך מלא">⛶</button>
-    <button class="ct-home" id="ct-home">🏠 הביתה</button>
+    <button class="ct-home" id="ct-map" aria-label="מפה">🗺️ מפה</button>
+    <div class="ct-mapbox" id="ct-mapbox" hidden><canvas id="ct-mapc" width="360" height="360"></canvas></div>
     <div class="joy" id="ct-joy" hidden><div class="knob"></div></div>
     <button class="joy-act" id="ct-act" hidden aria-label="רכב">✋</button>
     <button class="pl-chatbtn" id="ct-chatbtn" aria-label="לדבר">💬</button>

@@ -306,7 +306,7 @@ export function mountCity(host, o){
   function hud(){
     const p = inCar ? inCar.g.position : avatar.position;
     // בלי עבודה: חץ קטן הביתה, כשמתרחקים
-    if (!job){ const dx = home.pos.x - p.x, dz = home.pos.z - p.z, d = Math.hypot(dx, dz); return d > 14 ? { home: true, angle: Math.atan2(dx, -dz), dist: Math.round(d) } : null; }
+    if (!job) return null;
     const dx = job.ring.position.x - p.x, dz = job.ring.position.z - p.z;
     return { label: job.label, angle: Math.atan2(dx, -dz), dist: Math.round(Math.hypot(dx, dz)) };
   }
@@ -317,7 +317,7 @@ export function mountCity(host, o){
     if (!ot){
       const root = buildAvatar(info.look, { ...info.worn, pet: undefined, bg: undefined }, items); root.scale.setScalar(S);
       const tag = nameTag(info.name, info.color); scene.add(root); scene.add(tag);
-      ot = { root, tag, car: null, carType: null, target: null, seen: 0, name: info.name }; others.set(k, ot);
+      ot = { root, tag, car: null, carType: null, target: null, seen: 0, name: info.name, color: info.color }; others.set(k, ot);
     }
     if (ot.name !== info.name){ scene.remove(ot.tag); ot.tag = nameTag(info.name, info.color); scene.add(ot.tag); ot.name = info.name; }
     const v = m.v && CAR_TYPES[m.v] ? m.v : null;
@@ -405,6 +405,9 @@ export function mountCity(host, o){
     setJoy(x, y){ joy.x = x; joy.y = y; },
     action, startJob, cancelJob, say, getState, updateOther, removeOther,
     hasOther: k => others.has(k), othersCount: () => others.size,
+    // למפה: ילדים אחרים ויעד העבודה
+    othersPos(){ return [...others.values()].map(ot => ({ x: ot.root.position.x, z: ot.root.position.z, color: ot.color, name: ot.name })); },
+    jobTarget(){ return job ? { x: job.ring.position.x, z: job.ring.position.z } : null; },
     get inCar(){ return !!inCar; }, get job(){ return job; },
     where(){ const p = inCar ? inCar.g.position : avatar.position; return { x: r2(p.x), z: r2(p.z), ry: r2(inCar ? inCar.ry : avatar.rotation.y) }; },
     setLook(lk, wn){

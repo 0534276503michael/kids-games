@@ -6,6 +6,7 @@ import { Cloud } from '../cloud.js';
 import { lookOf, wornOf, SLOTS } from '../avatar3d/look.js';
 import { avatarEngine, has3d } from '../avatar.js';
 import { QUICK, EMO } from '../place/place-ui.js';
+import { PLACES, NB, HALF, ROAD, BLOCK, roadAt, blockCenter } from './models.js';
 import { World } from '../world.js';
 import { isMuted } from '../core/fx.js';
 import { say as speak, hebrewVoice } from '../core/speech.js';
@@ -77,13 +78,41 @@ export const CityUI = {
   jobBar(label){ $('ct-job').hidden = !label; $('ct-job-t').textContent = label || ''; },
   hud(h){
     $('ct-arrow').hidden = !h;
-    if (h){ $('ct-arrow').firstElementChild.style.transform = `rotate(${h.angle}rad)`; $('ct-dist').textContent = `${h.home ? '🏠 ' : ''}${h.dist} מ׳`; $('ct-arrow').classList.toggle('home', !!h.home); }
+    if (h){ $('ct-arrow').firstElementChild.style.transform = `rotate(${h.angle}rad)`; $('ct-dist').textContent = `${h.dist} מ׳`; }
   },
   async jobDone(kind){
     const me = this.me, r = await Cloud.jobDone(me, kind);
     if (r.error){ this.msg(r.error); return; }
     if (r.paid > 0){ fanfare(); this.msg(`🎉 כל הכבוד! 🪙 +${r.paid} מטבעות`); this.render(); }
     else this.msg(r.why === 'cap' ? '🎉 כל הכבוד! היום כבר הרווחתם את כל המטבעות מעבודות. מחר אפשר עוד' : '🎉 כל הכבוד! (קצת מהר מדי, הפעם בלי מטבעות)');
+  },
+
+  // ---------- מפה קטנה: העיר מלמעלה, ואיפה אני ----------
+  toggleMap(on = $('ct-mapbox').hidden){
+    $('ct-mapbox').hidden = !on; clearInterval(this.mapT);
+    if (on){ beep(650); this.drawMap(); this.mapT = setInterval(() => this.drawMap(), 250); }
+  },
+  drawMap(){
+    const c = $('ct-mapc'), x = c.getContext('2d'), S = c.width, E = HALF + ROAD / 2 + 3, k = S / (E * 2), P = (vx, vz) => [(vx + E) * k, (vz + E) * k];
+    x.fillStyle = '#7cc855'; x.fillRect(0, 0, S, S);
+    x.fillStyle = '#5a5f66';
+    for (let i = 0; i <= NB; i++){ const r = roadAt(i); x.fillRect(...P(r - ROAD / 2, -E + 3), ROAD * k, (E * 2 - 6) * k); x.fillRect(...P(-E + 3, r - ROAD / 2), (E * 2 - 6) * k, ROAD * k); }
+    const byB = new Map(PLACES.map(p => [p.bx + ',' + p.bz, p]));
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++){
+      const c0 = blockCenter(bx, bz), p = byB.get(bx + ',' + bz), h = BLOCK / 2;
+      x.fillStyle = p?.kind === 'park' ? '#8bd16a' : p?.kind === 'home' ? '#ffcc80' : p ? '#ffffff' : '#cfd8dc';
+      x.fillRect(...P(c0.x - h, c0.z - h), BLOCK * k, BLOCK * k);
+      if (p && p.icon){ x.font = `${Math.round(BLOCK * k * .5)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; x.fillText(p.icon, ...P(c0.x, c0.z)); }
+    }
+    const sc = this.scene; if (!sc) return;
+    const dot = (vx, vz, r, fill, stroke = '#fff') => { x.beginPath(); x.arc(...P(vx, vz), r, 0, Math.PI * 2); x.fillStyle = fill; x.fill(); x.lineWidth = 2; x.strokeStyle = stroke; x.stroke(); };
+    const t = sc.jobTarget(); if (t) dot(t.x, t.z, 7, '#ffd54f', '#263238');
+    sc.othersPos().forEach(o => dot(o.x, o.z, 5, o.color || '#90a4ae'));
+    // אני: חץ בכיוון שאני פונה
+    const w = sc.where(), [mx, my] = P(w.x, w.z);
+    x.save(); x.translate(mx, my); x.rotate(Math.PI - w.ry); x.beginPath(); x.moveTo(0, -11); x.lineTo(8, 8); x.lineTo(0, 4); x.lineTo(-8, 8); x.closePath();
+    x.fillStyle = '#e53935'; x.fill(); x.lineWidth = 2.5; x.strokeStyle = '#fff'; x.stroke(); x.restore();
   },
 
   // ---------- חנות ----------
@@ -180,14 +209,14 @@ export const CityUI = {
   },
 
   leave(){
-    beep(500); this.closeShop(); this.closeChat(); this.exitFull?.();
+    beep(500); this.closeShop(); this.closeChat(); this.toggleMap(false); this.exitFull?.();
     this.stopPresence(); this.scene?.dispose(); this.scene = null;
     (this.back || (() => {}))();
   },
 
   bind(){
-    $('ct-back').onclick = () => this.leave();
-    $('ct-home').onclick = () => this.leave();
+    $('ct-map').onclick = () => this.toggleMap();
+    $('ct-mapbox').onclick = () => this.toggleMap(false);
     $('ct-shop-x').onclick = () => { beep(500); this.closeShop(); };
     $('ct-job-x').onclick = () => { beep(500); this.scene?.cancelJob(); };
     $('ct-quick').replaceChildren(...QUICK.map(q => el('button', { class: 'pl-q', onclick: () => this.sendSay(q) }, q)));
