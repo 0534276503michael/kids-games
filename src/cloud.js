@@ -330,6 +330,24 @@ export const Cloud = {
     },
     send(msg){ try{ this.ch?.send({ type: 'broadcast', event: 'pose', payload: msg }); }catch(e){} }
   },
+  // העיר: ערוץ אחד לכל המשפחות
+  city: {
+    ch: null, cb: null,
+    join(cb){
+      this.cb = cb; if (this.ch || !Cloud.sb?.channel) return;
+      try{ this.ch = Cloud.sb.channel('city-1', { config: { broadcast: { self: false } } }).on('broadcast', { event: 'c' }, ({ payload }) => this.cb?.(payload)).subscribe(); }catch(e){}
+    },
+    send(m){ try{ this.ch?.send({ type: 'broadcast', event: 'c', payload: m }); }catch(e){} },
+    leave(){ try{ this.ch?.unsubscribe(); }catch(e){} this.ch = null; this.cb = null; }
+  },
+  async jobDone(k, job){
+    try{
+      const { data, error } = await this.sb.rpc('city_job_done', { k: k.id, job });
+      if (error) return { error: msg(error) };
+      if (data?.coins !== undefined && data.coins !== null) k.coins = data.coins;
+      this.saveCache(); return data || { paid: 0 };
+    }catch(e){ return { error: 'אין חיבור לאינטרנט' }; }
+  },
   // שערים בין העולמות: למי יש קוד, בדיקת קוד, וקביעת קוד
   gateCodes: new Set(),
   async loadGates(){

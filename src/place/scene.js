@@ -3,6 +3,7 @@
 // מצב סידור: גוררים פריטים על המשבצות, מסובבים ומחזירים למחסן.
 import * as THREE from 'three';
 import { buildAvatar, buildPet } from '../avatar3d/build.js';
+import { nameTag, bubbleTex } from './sprites.js';
 import { YARD, FURNI, HOUSE, ROOM_N, buildHouse, buildPlot, buildRoom, mesh, mat } from './models.js';
 
 const S = .55;           // גודל הדמות בעולם
@@ -23,9 +24,9 @@ export function defOf(area, id, items){
 const dims = (def, r) => r % 2 ? [def.d, def.w] : [def.w, def.d];
 
 // שלט עם טקסט
-function signTex(text, sub, blue){
+function signTex(text, sub, blue, tint){
   const c = document.createElement('canvas'); c.width = 512; c.height = 160; const x = c.getContext('2d');
-  x.fillStyle = blue ? '#e3f2fd' : '#fff8e1'; x.fillRect(0, 0, 512, 160); x.strokeStyle = blue ? '#1565c0' : '#8d5a33'; x.lineWidth = 14; x.strokeRect(7, 7, 498, 146);
+  x.fillStyle = tint ? '#fff3e0' : blue ? '#e3f2fd' : '#fff8e1'; x.fillRect(0, 0, 512, 160); x.strokeStyle = tint || (blue ? '#1565c0' : '#8d5a33'); x.lineWidth = 14; x.strokeRect(7, 7, 498, 146);
   x.direction = 'rtl'; x.textAlign = 'center'; x.fillStyle = '#4e342e';
   x.font = 'bold 54px Rubik, Arial, sans-serif'; x.fillText(text, 256, sub ? 76 : 96);
   if (sub){ x.font = 'bold 38px Rubik, Arial, sans-serif'; x.fillStyle = '#8d5a33'; x.fillText(sub, 256, 128); }
@@ -45,12 +46,12 @@ function buildGate(g){
   [-.6, .6].forEach(x => { b.add(mesh(new THREE.BoxGeometry(.07, .07, len), dark, V(x, .65, 0))); for (let i = 0; i < 4; i++) b.add(mesh(new THREE.BoxGeometry(.08, .6, .08), dark, V(x, .3 + Math.sin((i + .5) / 4 * Math.PI) * .2, -len / 2 + .4 + i * .8))); });
   // השער והשלט בקצה הגשר
   const gate = new THREE.Group(); gate.position.set(0, 0, len / 2 + .35); b.add(gate);
-  const post = g.friends ? mat('#1e88e5', { r: .5 }) : dark;
+  const post = g.tint ? mat(g.tint, { r: .5 }) : g.friends ? mat('#1e88e5', { r: .5 }) : dark;
   [-.7, .7].forEach(x => gate.add(mesh(new THREE.BoxGeometry(.2, 2.3, .2), post, V(x, 1.15, 0))));
   gate.add(mesh(new THREE.BoxGeometry(1.8, .2, .25), post, V(0, 2.3, 0)));
   if (g.friends) gate.add(mesh(new THREE.SphereGeometry(.28, 16, 12), mat('#42a5f5', { r: .3 }), V(0, 2.55, 0)));
   // שלט שתמיד פונה למצלמה, כדי שאפשר לקרוא אותו מכל כיוון
-  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex(g.label, g.sub, g.friends), depthTest: true })); sign.scale.set(3.4, 1.06, 1); sign.position.set(0, 3.2, 0); gate.add(sign);
+  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex(g.label, g.sub, g.friends, g.tint), depthTest: true })); sign.scale.set(3.4, 1.06, 1); sign.position.set(0, 3.2, 0); gate.add(sign);
   const doors = [-1, 1].map(s => { const piv = new THREE.Group(); piv.position.set(s * .6, 0, 0); gate.add(piv);
     piv.add(mesh(new THREE.BoxGeometry(.58, 1.3, .06), mat(g.locked ? '#c62828' : '#2e7d32', { r: .7 }), V(-s * .29, .8, 0)));
     piv.add(mesh(new THREE.BoxGeometry(.6, .06, .08), dark, V(-s * .29, 1.2, 0))); return { piv, s }; });
@@ -316,13 +317,6 @@ export function mountPlace(host, o){
 
   // ---------- ילדים אחרים שנמצאים כאן עכשיו ----------
   const others = new Map();   // kid -> {root, tag, target, seen}
-  function nameTag(name, color){
-    const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
-    x.fillStyle = color; if (x.roundRect){ x.beginPath(); x.roundRect(4, 8, 248, 48, 24); x.fill(); } else x.fillRect(4, 8, 248, 48);
-    x.font = 'bold 34px Rubik, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl';
-    x.lineWidth = 6; x.strokeStyle = '#0009'; x.strokeText(name, 128, 33); x.fillStyle = '#fff'; x.fillText(name, 128, 33);
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, sizeAttenuation: false })); s.renderOrder = 5; s.userData.tag = true; return s;
-  }
   function updateOther(k, info, pose){
     let ot = others.get(k);
     if (!ot){
@@ -351,30 +345,6 @@ export function mountPlace(host, o){
   }
   // ---------- בועות דיבור (כמו בקומיקס) ----------
   const bubbles = new Map();   // kid ('me' לדמות שלי) -> {s, t0, dur}
-  function bubbleTex(text){
-    const c = document.createElement('canvas'), x = c.getContext('2d'), W = 560, pad = 28, lh = 46;
-    x.font = 'bold 38px Rubik, Arial, sans-serif';
-    // עוטפים מילים לשורות (עד 3)
-    const words = String(text).split(/\s+/), lines = []; let cur = '';
-    for (const w of words){ const t = cur ? cur + ' ' + w : w; if (x.measureText(t).width > W - pad * 2 && cur){ lines.push(cur); cur = w; } else cur = t; }
-    if (cur) lines.push(cur);
-    if (lines.length > 3){ lines.length = 3; lines[2] = lines[2].slice(0, -1) + '…'; }
-    const tw = Math.min(W, Math.max(160, ...lines.map(l => x.measureText(l).width + pad * 2)));
-    const bh = lines.length * lh + pad * 1.2, H = bh + 40;
-    c.width = tw + 12; c.height = H;
-    const y = c.getContext('2d'); y.font = 'bold 38px Rubik, Arial, sans-serif';
-    // הבועה עם זנב למטה
-    y.fillStyle = '#ffffff'; y.strokeStyle = '#263238'; y.lineWidth = 6; y.lineJoin = 'round';
-    const r = 26, bx = 6, by = 6, bw = tw, bhh = bh;
-    y.beginPath(); y.moveTo(bx + r, by); y.lineTo(bx + bw - r, by); y.quadraticCurveTo(bx + bw, by, bx + bw, by + r); y.lineTo(bx + bw, by + bhh - r);
-    y.quadraticCurveTo(bx + bw, by + bhh, bx + bw - r, by + bhh); y.lineTo(bx + bw / 2 + 22, by + bhh); y.lineTo(bx + bw / 2, by + bhh + 30); y.lineTo(bx + bw / 2 - 10, by + bhh);
-    y.lineTo(bx + r, by + bhh); y.quadraticCurveTo(bx, by + bhh, bx, by + bhh - r); y.lineTo(bx, by + r); y.quadraticCurveTo(bx, by, bx + r, by); y.closePath();
-    y.fill(); y.stroke();
-    y.fillStyle = '#212121'; y.textAlign = 'center'; y.textBaseline = 'middle'; y.direction = 'rtl';
-    lines.forEach((l, i) => y.fillText(l, bx + bw / 2, by + pad * .6 + lh / 2 + i * lh));
-    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
-    return { tx, w: c.width, h: c.height };
-  }
   function say(kid, text){
     const old = bubbles.get(kid); if (old){ scene.remove(old.s); old.s.material.map.dispose(); old.s.material.dispose(); }
     const { tx, w, h } = bubbleTex(text), k = 2.6 / 560;

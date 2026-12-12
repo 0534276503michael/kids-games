@@ -6,6 +6,7 @@ import { World } from './world.js';
 import { avatar, avatarStage } from './avatar.js';
 import { BUILDER, lookOf, wornOf } from './avatar3d/look.js';
 import { PlaceUI } from './place/place-ui.js';
+import { CityUI } from './city/city-ui.js';
 import { DevUI } from './dev-ui.js';
 import { PlayTime, showTimeout, fmtLeft } from './playtime.js';
 import { taskCard, taskGames } from './tasks.js';
@@ -532,7 +533,7 @@ export const FamilyUI = {
     $('btn-dev').onclick = () => { beep(600); this.current = 'dev'; DevUI.open(() => this.showParent()); };
     $('shop-back').onclick = () => { beep(500); this.showKid(this.kidId); };
     $('bd-back').onclick = () => { beep(500); this.showKid(this.kidId); };
-    PlaceUI.bind();
+    PlaceUI.bind(); CityUI.bind();
     $('bd-shop').onclick = () => { beep(600); this.showShop('hat'); };
     $('shop-build').onclick = () => { beep(600); this.showBuilder(); };
     $('btn-logout').onclick = async () => {

@@ -427,3 +427,20 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
 .pl-pick-kid{background:var(--c);color:#fff;font-weight:800;border:0;border-radius:14px;padding:10px 16px;font-size:1.1rem;text-shadow:0 1px 2px #0006}
 .pl-pick p{margin:10px 0 0}
 .pl-pick .xbtn{color:#263238;background:#eceff1}
+
+/* העיר */
+.ct-stage{height:min(70vh,680px)}
+.ct-job{position:absolute;top:10px;left:10px;right:64px;background:#fffffff0;color:#263238;border-radius:14px;padding:6px 10px;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:8px;z-index:3;box-shadow:0 4px 12px #0004}
+.ct-job[hidden],.ct-arrow[hidden],.ct-shop[hidden]{display:none}
+.ct-job .xbtn{color:#263238;background:#eceff1;padding:4px 10px}
+.ct-arrow{position:absolute;top:62px;left:50%;transform:translateX(-50%);z-index:3;display:flex;flex-direction:column;align-items:center;pointer-events:none;filter:drop-shadow(0 2px 4px #0008)}
+.ct-arrow span{font-size:2.2rem;line-height:1;display:block}
+.ct-arrow b{color:#fff;text-shadow:0 1px 3px #000;font-size:.9rem;display:block}
+.ct-shop{position:absolute;inset:auto 8px 8px 8px;max-height:82%;overflow:auto;background:#fffffff5;color:#263238;border-radius:18px;padding:12px;z-index:5;box-shadow:0 8px 24px #0006}
+.ct-shop .xbtn{color:#263238;background:#eceff1}
+.ct-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:8px}
+.ct-item{background:#f5f7fa;border-radius:14px;padding:8px;text-align:center;display:flex;flex-direction:column;gap:4px;align-items:center}
+.ct-item .ct-ic{font-size:2.2rem}.ct-item .ct-nm{font-weight:700;font-size:.95em}
+.ct-item button{padding:6px 10px;font-size:.95em}
+.ct-note{opacity:.75}
+.pl-stagewrap.full .ct-stage{height:100%;border-radius:0}

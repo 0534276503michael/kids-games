@@ -1,0 +1,261 @@
+// העיר: מפה, בניינים, רכבים ושלטים. הכול נבנה כאן מצורות פשוטות, בלי קבצי מודל.
+// יחידה אחת = משבצת בחצר. הדמות בגובה של כמעט יחידה אחת. כל רכב פונה ל-+z.
+import * as THREE from 'three';
+import { mesh, mat, YARD } from '../place/models.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const cyl = (rt, rb, h, s = 20) => new THREE.CylinderGeometry(rt, rb, h, s);
+
+// ---------------- המפה ----------------
+// רשת של 6x6 גושים. בין הגושים כבישים דו-סטריים. גוש = מדרכה + בניין או גן.
+export const NB = 6, CELL = 24, HALF = NB * CELL / 2, ROAD = 9, LANE = 1.8, PARK = 3.6;
+export const BLOCK = CELL - ROAD;           // 15: הגוש עם המדרכה
+export const BUILD = BLOCK / 2 - 1.3;        // חצי רוחב של בניין
+export const roadAt = i => -HALF + i * CELL; // מרכז הכביש ה-i (0..NB)
+export const blockCenter = (bx, bz) => V(-HALF + CELL * bx + CELL / 2, 0, -HALF + CELL * bz + CELL / 2);
+const SIDE = { n: V(0, 0, -1), s: V(0, 0, 1), e: V(1, 0, 0), w: V(-1, 0, 0) };
+
+// מקומות בעיר. kind: home | shop | game | job | park. door: באיזה צד הכניסה
+export const PLACES = [
+  { id: 'home',    bx: 2, bz: 2, door: 's', kind: 'home', icon: '🏠', name: 'הבית שלי', color: '#ffcc80' },
+  { id: 'clothes', bx: 3, bz: 2, door: 's', kind: 'shop', icon: '👕', name: 'חנות בגדים', color: '#f48fb1', cats: ['hat', 'glasses', 'outfit', 'back', 'shoes'] },
+  { id: 'pets',    bx: 1, bz: 2, door: 's', kind: 'shop', icon: '🐾', name: 'חנות חיות', color: '#a5d6a7', cats: ['pet'] },
+  { id: 'homeshop',bx: 2, bz: 3, door: 'n', kind: 'shop', icon: '🛋️', name: 'חנות לבית ולחצר', color: '#ffe082', cats: ['house', 'yard', 'furni'] },
+  { id: 'cars',    bx: 3, bz: 3, door: 'n', kind: 'shop', icon: '🚗', name: 'סוכנות רכב', color: '#90caf9', cats: ['car'] },
+  { id: 'school',  bx: 1, bz: 1, door: 's', kind: 'game', icon: '🏫', name: 'בית הספר', color: '#ffab91', game: 'reading' },
+  { id: 'maze',    bx: 4, bz: 1, door: 's', kind: 'game', icon: '🧩', name: 'מגדל המבוכים', color: '#ce93d8', game: 'maze' },
+  { id: 'memory',  bx: 1, bz: 4, door: 'n', kind: 'game', icon: '🃏', name: 'בית הזיכרון', color: '#80deea', game: 'memory' },
+  { id: 'space',   bx: 4, bz: 4, door: 'n', kind: 'game', icon: '🚀', name: 'תחנת החלל', color: '#b0bec5', game: 'skyroads' },
+  { id: 'post',    bx: 2, bz: 1, door: 's', kind: 'job', icon: '📮', name: 'הדואר', color: '#ef9a9a', job: 'delivery' },
+  { id: 'taxi',    bx: 3, bz: 4, door: 'n', kind: 'job', icon: '🚕', name: 'תחנת מוניות', color: '#fff176', job: 'taxi' },
+  { id: 'park1',   bx: 0, bz: 0, kind: 'park', name: 'גן השעשועים' },
+  { id: 'park2',   bx: 5, bz: 5, kind: 'park', name: 'הגן הגדול' },
+  { id: 'park3',   bx: 3, bz: 1, kind: 'park', name: 'גינה' },
+  { id: 'park4',   bx: 0, bz: 3, kind: 'park', name: 'גינה' }
+];
+// כניסה: נקודה על המדרכה מול הדלת
+export function doorOf(p){ const c = blockCenter(p.bx, p.bz), d = SIDE[p.door]; return c.add(d.clone().multiplyScalar(BUILD + .8)); }
+export function doorDir(p){ return SIDE[p.door].clone(); }
+
+// ---------------- טקסטורות ----------------
+function canvasTex(w, h, draw){
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+let roadTexH = null, roadTexV = null, winTex = null;
+function roadTex(vertical){
+  // אספלט עם קו מקווקו באמצע וקווים לבנים בצדדים
+  return canvasTex(64, 256, (x, w, h) => {
+    x.fillStyle = '#4a4f57'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 400; i++){ x.fillStyle = `rgba(255,255,255,${Math.random() * .05})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    x.fillStyle = '#ffd54f'; for (let y = 0; y < h; y += 64) x.fillRect(w / 2 - 2, y + 8, 4, 36);
+    x.fillStyle = '#eceff1'; x.fillRect(3, 0, 2, h); x.fillRect(w - 5, 0, 2, h);
+  });
+}
+function windowsTex(){
+  return winTex ||= canvasTex(64, 64, (x, w, h) => {
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#5c7a99'; [[8, 10], [36, 10], [8, 38], [36, 38]].forEach(([a, b]) => x.fillRect(a, b, 20, 18));
+    x.fillStyle = '#9ec9ef'; [[10, 12], [38, 12], [10, 40], [38, 40]].forEach(([a, b]) => x.fillRect(a, b, 7, 6));
+  });
+}
+export function signTex(icon, text, color = '#ffffff'){
+  return canvasTex(512, 150, (x, w, h) => {
+    x.fillStyle = color; x.strokeStyle = '#263238'; x.lineWidth = 10;
+    if (x.roundRect){ x.beginPath(); x.roundRect(6, 6, w - 12, h - 12, 30); x.fill(); x.stroke(); } else { x.fillRect(6, 6, w - 12, h - 12); x.strokeRect(6, 6, w - 12, h - 12); }
+    x.direction = 'rtl'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#263238';
+    x.font = 'bold 60px Rubik, Arial, sans-serif'; x.fillText(`${icon} ${text}`, w / 2, h / 2 + 4);
+  });
+}
+function sign(icon, text, color, y, scale = 1){
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex(icon, text, color), depthTest: true }));
+  s.scale.set(9 * scale, 2.65 * scale, 1); s.position.y = y; return s;
+}
+
+// ---------------- הקרקע והכבישים ----------------
+export function buildGround(){
+  const g = new THREE.Group(), E = HALF + ROAD / 2;
+  const water = mesh(new THREE.PlaneGeometry(600, 600), mat('#4fb3e8', { r: .3 })); water.rotation.x = -Math.PI / 2; water.position.y = -.6; water.castShadow = false; g.add(water);
+  const land = mesh(box(E * 2 + 16, 1, E * 2 + 16), mat('#7cc855', { r: 1 })); land.position.y = -.5; land.castShadow = false; g.add(land);
+  roadTexH ||= roadTex(); roadTexV ||= roadTex();
+  const len = E * 2;
+  for (let i = 0; i <= NB; i++){
+    const tz = roadTexV.clone(); tz.wrapS = tz.wrapT = THREE.RepeatWrapping; tz.repeat.set(1, len / 12); tz.needsUpdate = true;
+    const rv = mesh(new THREE.PlaneGeometry(ROAD, len), new THREE.MeshStandardMaterial({ map: tz, roughness: .95 }));
+    rv.rotation.x = -Math.PI / 2; rv.position.set(roadAt(i), .01, 0); rv.castShadow = false; g.add(rv);
+    const tx = roadTexH.clone(); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(1, len / 12); tx.needsUpdate = true;
+    const rh = mesh(new THREE.PlaneGeometry(ROAD, len), new THREE.MeshStandardMaterial({ map: tx, roughness: .95 }));
+    rh.rotation.set(-Math.PI / 2, 0, Math.PI / 2); rh.position.set(0, .012, roadAt(i)); rh.castShadow = false; g.add(rh);
+  }
+  // צמתים: אספלט נקי (בלי קווים) ומעברי חצייה
+  const plain = mat('#4a4f57', { r: .95 }), zebra = mat('#f5f5f5', { r: .8 });
+  for (let i = 0; i <= NB; i++) for (let j = 0; j <= NB; j++){
+    const p = mesh(new THREE.PlaneGeometry(ROAD, ROAD), plain); p.rotation.x = -Math.PI / 2; p.position.set(roadAt(i), .02, roadAt(j)); p.castShadow = false; g.add(p);
+    for (let k = -3; k <= 3; k++) [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(([dx, dz]) => {
+      const z = mesh(new THREE.PlaneGeometry(dx ? .9 : .5, dx ? .5 : .9), zebra); z.rotation.x = -Math.PI / 2; z.castShadow = false;
+      const off = ROAD / 2 + .5;
+      if (dx) z.position.set(roadAt(i) + dx * off, .021, roadAt(j) + k * .9); else z.position.set(roadAt(i) + k * .9, .021, roadAt(j) + dz * off);
+      g.add(z);
+    });
+  }
+  return g;
+}
+
+// ---------------- בניינים ----------------
+const FILL = ['#ffcdd2', '#c5cae9', '#b2dfdb', '#fff9c4', '#d7ccc8', '#cfd8dc', '#f8bbd0', '#dcedc8', '#ffe0b2', '#b3e5fc'];
+function rnd(seed){ let s = seed * 9301 + 49297; return () => ((s = (s * 9301 + 49297) % 233280) / 233280); }
+// בניין דירות רגיל: כמה קומות עם חלונות
+function tower(w, h, d, color){
+  const t = windowsTex().clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2))); t.needsUpdate = true;
+  const m = new THREE.MeshStandardMaterial({ color, map: t, roughness: .8 });
+  const g = new THREE.Group(), b = mesh(box(w, h, d), [m, m, mat(color), mat(color), m, m]); b.position.y = h / 2; g.add(b);
+  const roof = mesh(box(w + .3, .3, d + .3), mat('#78909c')); roof.position.y = h + .15; g.add(roof);
+  return g;
+}
+// בלוק אחד: מדרכה, ואז בניין מיוחד, גן או בניין רגיל. מחזיר גם את המכשולים (קופסאות) של הבלוק
+export function buildBlock(bx, bz, place){
+  const g = new THREE.Group(), c = blockCenter(bx, bz), solids = [];
+  g.position.copy(c);
+  const walk = mesh(box(BLOCK, .16, BLOCK), mat('#cfd3d6', { r: .95 })); walk.position.y = .08; walk.castShadow = false; g.add(walk);
+  const r = rnd(bx * 7 + bz * 13 + 1), B = BUILD;
+  const tree = (x, z, s = 1) => { const t = YARD.tree.build(); t.position.set(x, .16, z); t.scale.setScalar(1.4 * s); g.add(t); solids.push({ x: c.x + x, z: c.z + z, hw: .45, hd: .45 }); };
+  // פנסי רחוב בפינות
+  [[-1, -1], [1, 1]].forEach(([sx, sz]) => { const l = YARD.lamp.build(); l.position.set(sx * (BLOCK / 2 - .6), .16, sz * (BLOCK / 2 - .6)); l.scale.setScalar(1.6); g.add(l); });
+  if (place?.kind === 'park'){
+    const grass = mesh(box(BLOCK - 2, .2, BLOCK - 2), mat('#8bd16a', { r: 1 })); grass.position.y = .1; grass.castShadow = false; g.add(grass);
+    const items = place.id === 'park1' ? ['swing', 'slide', 'carousel', 'seesaw'] : place.id === 'park2' ? ['fountain', 'bench', 'trampoline', 'pool'] : ['bench', 'fountain'];
+    items.forEach((id, i) => { const it = YARD[id].build(); const a = i / items.length * Math.PI * 2 + .6; it.position.set(Math.cos(a) * 3.2, .2, Math.sin(a) * 3.2); it.scale.setScalar(1.1); g.add(it); });
+    [[-5.4, -5.4], [5.4, -5.4], [-5.4, 5.4], [5.4, 5.4], [0, -5.6], [-5.6, 0]].forEach(([x, z]) => tree(x, z, 1.1));
+    return { g, solids, place };
+  }
+  if (place){
+    const col = place.color, d = doorDir(place);
+    let h = 6;
+    const body = new THREE.Group(); g.add(body);
+    if (place.kind === 'home'){
+      // כיכר עם שער גדול "הביתה" ומזרקה
+      const plaza = mesh(box(BLOCK - 1.4, .2, BLOCK - 1.4), mat('#f3e5ab', { r: .9 })); plaza.position.y = .1; plaza.castShadow = false; g.add(plaza);
+      const f = YARD.fountain.build(); f.scale.setScalar(1.6); f.position.set(0, .2, -1.5); g.add(f); solids.push({ x: c.x, z: c.z - 1.5, hw: 1.6, hd: 1.6 });
+      const arch = new THREE.Group(), pm = mat('#8d6e63');
+      [-1.6, 1.6].forEach(x => arch.add(mesh(box(.5, 3.4, .5), pm, V(x, 1.7, 0))));
+      arch.add(mesh(new THREE.TorusGeometry(1.6, .28, 10, 24, Math.PI), mat('#ff8a65'), V(0, 3.4, 0)));
+      arch.position.copy(d.clone().multiplyScalar(B - .4)); arch.rotation.y = Math.atan2(d.x, d.z); g.add(arch);
+      [[-4.8, 4.8], [4.8, 4.8], [-4.8, -4.8], [4.8, -4.8]].forEach(([x, z]) => tree(x, z));
+      const s = sign(place.icon, place.name, col, 7, .8); s.position.z = -3.5; g.add(s);
+      return { g, solids, place };
+    }
+    // חנות / משחק / עבודה: בניין צבעוני עם גגון, חלון ראווה, דלת ושלט
+    const w = B * 2 - .4;
+    if (place.id === 'maze'){ h = 13; } else if (place.id === 'space'){ h = 7; } else if (place.id === 'school'){ h = 7; }
+    const b = tower(w, h, w, col); body.add(b);
+    solids.push({ x: c.x, z: c.z, hw: B, hd: B });
+    const front = new THREE.Group(); front.rotation.y = Math.atan2(d.x, d.z); front.position.copy(d.clone().multiplyScalar(w / 2)); g.add(front);
+    front.add(mesh(box(1.8, 2.4, .2), mat('#5d4037'), V(0, 1.2, .05)));
+    front.add(mesh(box(5.6, .25, 1.4), mat(col, { r: .5 }), V(0, 2.9, .6)));
+    [-2.4, 2.4].forEach(x => front.add(mesh(box(1.8, 1.6, .12), mat('#b3e5fc', { r: .1, m: .2 }), V(x, 1.4, .1))));
+    if (place.id === 'space'){ const r2 = mesh(new THREE.ConeGeometry(1.2, 4, 16), mat('#eceff1'), V(0, h + 2, 0)); body.add(r2); body.add(mesh(cyl(1.2, 1.2, 3), mat('#ef5350'), V(0, h + -.5 + 1, 0))); }
+    if (place.id === 'school'){ const bell = mesh(box(2, 2, 2), mat('#d84315'), V(0, h + 1, 0)); body.add(bell); body.add(mesh(new THREE.ConeGeometry(1.7, 1.6, 4), mat('#bf360c'), V(0, h + 2.8, 0), [0, Math.PI / 4, 0])); h += 3; }
+    if (place.id === 'taxi'){ body.add(mesh(box(3, 1, 1.2), mat('#ffeb3b', { e: '#ffeb3b', ei: .3 }), V(0, h + .6, 0))); }
+    const s = sign(place.icon, place.name, '#ffffff', h + 2.4, 1); g.add(s);
+    return { g, solids, place };
+  }
+  // בניין רגיל: אחד או שניים, בגבהים שונים
+  const two = r() > .5, color = FILL[Math.floor(r() * FILL.length)];
+  if (two){
+    const h1 = 5 + Math.floor(r() * 8), h2 = 5 + Math.floor(r() * 10);
+    const a = tower(B * 2 - .4, h1, B - .3, color); a.position.z = -B / 2; g.add(a);
+    const b = tower(B * 2 - .4, h2, B - .3, FILL[Math.floor(r() * FILL.length)]); b.position.z = B / 2; g.add(b);
+  } else {
+    const t = tower(B * 2 - .4, 6 + Math.floor(r() * 12), B * 2 - .4, color); g.add(t);
+  }
+  solids.push({ x: c.x, z: c.z, hw: B, hd: B });
+  return { g, solids, place: null };
+}
+
+// ---------------- רכבים ----------------
+// סוגים: מכונית רגילה, קטנה, טנדר, אוטובוס (רק תנועה) ורכבים שקונים בחנות
+export const CAR_TYPES = {
+  sedan:          { len: 3.2, w: 1.6, max: 13, name: 'מכונית' },
+  hatch:          { len: 2.7, w: 1.5, max: 12, name: 'מכונית קטנה' },
+  van:            { len: 3.6, w: 1.7, max: 11, name: 'טנדר' },
+  bus:            { len: 6.5, w: 2.1, max: 8, name: 'אוטובוס' },
+  'car-scooter':  { len: 1.7, w: .7, max: 12, open: true, name: 'קטנוע' },
+  'car-jeep':     { len: 3.3, w: 1.8, max: 15, name: "ג'יפ" },
+  'car-sport':    { len: 3.4, w: 1.7, max: 20, name: 'מכונית מרוץ' },
+  'car-icecream': { len: 3.8, w: 1.8, max: 11, name: 'משאית גלידה' },
+  'car-fire':     { len: 4.4, w: 1.9, max: 13, name: 'כבאית' },
+  'car-monster':  { len: 3.6, w: 2.2, max: 15, name: 'מכונית מפלצת' }
+};
+export const CAR_COLORS = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00acc1', '#f5f5f5', '#37474f', '#ec407a'];
+
+export function buildCar(type, color = '#e53935'){
+  const T = CAR_TYPES[type] || CAR_TYPES.sedan, g = new THREE.Group(), L = T.len, W = T.w;
+  const paint = mat(color, { r: .35, m: .2 }), glass = mat('#90caf9', { r: .1, m: .3 }), dark = mat('#263238', { r: .8 }), tire = mat('#212121', { r: .9 });
+  const wheels = [];
+  const wheel = (x, z, r = .34, wd = .26) => { const p = new THREE.Group(); p.position.set(x, r, z); const m = mesh(cyl(r, r, wd, 16), tire); m.rotation.z = Math.PI / 2; p.add(m); const hub = mesh(cyl(r * .45, r * .45, wd + .02, 10), mat('#cfd8dc', { m: .5 })); hub.rotation.z = Math.PI / 2; p.add(hub); g.add(p); wheels.push(m); return p; };
+  const lights = () => { [-W / 2 + .3, W / 2 - .3].forEach(x => { g.add(mesh(box(.3, .16, .06), mat('#fffde7', { e: '#fff59d', ei: .6 }), V(x, .65, L / 2 + .01))); g.add(mesh(box(.28, .14, .06), mat('#e53935', { e: '#e53935', ei: .4 }), V(x, .65, -L / 2 - .01))); }); };
+  if (type === 'car-scooter'){
+    g.add(mesh(box(.5, .3, 1.3), paint, V(0, .5, 0)));
+    g.add(mesh(box(.45, .5, .25), paint, V(0, .75, .5)));
+    g.add(mesh(cyl(.04, .04, .7), dark, V(0, 1.1, .6)));
+    g.add(mesh(box(.7, .05, .05), dark, V(0, 1.42, .6)));
+    g.add(mesh(box(.42, .14, .6), dark, V(0, .72, -.25)));
+    wheel(0, .6, .26, .14); wheel(0, -.55, .26, .14);
+    g.userData = { wheels, seat: V(0, .78, -.2), T }; return g;
+  }
+  if (type === 'bus'){
+    g.add(mesh(box(W, 1.9, L), mat('#fdd835', { r: .4 }), V(0, 1.4, 0)));
+    for (let i = 0; i < 5; i++) [-1, 1].forEach(s => g.add(mesh(box(.04, .6, .9), glass, V(s * (W / 2 + .01), 1.75, -2.4 + i * 1.15))));
+    g.add(mesh(box(W - .2, .8, .05), glass, V(0, 1.7, L / 2 + .01)));
+    [[-.9, 2.2], [.9, 2.2], [-.9, -2.2], [.9, -2.2]].forEach(([x, z]) => wheel(x, z, .42, .3));
+    lights(); g.userData = { wheels, T }; return g;
+  }
+  const lift = type === 'car-monster' ? .7 : 0, r = type === 'car-monster' ? .7 : type === 'car-jeep' ? .42 : .34;
+  const bodyH = type === 'car-sport' ? .42 : type === 'van' || type === 'car-icecream' || type === 'car-fire' ? .9 : .55;
+  const by = r + .05 + lift;
+  g.add(mesh(box(W, bodyH, L), paint, V(0, by + bodyH / 2, 0)));
+  if (type === 'car-sport'){
+    g.add(mesh(box(W - .3, .38, L * .38), glass, V(0, by + bodyH + .17, -.2)));
+    g.add(mesh(box(W, .08, .5), dark, V(0, by + bodyH + .42, -L / 2 + .25)));
+    [-.25, .25].forEach(x => g.add(mesh(box(.06, .3, .06), dark, V(x * W, by + bodyH + .2, -L / 2 + .25))));
+    g.add(mesh(box(.3, .02, L * .9), mat('#ffffff'), V(0, by + bodyH + .005, 0)));
+  } else if (type === 'van' || type === 'car-icecream' || type === 'car-fire'){
+    g.add(mesh(box(W - .1, .55, L * .3), glass, V(0, by + bodyH + .26, L * .3)));
+    g.add(mesh(box(W, .55, L * .62), paint, V(0, by + bodyH + .27, -L * .16)));
+    if (type === 'car-icecream'){
+      const cone = mesh(new THREE.ConeGeometry(.35, 1, 14), mat('#ffcc80'), V(0, by + bodyH + 1.1, -L * .15), [Math.PI, 0, 0]); g.add(cone);
+      g.add(mesh(new THREE.SphereGeometry(.42, 14, 10), mat('#f48fb1'), V(0, by + bodyH + 1.65, -L * .15)));
+      [-1, 1].forEach(s => g.add(mesh(box(.02, .4, L * .5), mat('#80deea'), V(s * (W / 2 + .01), by + bodyH * .6, -L * .15))));
+    }
+    if (type === 'car-fire'){
+      const lad = new THREE.Group(); lad.position.set(0, by + bodyH + .6, -L * .2); lad.rotation.x = -.08; g.add(lad);
+      [-.3, .3].forEach(x => lad.add(mesh(box(.06, .06, L * .7), mat('#cfd8dc', { m: .5 }), V(x, 0, 0))));
+      for (let i = 0; i < 8; i++) lad.add(mesh(box(.6, .05, .05), mat('#cfd8dc', { m: .5 }), V(0, 0, -L * .33 + i * L * .09)));
+      g.add(mesh(box(.5, .14, .2), mat('#2196f3', { e: '#2196f3', ei: .8 }), V(0, by + bodyH + .62, L * .32)));
+      [-1, 1].forEach(s => g.add(mesh(box(.02, .1, L * .9), mat('#ffffff'), V(s * (W / 2 + .01), by + bodyH * .5, 0))));
+    }
+  } else {
+    // מכונית רגילה, קטנה, ג'יפ ומפלצת: תא נוסעים עם חלונות
+    const cl = type === 'hatch' ? L * .55 : L * .5, cz = type === 'hatch' ? -L * .08 : -L * .05;
+    g.add(mesh(box(W - .18, .5, cl), paint, V(0, by + bodyH + .25, cz)));
+    g.add(mesh(box(W - .12, .38, cl * .9), glass, V(0, by + bodyH + .27, cz)));
+    g.add(mesh(box(W - .3, .06, cl - .1), paint, V(0, by + bodyH + .5, cz)));
+    if (type === 'car-jeep'){ g.add(mesh(cyl(.4, .4, .3, 16), tire, V(0, by + .5, -L / 2 - .18), [Math.PI / 2, 0, 0])); [-1, 1].forEach(s => g.add(mesh(box(.06, .06, cl), dark, V(s * (W / 2 - .15), by + bodyH + .58, cz)))); }
+  }
+  const wx = W / 2 - (type === 'car-monster' ? -.1 : .05), wz = L / 2 - (type === 'car-monster' ? .7 : .6);
+  [[-wx, wz], [wx, wz], [-wx, -wz], [wx, -wz]].forEach(([x, z]) => wheel(x, z, r, type === 'car-monster' ? .55 : .26));
+  if (type === 'car-monster') [-1, 1].forEach(s => g.add(mesh(box(.12, .12, L * .8), dark, V(s * .4, r + .2, 0))));
+  lights();
+  g.userData = { wheels, T };
+  return g;
+}
+
+// נוסע / הולך רגל: דמות מוכנה מבחוץ, כאן רק "סימן" מעל הראש
+export function marker(color = '#ffd54f'){
+  const g = new THREE.Group();
+  const ring = mesh(new THREE.RingGeometry(1.05, 1.35, 40), mat(color, { t: .85, side: THREE.DoubleSide, e: color, ei: .6 }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = .2; ring.castShadow = false; g.add(ring);
+  const beam = mesh(cyl(1.05, 1.05, 2.4, 32, 1), mat(color, { t: .18, side: THREE.DoubleSide, e: color, ei: .4 })); beam.position.y = 1.3; beam.castShadow = false; g.add(beam);
+  g.userData.ring = ring; return g;
+}

@@ -1,0 +1,413 @@
+// מנוע העיר: רחובות, בניינים, תנועה, רכבים, עבודות, וילדים אחרים בזמן אמת.
+// מצלמה מלמעלה ובאלכסון (כמו GTA2), תמיד באותו כיוון: למעלה במסך = צפון (-z).
+// שליטה: חיצים / ג'ויסטיק בכיוון שרוצים ללכת (גם ברכב: הרכב מסתובב לכיוון ונוסע). רווח / ✋: להיכנס לרכב או לצאת.
+import * as THREE from 'three';
+import { buildAvatar } from '../avatar3d/build.js';
+import { defaultLook } from '../avatar3d/look.js';
+import { nameTag, bubbleTex } from '../place/sprites.js';
+import { NB, HALF, ROAD, LANE, PARK, CELL, PLACES, roadAt, blockCenter, doorOf, doorDir, buildGround, buildBlock, buildCar, CAR_TYPES, CAR_COLORS, marker } from './models.js';
+
+const S = .55, HIP = .72 * S;
+const OWN_COLORS = { 'car-scooter': '#29b6f6', 'car-jeep': '#558b2f', 'car-sport': '#e53935', 'car-icecream': '#ffffff', 'car-fire': '#d32f2f', 'car-monster': '#7b1fa2' };
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+const r2 = v => Math.round(v * 100) / 100;
+
+export function mountCity(host, o){
+  // o: { look, worn, items, ownedCars:[ids], spawn:{x,z,ry}|null, onPlace(place), onMsg(t), onChat(), onJob(job, done), onHud(info) }
+  const items = o.items || [];
+  const canvas = document.createElement('canvas'); canvas.className = 'place-canvas'; host.replaceChildren(canvas);
+  let W = host.clientWidth || 360, H = host.clientHeight || 480;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(W, H, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color('#9fd8ff'); scene.fog = new THREE.Fog('#9fd8ff', 70, 140);
+  scene.add(new THREE.HemisphereLight('#ffffff', '#6a8f3a', 1.6));
+  const sun = new THREE.DirectionalLight('#fff3dc', 2.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 90 }); scene.add(sun); scene.add(sun.target);
+
+  // ---------- העיר ----------
+  scene.add(buildGround());
+  const solids = [];          // קופסאות של בניינים ועצים {x,z,hw,hd}
+  const byBlock = new Map(PLACES.filter(p => p.bx !== undefined).map(p => [p.bx + ',' + p.bz, p]));
+  for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++){
+    const b = buildBlock(bx, bz, byBlock.get(bx + ',' + bz)); scene.add(b.g); solids.push(...b.solids);
+  }
+  const doors = PLACES.filter(p => p.door).map(p => ({ p, pos: doorOf(p), ring: null }));
+  doors.forEach(d => { const m = marker(d.p.kind === 'home' ? '#ff8a65' : d.p.kind === 'game' ? '#ba68c8' : d.p.kind === 'job' ? '#4fc3f7' : '#81c784'); m.position.copy(d.pos); m.scale.setScalar(.8); scene.add(m); d.ring = m; });
+  const E = HALF + ROAD / 2 + 3;                // קצה העיר (קצת דשא אחרי הכביש החיצוני)
+  const blocked = (x, z, pad = 0) => {
+    if (Math.abs(x) > E || Math.abs(z) > E) return true;
+    for (const s of solids) if (Math.abs(x - s.x) < s.hw + pad && Math.abs(z - s.z) < s.hd + pad) return true;
+    return false;
+  };
+
+  // ---------- הדמות שלי ----------
+  let look = o.look, worn = o.worn;
+  let avatar = buildAvatar(look, { ...worn, pet: undefined, bg: undefined }, items); avatar.scale.setScalar(S); scene.add(avatar);
+  let U = avatar.userData;
+  const home = doors.find(d => d.p.id === 'home');
+  const sp = o.spawn || { x: home.pos.x, z: home.pos.z, ry: 0 };
+  avatar.position.set(sp.x, 0, sp.z); avatar.rotation.y = sp.ry || 0;
+
+  // ---------- רכבים ----------
+  // כל רכב: {g, type, color, x, z, ry, speed, kind: 'parked'|'npc'|'mine', owner}
+  const cars = [];
+  function addCar(type, color, x, z, ry, kind){
+    const g = buildCar(type, color); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
+    const c = { g, type, color, x, z, ry, speed: 0, kind, T: CAR_TYPES[type] || CAR_TYPES.sedan }; cars.push(c); return c;
+  }
+  // רכבי עיר חונים בצד הכביש: כל אחד יכול לנסוע בהם
+  const parkSpots = [[0, 1.5, 's'], [2, 3.5, 'e'], [4, 2.5, 'n'], [6, 1.5, 'w'], [1, 4.5, 'n'], [5, 4.5, 's'], [3, 5.5, 'e'], [2, .5, 'w'], [4, 3.5, 'e'], [5, 1.5, 'n']];
+  parkSpots.forEach(([i, f, dir], k) => {
+    const types = ['sedan', 'hatch', 'van'], col = CAR_COLORS[(k * 3) % CAR_COLORS.length], along = -HALF + f * CELL;
+    // על כביש אנכי (x קבוע) או אופקי (z קבוע)
+    if (dir === 'n' || dir === 's') addCar(types[k % 3], col, roadAt(i) + (dir === 'n' ? 1 : -1) * PARK, along, dir === 'n' ? Math.PI : 0, 'parked');
+    else addCar(types[k % 3], col, along, roadAt(i) + (dir === 'e' ? 1 : -1) * PARK, dir === 'e' ? Math.PI / 2 : -Math.PI / 2, 'parked');
+  });
+  // הרכבים שקניתי: בחניה ליד הבית (על הכביש שמתחת לכיכר הבית)
+  const hc = blockCenter(2, 2);
+  function addOwnedCar(id){
+    if (!CAR_TYPES[id] || cars.some(c => c.type === id && c.owner === 'me')) return;
+    const mine = cars.filter(c => c.owner === 'me'), x = hc.x - 8 + mine.reduce((a, c) => a + c.T.len + 1, 0) + CAR_TYPES[id].len / 2;
+    addCar(id, OWN_COLORS[id] || '#ffffff', x, hc.z + CELL / 2 + PARK, Math.PI / 2, 'mine').owner = 'me';
+  }
+  (o.ownedCars || []).forEach(addOwnedCar);
+  // תנועה: רכבים שנוסעים בנתיב הימני ופונים בצמתים
+  const npcs = [];
+  const NPC_TYPES = ['sedan', 'hatch', 'van', 'bus', 'sedan', 'hatch', 'sedan', 'van', 'sedan'];
+  NPC_TYPES.forEach((type, k) => {
+    const vertical = k % 2 === 0, i = 1 + (k * 2) % (NB - 1), along = roadAt(k % NB) + CELL / 2;
+    const d = vertical ? (k % 4 === 0 ? [0, -1] : [0, 1]) : (k % 4 === 1 ? [1, 0] : [-1, 0]);
+    const x = vertical ? roadAt(i) + (-d[1]) * LANE : along, z = vertical ? along : roadAt(i) + d[0] * LANE;
+    const c = addCar(type, CAR_COLORS[(k * 7 + 2) % CAR_COLORS.length], x, z, Math.atan2(d[0], d[1]), 'npc');
+    c.d = d; c.lx = x; c.lz = z; c.wait = 0; npcs.push(c);
+  });
+
+  // ---------- מצב ----------
+  let inCar = null, joy = { x: 0, y: 0 }, keys = new Set(), job = null, inRing = null, bumpT = 0;
+  const others = new Map();
+  function carCorners(c, x = c.x, z = c.z, ry = c.ry){
+    const hl = c.T.len / 2, hw = c.T.w / 2, s = Math.sin(ry), co = Math.cos(ry);
+    return [[hw, hl], [-hw, hl], [hw, -hl], [-hw, -hl], [0, hl], [0, -hl]].map(([a, b]) => [x + a * co + b * s, z - a * s + b * co]);
+  }
+  function inCarBox(c, px, pz, pad = .3){
+    const dx = px - c.x, dz = pz - c.z, s = Math.sin(c.ry), co = Math.cos(c.ry);
+    const lx = dx * co - dz * s, lz = dx * s + dz * co;
+    return Math.abs(lx) < c.T.w / 2 + pad && Math.abs(lz) < c.T.len / 2 + pad;
+  }
+  // אנשים: אני (כשאני הולך), ילדים אחרים, נוסע שמחכה
+  function people(){
+    const out = [];
+    if (!inCar) out.push([avatar.position.x, avatar.position.z]);
+    for (const ot of others.values()) if (!ot.car) out.push([ot.root.position.x, ot.root.position.z]);
+    if (job?.passenger?.visible) out.push([job.passenger.position.x, job.passenger.position.z]);
+    return out;
+  }
+
+  // ---------- מצלמה ----------
+  const cam = new THREE.PerspectiveCamera(45, W / H, .5, 260);
+  const target = V(sp.x, 0, sp.z);
+  let camH = 24, camD = 15;
+  function placeCam(dt = 1){
+    const want = inCar ? [32 + Math.abs(inCar.speed) * .6, 19] : [24, 15];
+    camH += (want[0] - camH) * Math.min(1, dt * 1.5); camD += (want[1] - camD) * Math.min(1, dt * 1.5);
+    const narrow = W / H < 1 ? 1.15 : 1;
+    cam.position.set(target.x, camH * narrow, target.z + camD * narrow); cam.lookAt(target); cam.aspect = W / H; cam.updateProjectionMatrix();
+    sun.position.set(target.x - 14, 30, target.z + 12); sun.target.position.copy(target);
+  }
+  placeCam();
+
+  // ---------- שליטה ----------
+  const onKey = e => {
+    if (host.offsetParent === null || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || !document.getElementById('modal')?.hidden) return;
+    const k = e.key.toLowerCase();
+    const map = { arrowup: 'u', arrowdown: 'd', arrowleft: 'l', arrowright: 'r', w: 'u', s: 'd', a: 'l', d: 'r' };
+    if (map[k]){ e.preventDefault(); if (e.type === 'keydown') keys.add(map[k]); else keys.delete(map[k]); }
+    else if (k === ' ' && e.type === 'keydown'){ e.preventDefault(); action(); }
+    else if (k === 'enter' && e.type === 'keydown'){ e.preventDefault(); o.onChat?.(); }
+  };
+  window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
+  const onBlur = () => keys.clear(); window.addEventListener('blur', onBlur);
+  function moveVec(){
+    let x = joy.x, y = joy.y;
+    if (keys.size){ x = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); const l = Math.hypot(x, y); if (l){ x /= l; y /= l; } }
+    return { x, y };
+  }
+  function msg(t){ if (t) o.onMsg?.(t); }
+
+  // רווח / ✋: נכנסים לרכב הקרוב או יוצאים ממנו
+  function action(){
+    if (inCar){ exitCar(); return; }
+    let best = null, bd = 2.6;
+    for (const c of cars){ if (c.kind === 'npc' || c.taken) continue; const d = Math.hypot(c.x - avatar.position.x, c.z - avatar.position.z) - c.T.len / 2; if (d < bd){ bd = d; best = c; } }
+    if (best){ enterCar(best); return; }
+    msg('תתקרבו לרכב חונה כדי לנסוע בו 🚗');
+  }
+  function enterCar(c){
+    inCar = c; c.kind = c.kind === 'mine' ? 'mine' : 'driven'; c.speed = 0;
+    avatar.visible = !!c.T.open; msg(c.kind === 'mine' ? `🚗 נוסעים ב${c.T.name} שלך!` : `🚗 נוסעים! רווח / ✋ כדי לצאת`);
+  }
+  function exitCar(){
+    const c = inCar; if (Math.abs(c.speed) > 2){ msg('קודם לעצור 🛑'); return; }
+    // יוצאים לצד הרכב שיש בו מקום
+    const s = Math.sin(c.ry), co = Math.cos(c.ry), side = c.T.w / 2 + .7;
+    const opts = [[co, -s], [-co, s], [s, co], [-s, -co]].map(([a, b]) => [c.x + a * side, c.z + b * side]);
+    const spot = opts.find(([x, z]) => !blocked(x, z, .3)) || opts[0];
+    avatar.position.set(spot[0], 0, spot[1]); avatar.rotation.set(0, c.ry, 0); avatar.visible = true;
+    if (c.kind === 'driven') c.kind = 'parked';
+    c.speed = 0; inCar = null; restPose();
+  }
+  function restPose(){ U.legs.forEach(l => l.rotation.set(0, 0, 0)); U.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? 1 : -1) * .32; }); }
+
+  // ---------- הליכה ----------
+  function walk(dt, t, v){
+    const mag = Math.min(1, Math.hypot(v.x, v.y)), dir = V(v.x, 0, -v.y).normalize(), step = 4.6 * mag * dt;
+    const nx = avatar.position.x + dir.x * step, nz = avatar.position.z + dir.z * step;
+    const free = (x, z) => !blocked(x, z, .25) && !cars.some(c => c !== inCar && inCarBox(c, x, z, .15));
+    if (free(nx, avatar.position.z)) avatar.position.x = nx;
+    if (free(avatar.position.x, nz)) avatar.position.z = nz;
+    const ang = Math.atan2(dir.x, dir.z); avatar.rotation.y += angDiff(ang, avatar.rotation.y) * Math.min(1, dt * 14);
+    U.legs.forEach((l, i) => l.rotation.x = Math.sin(t * 13 + i * Math.PI) * .75 * mag);
+    U.arms.forEach((a, i) => { a.rotation.x = Math.sin(t * 13 + i * Math.PI) * .6 * mag; a.rotation.z = (i ? 1 : -1) * .3; });
+    U.body.position.y = Math.abs(Math.sin(t * 13)) * .05 * mag;
+  }
+
+  // ---------- נהיגה ----------
+  // הכיוון של הג'ויסטיק = לאן הרכב נוסע. הרכב מסתובב אליו בהדרגה. אי אפשר לדרוס: עוצרים לפני אנשים
+  function drive(dt, v){
+    const c = inCar, T = c.T, mag = Math.min(1, Math.hypot(v.x, v.y));
+    let want = 0;
+    if (mag > .15){
+      const ang = Math.atan2(v.x, -v.y), da = angDiff(ang, c.ry);
+      const turn = Math.min(1, Math.abs(c.speed) / 4 + .35) * 2.6 * dt;
+      c.ry += Math.max(-turn, Math.min(turn, da));
+      want = Math.abs(da) > 1.9 ? 1.5 : T.max * mag * (1 - Math.min(.7, Math.abs(da) / 2.2));
+    }
+    const acc = want > c.speed ? 9 : 14;
+    c.speed += Math.max(-acc * dt, Math.min(acc * dt, want - c.speed));
+    // אנשים מקדימה: עוצרים
+    const fx = Math.sin(c.ry), fz = Math.cos(c.ry);
+    for (const [px, pz] of people()){
+      const dx = px - c.x, dz = pz - c.z, ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
+      if (ahead > 0 && ahead < T.len / 2 + 1.6 + c.speed * .12 && side < T.w / 2 + .6){ if (c.speed > 1) beepHorn(); c.speed = Math.min(c.speed, 0); }
+    }
+    const nx = c.x + fx * c.speed * dt, nz = c.z + fz * c.speed * dt;
+    const hit = carCorners(c, nx, nz, c.ry).some(([x, z]) => blocked(x, z)) ||
+      cars.some(o2 => o2 !== c && Math.hypot(o2.x - nx, o2.z - nz) < (o2.T.len + T.len) / 2 && carCorners(c, nx, nz, c.ry).some(([x, z]) => inCarBox(o2, x, z, .05)));
+    if (hit){ if (Math.abs(c.speed) > 4 && performance.now() - bumpT > 600){ bumpT = performance.now(); o.onBump?.(); } c.speed = -c.speed * .25; }
+    else { c.x = nx; c.z = nz; }
+    c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.ry;
+    c.g.userData.wheels.forEach(w => w.rotation.x += c.speed * dt * 2.5);
+    avatar.position.set(c.x, 0, c.z); avatar.rotation.y = c.ry;
+    if (T.open){ const seat = c.g.userData.seat; avatar.position.set(c.x - Math.sin(c.ry) * .2, seat.y - HIP + .1, c.z - Math.cos(c.ry) * .2); U.legs.forEach(l => l.rotation.x = -1.2); U.arms.forEach(a => { a.rotation.x = -1.2; a.rotation.z = 0; }); }
+  }
+  let hornT = 0;
+  function beepHorn(){ const n = performance.now(); if (n - hornT > 1200){ hornT = n; o.onHorn?.(); } }
+
+  // ---------- תנועה ----------
+  function stepNpcs(dt){
+    const ppl = people(), movers = [...cars.filter(c => c.kind === 'npc' || c === inCar), ...[...others.values()].filter(x => x.car).map(x => ({ x: x.car.position.x, z: x.car.position.z }))];
+    for (const c of npcs){
+      const [dx, dz] = c.d;
+      // משהו מקדימה בנתיב? מאטים ועוצרים
+      let stop = false;
+      const check = (px, pz, len = 1) => { const ax = px - c.lx, az = pz - c.lz, ahead = ax * dx + az * dz, side = Math.abs(ax * dz - az * dx); return ahead > 0 && ahead < c.T.len / 2 + 2.2 + len && side < 1.6; };
+      for (const [px, pz] of ppl) if (check(px, pz)){ stop = true; break; }
+      if (!stop) for (const m of movers) if (m !== c && check(m.x, m.z, (m.T?.len || 3) / 2)){ stop = true; break; }
+      const want = stop ? 0 : c.T.max * .55;
+      c.speed += Math.max(-12 * dt, Math.min(5 * dt, want - c.speed));
+      const step = c.speed * dt;
+      // צמתים: כשעוברים את מרכז הצומת, בוחרים לאן להמשיך
+      const along = dx ? c.lx : c.lz, next = along + (dx || dz) * step;
+      const idx = Math.round((along + HALF) / CELL), cross = -HALF + idx * CELL;
+      if ((along - cross) * (dx || dz) < 0 && (next - cross) * (dx || dz) >= 0){
+        const i = idx, j = dx ? Math.round((c.lz + HALF) / CELL) : Math.round((c.lx + HALF) / CELL);
+        const ix = dx ? i : j, iz = dx ? j : i;   // הצומת (מספר כביש אנכי, אופקי)
+        const opts = [[dx, dz], [-dz, dx], [dz, -dx]].filter(([a, b]) => { const nx2 = ix + a, nz2 = iz + b; return nx2 >= 0 && nx2 <= NB && nz2 >= 0 && nz2 <= NB; });
+        const pick = opts.length ? (Math.random() < .55 && opts.some(d => d[0] === dx && d[1] === dz) ? [dx, dz] : opts[Math.floor(Math.random() * opts.length)]) : [-dx, -dz];
+        const ax = roadAt(ix), az = roadAt(iz);
+        c.d = pick;
+        if (pick[0]){ c.lx = ax; c.lz = az + pick[0] * LANE; } else { c.lz = az; c.lx = ax + (-pick[1]) * LANE; }
+      } else { c.lx += dx * step; c.lz += dz * step; }
+      // ציור חלק: הרכב "מחליק" לנתיב ולכיוון החדשים
+      c.x += (c.lx - c.x) * Math.min(1, dt * 6); c.z += (c.lz - c.z) * Math.min(1, dt * 6);
+      c.ry += angDiff(Math.atan2(c.d[0], c.d[1]), c.ry) * Math.min(1, dt * 5);
+      c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.ry;
+      c.g.userData.wheels.forEach(w => w.rotation.x += c.speed * dt * 2.5);
+    }
+  }
+
+  // ---------- כניסה לבניינים ----------
+  function checkDoors(){
+    const p = avatar.position; let now = null;
+    for (const d of doors) if (Math.hypot(p.x - d.pos.x, p.z - d.pos.z) < (inCar ? 2.4 : 1.2)){ now = d; break; }
+    if (now && now !== inRing){
+      inRing = now;
+      if (job && job.dest === now.p.id && (!job.needCar || inCar) && job.stage === 'go'){ finishJob(); return; }
+      if (inCar){ if (now.p.kind !== 'job' || !job) msg(`${now.p.icon} ${now.p.name}: צריך לצאת מהרכב כדי להיכנס`); return; }
+      o.onPlace?.(now.p);
+    }
+    if (!now) inRing = null;
+  }
+
+  // ---------- עבודות ----------
+  // שליח: לוקחים חבילה מהדואר ומביאים לבניין אחר. מונית: אוספים נוסע ומסיעים אותו
+  const targets = PLACES.filter(p => p.door && p.kind !== 'home');
+  function startJob(kind){
+    cancelJob();
+    const pool = targets.filter(p => p.id !== (kind === 'delivery' ? 'post' : 'taxi'));
+    const dest = pool[Math.floor(Math.random() * pool.length)];
+    if (kind === 'delivery'){
+      const box = new THREE.Mesh(new THREE.BoxGeometry(.5, .4, .5), new THREE.MeshStandardMaterial({ color: '#a1887f' })); box.castShadow = true; scene.add(box);
+      job = { kind, dest: dest.id, stage: 'go', box, label: `📦 להביא את החבילה ל${dest.icon} ${dest.name}` };
+    } else {
+      const from = pool[Math.floor(Math.random() * pool.length)];
+      let to = pool[Math.floor(Math.random() * pool.length)]; if (to === from) to = pool[(pool.indexOf(from) + 3) % pool.length];
+      const pl = buildAvatar(defaultLook({ id: 'p' + Math.random() }), {}, items); pl.scale.setScalar(S);
+      const pos = doorOf(from).add(doorDir(from).multiplyScalar(1.2)); pl.position.copy(pos); pl.rotation.y = Math.atan2(doorDir(from).x, doorDir(from).z); scene.add(pl);
+      const wave = nameTag('🙋 נוסע', '#fb8c00'); scene.add(wave);
+      job = { kind, from: from.id, dest: to.id, stage: 'pick', passenger: pl, tag: wave, needCar: true, pickPos: pos, label: `🙋 לאסוף נוסע מ${from.icon} ${from.name} (צריך רכב)`, toName: `${to.icon} ${to.name}` };
+    }
+    const m = marker('#ffd54f'); m.scale.setScalar(1.15); scene.add(m); job.ring = m; placeJobRing();
+    o.onJob?.(job.label);
+  }
+  function placeJobRing(){
+    if (!job) return;
+    if (job.stage === 'pick') job.ring.position.set(job.pickPos.x, 0, job.pickPos.z);
+    else job.ring.position.copy(doorOf(PLACES.find(p => p.id === job.dest)));
+  }
+  function cancelJob(){
+    if (!job) return;
+    [job.box, job.passenger, job.tag, job.ring].forEach(x => x && scene.remove(x));
+    job = null; o.onJob?.(null);
+  }
+  function finishJob(){
+    const k = job.kind; cancelJob(); o.onJobDone?.(k);
+  }
+  function stepJob(t){
+    if (!job) return;
+    job.ring.userData.ring.scale.setScalar(1 + Math.sin(t * 5) * .08);
+    if (job.box){ const p = inCar ? inCar.g.position : avatar.position; job.box.position.set(p.x, inCar ? 2.1 : 1.45 + Math.sin(t * 4) * .05, p.z); job.box.rotation.y = t; }
+    if (job.stage === 'pick'){
+      job.tag.position.set(job.passenger.position.x, 1.9, job.passenger.position.z);
+      const tf = .5 / H * 2 * Math.tan(cam.fov * Math.PI / 360); job.tag.scale.set(256 * tf, 64 * tf, 1);
+      job.passenger.userData.arms[1].rotation.z = 2.5 + Math.sin(t * 8) * .3;
+      if (inCar && !inCar.T.open && Math.hypot(inCar.x - job.pickPos.x, inCar.z - job.pickPos.z) < 3.2 && Math.abs(inCar.speed) < 3){
+        job.stage = 'go'; job.passenger.visible = false; job.tag.visible = false; job.label = `🚕 להסיע את הנוסע ל${job.toName}`; placeJobRing(); o.onJob?.(job.label); msg('🙋 הנוסע עלה! סעו ליעד');
+      } else if (inCar?.T.open && Math.hypot(inCar.x - job.pickPos.x, inCar.z - job.pickPos.z) < 3.2) msg('בקטנוע אין מקום לנוסע 🛵. קחו מכונית');
+    }
+    if (job && job.stage === 'go' && job.needCar && !inCar && Math.hypot(avatar.position.x - job.ring.position.x, avatar.position.z - job.ring.position.z) < 1.5) msg('הנוסע צריך להגיע ברכב 🚕');
+  }
+  // חץ במסך שמראה לאן ללכת
+  function hud(){
+    if (!job) return null;
+    const p = inCar ? inCar.g.position : avatar.position, dx = job.ring.position.x - p.x, dz = job.ring.position.z - p.z;
+    return { label: job.label, angle: Math.atan2(dx, -dz), dist: Math.round(Math.hypot(dx, dz)) };
+  }
+
+  // ---------- ילדים אחרים ----------
+  function updateOther(k, info, m){
+    let ot = others.get(k);
+    if (!ot){
+      const root = buildAvatar(info.look, { ...info.worn, pet: undefined, bg: undefined }, items); root.scale.setScalar(S);
+      const tag = nameTag(info.name, info.color); scene.add(root); scene.add(tag);
+      ot = { root, tag, car: null, carType: null, target: null, seen: 0, name: info.name }; others.set(k, ot);
+    }
+    if (ot.name !== info.name){ scene.remove(ot.tag); ot.tag = nameTag(info.name, info.color); scene.add(ot.tag); ot.name = info.name; }
+    const v = m.v && CAR_TYPES[m.v] ? m.v : null;
+    if (v !== ot.carType){
+      if (ot.car) scene.remove(ot.car);
+      ot.car = v ? buildCar(v, m.vc || '#ffffff') : null; ot.carType = v;
+      if (ot.car){ ot.car.position.set(m.p[0], 0, m.p[2]); scene.add(ot.car); }
+      ot.root.visible = !v || !!CAR_TYPES[v].open;
+    }
+    if (!ot.target) ot.root.position.set(m.p[0], m.p[1], m.p[2]);
+    ot.target = m.p; ot.seen = performance.now();
+  }
+  function removeOther(k){ const ot = others.get(k); if (!ot) return; scene.remove(ot.root); scene.remove(ot.tag); if (ot.car) scene.remove(ot.car); others.delete(k); }
+  function stepOthers(now, dt){
+    for (const [k, ot] of others){
+      if (now - ot.seen > 5000){ removeOther(k); continue; }
+      const p = ot.target, r = ot.root, u = r.userData; if (!p) continue;
+      const f = Math.min(1, dt * 10);
+      r.position.x += (p[0] - r.position.x) * f; r.position.y += (p[1] - r.position.y) * f; r.position.z += (p[2] - r.position.z) * f;
+      r.rotation.set(p[3], r.rotation.y + angDiff(p[4], r.rotation.y) * f, p[5], 'YXZ');
+      u.legs[0].rotation.x = p[6]; u.legs[1].rotation.x = p[7];
+      u.arms[0].rotation.x = p[8]; u.arms[0].rotation.z = p[9]; u.arms[1].rotation.x = p[10]; u.arms[1].rotation.z = p[11];
+      u.eyes.scale.y = p[12]; u.body.position.y = p[13];
+      if (ot.car){ ot.car.position.set(r.position.x, 0, r.position.z); ot.car.rotation.y = r.rotation.y; if (CAR_TYPES[ot.carType].open) r.position.y = ot.car.userData.seat.y - HIP + .1; }
+      ot.tag.position.set(r.position.x, (ot.car ? 2.6 : r.position.y + 1.95), r.position.z);
+      const tf = .55 / H * 2 * Math.tan(cam.fov * Math.PI / 360); ot.tag.scale.set(256 * tf, 64 * tf, 1);
+    }
+  }
+  // ---------- בועות דיבור ----------
+  const bubbles = new Map();
+  function say(kid, text){
+    const old = bubbles.get(kid); if (old){ scene.remove(old.s); old.s.material.map.dispose(); old.s.material.dispose(); }
+    const { tx, w, h } = bubbleTex(text);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true, sizeAttenuation: false })); s.renderOrder = 6;
+    s.userData.size = [w, h]; scene.add(s);
+    bubbles.set(kid, { s, t0: performance.now(), dur: Math.min(9000, 3500 + String(text).length * 90) });
+  }
+  function stepBubbles(now){
+    for (const [kid, b] of bubbles){
+      const ot = kid === 'me' ? null : others.get(kid), who = kid === 'me' ? avatar : ot?.root, age = now - b.t0;
+      if (!who || age > b.dur){ scene.remove(b.s); b.s.material.map.dispose(); b.s.material.dispose(); bubbles.delete(kid); continue; }
+      const pop = Math.min(1, age / 180), fade = age > b.dur - 400 ? (b.dur - age) / 400 : 1, [w, h] = b.s.userData.size;
+      const f = .5 / H * 2 * Math.tan(cam.fov * Math.PI / 360) * (.4 + .6 * pop);
+      b.s.scale.set(w * f, h * f, 1); b.s.material.opacity = fade; b.s.center.set(.5, 0);
+      const car = kid === 'me' ? inCar : ot?.car;
+      b.s.position.set(who.position.x, car ? 2.4 : who.position.y + (kid === 'me' ? 1.75 : 2.3), who.position.z);
+    }
+  }
+  function getState(){
+    const a = avatar;
+    const p = [a.position.x, a.position.y, a.position.z, a.rotation.x, a.rotation.y, a.rotation.z, U.legs[0].rotation.x, U.legs[1].rotation.x,
+      U.arms[0].rotation.x, U.arms[0].rotation.z, U.arms[1].rotation.x, U.arms[1].rotation.z, U.eyes.scale.y, U.body.position.y].map(r2);
+    return inCar ? { p, v: inCar.type, vc: inCar.color } : { p };
+  }
+
+  // מתחילים בתוך עיגול של דלת (הבית, או הבניין שממנו חזרנו)? לא נכנסים שוב עד שיוצאים ממנו
+  inRing = doors.find(d => Math.hypot(sp.x - d.pos.x, sp.z - d.pos.z) < 2.4) || null;
+
+  // ---------- לולאה ----------
+  let raf = 0, last = performance.now(), t0 = last, blinkAt = 2, hudT = 0;
+  const ro = new ResizeObserver(() => { W = host.clientWidth || W; H = host.clientHeight || H; renderer.setSize(W, H, false); placeCam(); }); ro.observe(host);
+  function loop(now){
+    raf = requestAnimationFrame(loop);
+    if (!host.isConnected || host.offsetParent === null) return;
+    const dt = Math.min(.05, (now - last) / 1000), t = (now - t0) / 1000; last = now;
+    const mv = moveVec();
+    if (inCar) drive(dt, mv);
+    else if (Math.hypot(mv.x, mv.y) > .08) walk(dt, t, mv);
+    else { U.legs.forEach(l => l.rotation.x *= .8); U.arms.forEach((a, i) => { a.rotation.x *= .8; a.rotation.z = (i ? 1 : -1) * (.32 + Math.sin(t * 2.2) * .03); }); U.body.position.y = Math.sin(t * 2.2) * .02; }
+    if (t > blinkAt){ const k = (t - blinkAt) / .14; U.eyes.scale.y = k < 1 ? 1 - Math.sin(k * Math.PI) * .9 : 1; if (k >= 1) blinkAt = t + 2 + Math.random() * 3; }
+    stepNpcs(dt); stepOthers(now, dt); stepBubbles(now); stepJob(t); checkDoors();
+    doors.forEach(d => d.ring.userData.ring.rotation.z = t * .6);
+    // המצלמה הולכת אחרי הדמות, וברכב מסתכלת קצת קדימה
+    const p = inCar ? inCar.g.position : avatar.position, look = inCar ? inCar.speed * .35 : 0;
+    const fx = p.x + (inCar ? Math.sin(inCar.ry) * look : 0), fz = p.z + (inCar ? Math.cos(inCar.ry) * look : 0) - .5;
+    target.x += (fx - target.x) * Math.min(1, dt * 4); target.z += (fz - target.z) * Math.min(1, dt * 4); placeCam(dt);
+    if (now - hudT > 150){ hudT = now; o.onHud?.(hud()); }
+    renderer.render(scene, cam);
+  }
+  raf = requestAnimationFrame(loop);
+
+  return {
+    setJoy(x, y){ joy.x = x; joy.y = y; },
+    action, startJob, cancelJob, say, getState, updateOther, removeOther,
+    hasOther: k => others.has(k), othersCount: () => others.size,
+    get inCar(){ return !!inCar; }, get job(){ return job; },
+    where(){ const p = inCar ? inCar.g.position : avatar.position; return { x: r2(p.x), z: r2(p.z), ry: r2(inCar ? inCar.ry : avatar.rotation.y) }; },
+    setLook(lk, wn){
+      look = lk; worn = wn;
+      const n = buildAvatar(look, { ...worn, pet: undefined, bg: undefined }, items); n.scale.setScalar(S);
+      n.position.copy(avatar.position); n.rotation.copy(avatar.rotation); n.visible = avatar.visible; scene.remove(avatar); avatar = n; U = n.userData; scene.add(n);
+    },
+    addOwnedCar,
+    dispose(){ window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
+    _debug: { bubbles: () => [...bubbles.keys()], avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
+  };
+}

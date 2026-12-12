@@ -6,10 +6,11 @@ import { lookOf, wornOf } from '../avatar3d/look.js';
 import { avatarEngine, has3d } from '../avatar.js';
 import { say as speak, hebrewVoice } from '../core/speech.js';
 import { isMuted } from '../core/fx.js';
+import { CityUI } from '../city/city-ui.js';
 
 // משפטים מהירים: לחיצה אחת, בלי לכתוב (גם לילדים קטנים)
-const QUICK = ['👋 היי!', '😄 בוא נשחק!', '🏃 תופסת! אתה תופס', '🎢 בוא למגלשה!', '🏠 בוא לבית שלי', '😂 חחח', '👍 כן', '👎 לא', '🙏 תודה', '🎉 יש!', '❤️ אוהב אותך', '👋 ביי!'];
-const EMO = ['😀', '😂', '😍', '😮', '😢', '😡', '👍', '❤️', '⭐', '🎉', '🤩', '😴'];
+export const QUICK = ['👋 היי!', '😄 בוא נשחק!', '🏃 תופסת! אתה תופס', '🎢 בוא למגלשה!', '🏠 בוא לבית שלי', '😂 חחח', '👍 כן', '👎 לא', '🙏 תודה', '🎉 יש!', '❤️ אוהב אותך', '👋 ביי!'];
+export const EMO = ['😀', '😂', '😍', '😮', '😢', '😡', '👍', '❤️', '⭐', '🎉', '🤩', '😴'];
 
 const ROOM_NAMES = { 'room-kids': '🧸 חדר ילדים', 'room-living': '🛋️ סלון', 'room-kitchen': '🍳 מטבח', 'room-bath': '🛁 אמבטיה', 'room-game': '🕹️ חדר משחקים' };
 const SHOP = [['house', '🏠 בית'], ['yard', '🌳 חצר'], ['furni', '🛋️ רהיטים']];
@@ -211,6 +212,16 @@ export const PlaceUI = {
       for (let d = 0; d <= hi - lo && !spot; d++) for (const t of [mid + d, mid - d]) if (!spot && t >= lo && t <= hi && free(side, t)) spot = take(side, t);
       if (spot) break;
     }
+    // שער העיר: רק בעולם שלי
+    if (this.own){
+      let cs = null;
+      for (const side of ['bottom', 'right', 'left', 'top']){
+        const [lo, hi] = RANGE[side], mid = Math.round((lo + hi) / 2);
+        for (let d = 0; d <= hi - lo && !cs; d++) for (const t of [mid - d, mid + d]) if (!cs && t >= lo && t <= hi && free(side, t)) cs = take(side, t);
+        if (cs) break;
+      }
+      if (cs) list.push({ ...cs, kid: '@city', label: '🏙️ לעיר', sub: 'רחובות, חנויות ורכבים', tint: '#e65100' });
+    }
     if (spot) list.push(foreign
       ? { ...spot, kid: '@home', label: '🏠 הביתה', sub: `לעולם של ${me.name}`, friends: true }
       : { ...spot, kid: '@friends', label: '🌍 משפחות חברות', sub: Cloud.friends.families.length ? 'לבקר אצל חברים' : 'הורה יכול לחבר משפחות', friends: true });
@@ -234,6 +245,14 @@ export const PlaceUI = {
     const me = this.me;
     if (id === '@friends'){ const pick = await this.pickFriend(); if (!pick) return false; return this.throughGate(pick); }
     if (id === '@home') id = me.id;
+    if (id === '@city'){
+      beep(800); this.fading = true; this.fadeOut('🏙️ יוצאים לעיר…');
+      await new Promise(r => setTimeout(r, 320));
+      const back = this.back; this.scene?.dispose(); this.scene = null; this.stopPresence();
+      $('pl-fade').classList.remove('on'); this.fading = false; clearTimeout(this.fadeT);
+      CityUI.open(me.id, () => { this.fading = true; this.fadeOut('🏠 חוזרים הביתה…'); show('s-place'); this.open(me.id, null, back, '@city'); });
+      return true;
+    }
     const target = Cloud.anyKid(id); if (!target) return false;
     const toForeign = !Cloud.kid(id);
     // מגיעים לעולם החדש דרך השער שמוביל לעולם שממנו באו: בין משפחות זה שער החברים או "הביתה"

@@ -14,7 +14,7 @@ export const World = {
   onBack: null,
 
   open(players, { cloud, onBack }){
-    this.players = players; this.cloud = cloud; this.onBack = onBack;
+    this.returnTo = null; this.players = players; this.cloud = cloud; this.onBack = onBack;
     this.render(); show('s-world');
   },
   refresh(){ if ($('s-world').classList.contains('active')) this.render(); },
@@ -56,6 +56,14 @@ export const World = {
     $('btn-world-back').onclick = () => { beep(500); this.onBack?.(); };
   },
 
+  // משחק לילד אחד מתוך העיר: בסיום חוזרים לעיר
+  async playSolo(kid, gameId, onDone){
+    const g = GAMES.find(x => x.id === gameId);
+    if (!g || g.soon || (AppSettings.isDisabled(g.id) && !Cloud.isAdmin)) return false;
+    this.players = [{ id: kid.id, name: kid.name, color: kid.color, score: 0 }]; this.cloud = true; this.returnTo = onDone;
+    await this.launch(g); return true;
+  },
+  backTo(){ if (this.returnTo){ const r = this.returnTo; this.returnTo = null; r(); } else { this.render(); show('s-world'); } },
   async launch(g){
     if (g.soon){ beep(300, .08); return; }
     if (this.players.length < (g.minPlayers || 1)){ beep(150, .1, 'sawtooth'); return; }
@@ -63,7 +71,7 @@ export const World = {
     beep(700);
     const ids = this.cloud ? this.players.map(p => p.id).filter(Boolean) : [];
     const stop = ids.length ? await PlayTime.blocked(ids) : null;
-    if (stop) return showTimeout(stop.kid, stop.status, () => { this.render(); show('s-world'); });
+    if (stop) return showTimeout(stop.kid, stop.status, () => this.backTo());
     const mod = await g.load();
     this.game = g;
     this.players.forEach(p => p.score = 0);
@@ -72,7 +80,7 @@ export const World = {
     root.querySelectorAll('[data-exit]').forEach(b => b.onclick = () => { beep(500); this.exit(); });
     setGameExit(() => this.exit());
     // נגמר הזמן באמצע משחק: סוגרים את המשחק ומראים למה
-    if (ids.length) PlayTime.start(ids, (kid, st) => { this.close(); showTimeout(kid, st, () => { this.render(); show('s-world'); }); });
+    if (ids.length) PlayTime.start(ids, (kid, st) => { this.close(); showTimeout(kid, st, () => this.backTo()); });
   },
 
   ctx(g){
@@ -113,7 +121,7 @@ export const World = {
     $('game-root').innerHTML = '';
     if (this.cloud) Cloud.load();
   },
-  exit(){ this.close(); this.render(); show('s-world'); },
+  exit(){ this.close(); this.backTo(); },
 
   scorebar(){
     const bar = $('scorebar'); bar.innerHTML = '';

@@ -1,0 +1,225 @@
+// מסך העיר: יוצאים אליו מהחצר (השער הכתום "🏙️ לעיר"). חנויות, משחקים בבניינים, עבודות קטנות ורכבים.
+// העיר משותפת לכל המשפחות. עם ילדים שאינם מהמשפחה או ממשפחה חברה מדברים רק במשפטים מוכנים ואימוג׳י.
+import { $, show, el, ask, clean } from '../core/ui.js';
+import { beep, fanfare } from '../core/fx.js';
+import { Cloud } from '../cloud.js';
+import { lookOf, wornOf, SLOTS } from '../avatar3d/look.js';
+import { avatarEngine, has3d } from '../avatar.js';
+import { QUICK, EMO } from '../place/place-ui.js';
+import { World } from '../world.js';
+import { isMuted } from '../core/fx.js';
+import { say as speak, hebrewVoice } from '../core/speech.js';
+
+const EMOJI_ONLY = /^[\p{Extended_Pictographic}‍️\s]{1,12}$/u;
+const CAT_NAMES = { hat: '🧢 כובעים', glasses: '🕶️ משקפיים', outfit: '👕 בגדים', back: '🎒 על הגב', shoes: '👟 נעליים', pet: '🐾 חיות', house: '🏠 בית', yard: '🌳 חצר', furni: '🛋️ רהיטים', car: '🚗 רכבים' };
+
+export const CityUI = {
+  kidId: null, scene: null, back: null, spawn: null, info: {}, lastSay: {},
+
+  get me(){ return Cloud.kid(this.kidId); },
+  get touch(){ return window.matchMedia?.('(pointer: coarse)').matches; },
+
+  open(kidId, back){
+    this.kidId = kidId; this.back = back; this.spawn = null;
+    if (window.__kgTestClient) window.__kgCity = this;
+    show('s-city'); this.render(); this.mount();
+  },
+  render(){
+    const k = this.me; if (!k) return;
+    $('ct-coins').textContent = `🪙 ${k.coins || 0}`;
+    $('ct-hint').textContent = this.touch ? 'הולכים עם העיגול. ✋ כדי להיכנס לרכב או לצאת. נכנסים לבניין דרך העיגול שמול הדלת'
+      : 'הולכים ונוהגים עם החיצים. רווח כדי להיכנס לרכב או לצאת, Enter כדי לדבר. נכנסים לבניין דרך העיגול שמול הדלת';
+    const on = this.touch; $('ct-joy').hidden = !on; $('ct-act').hidden = !on;
+  },
+  async mount(){
+    const tok = this.tok = {};
+    this.scene?.dispose(); this.scene = null;
+    await avatarEngine(); if (tok !== this.tok) return;
+    if (!has3d()){ $('ct-stage').replaceChildren(el('p', { class: 'pl-no3d' }, 'המכשיר הזה לא תומך בתלת-ממד 😕')); return; }
+    const { mountCity } = await import('./city.js'); if (tok !== this.tok) return;
+    const me = this.me;
+    this.scene = mountCity($('ct-stage'), {
+      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn,
+      ownedCars: Cloud.items.filter(i => i.category === 'car' && Cloud.owns(me.id, i.id)).map(i => i.id),
+      onPlace: p => this.enter(p), onMsg: t => this.msg(t), onChat: () => this.openChat(),
+      onJob: label => this.jobBar(label), onJobDone: kind => this.jobDone(kind), onHud: h => this.hud(h),
+      onBump: () => beep(140, .08, 'square'), onHorn: () => beep(520, .12, 'square')
+    });
+    this.startPresence();
+    if (window.__kgTestClient) window.__kgCityScene = this.scene;
+  },
+  msg(t){ const m = $('ct-msg'); m.textContent = t; m.classList.add('on'); clearTimeout(this.msgT); this.msgT = setTimeout(() => m.classList.remove('on'), 2800); },
+
+  // ---------- נכנסים לבניין ----------
+  async enter(p){
+    const me = this.me;
+    if (p.kind === 'home'){
+      if (await ask({ title: '🏠 לחזור הביתה?', text: 'חוזרים לעולם שלך, לחצר.', ok: 'הביתה' })) this.leave();
+      return;
+    }
+    if (p.kind === 'shop') return this.openShop(p);
+    if (p.kind === 'game'){
+      const ok = await ask({ title: `${p.icon} ${p.name}`, text: { reading: 'כאן קוראים סיפורים ועונים על שאלות. לשחק?', maze: 'מגדל של מבוכים. לשחק?', memory: 'משחק זיכרון עם קלפים. לשחק?', skyroads: 'נוסעים בחללית בכבישי החלל. לשחק?' }[p.game] || 'לשחק?', ok: '🎮 לשחק' });
+      if (!ok) return;
+      this.spawn = this.scene?.where(); this.stopPresence(); this.scene?.dispose(); this.scene = null;
+      const started = await World.playSolo(me, p.game, () => { show('s-city'); this.render(); this.mount(); });
+      if (!started){ show('s-city'); this.mount(); this.msg('המשחק הזה סגור כרגע'); }
+      return;
+    }
+    if (p.kind === 'job'){
+      const cur = this.scene?.job;
+      const text = p.job === 'delivery' ? 'לוקחים חבילה ומביאים אותה לבניין אחר בעיר. אפשר ברגל או ברכב. 🪙 6 מטבעות על כל משלוח.'
+        : 'אוספים נוסע ומסיעים אותו ליעד. צריך מכונית (לא קטנוע). 🪙 8 מטבעות על כל נסיעה.';
+      const ok = await ask({ title: `${p.icon} ${p.name}`, text: (cur ? 'יש לך כבר עבודה, והיא תתבטל. ' : '') + text + ' (עד 60 מטבעות ביום מעבודות)', ok: 'מתחילים!' });
+      if (ok){ beep(800); this.scene?.startJob(p.job); }
+    }
+  },
+  jobBar(label){ $('ct-job').hidden = !label; $('ct-job-t').textContent = label || ''; },
+  hud(h){
+    $('ct-arrow').hidden = !h;
+    if (h){ $('ct-arrow').firstElementChild.style.transform = `rotate(${h.angle}rad)`; $('ct-dist').textContent = `${h.dist} מ׳`; }
+  },
+  async jobDone(kind){
+    const me = this.me, r = await Cloud.jobDone(me, kind);
+    if (r.error){ this.msg(r.error); return; }
+    if (r.paid > 0){ fanfare(); this.msg(`🎉 כל הכבוד! 🪙 +${r.paid} מטבעות`); this.render(); }
+    else this.msg(r.why === 'cap' ? '🎉 כל הכבוד! היום כבר הרווחתם את כל המטבעות מעבודות. מחר אפשר עוד' : '🎉 כל הכבוד! (קצת מהר מדי, הפעם בלי מטבעות)');
+  },
+
+  // ---------- חנות ----------
+  openShop(p){
+    this.shop = p; this.shopCat = p.cats[0]; this.renderShop(); $('ct-shop').hidden = false;
+  },
+  closeShop(){ $('ct-shop').hidden = true; this.shop = null; },
+  renderShop(){
+    const p = this.shop; if (!p) return;
+    const me = this.me, list = Cloud.items.filter(i => i.category === this.shopCat && i.active !== false);
+    $('ct-shop-t').textContent = `${p.icon} ${p.name} · 🪙 ${me.coins || 0}`;
+    $('ct-shop-tabs').replaceChildren(...(p.cats.length > 1 ? p.cats.map(c => el('button', { class: 'opt tab' + (c === this.shopCat ? ' sel' : ''), onclick: () => { this.shopCat = c; this.renderShop(); } }, CAT_NAMES[c] || c)) : []));
+    const wearable = SLOTS.includes(this.shopCat);
+    $('ct-shop-list').replaceChildren(...list.map(it => {
+      const owned = Cloud.owns(me.id, it.id), worn = wearable && me.avatar?.[this.shopCat] === it.id;
+      const btn = owned
+        ? (wearable ? el('button', { class: worn ? 'ghost' : '', onclick: () => this.wear(it, !worn) }, worn ? 'להוריד' : (this.shopCat === 'pet' ? '🐾 לקחת' : '👕 ללבוש')) : el('span', { class: 'tag' }, it.category === 'car' ? '✔️ בחניה' : '✔️ שלך'))
+        : el('button', { onclick: () => this.buy(it) }, `🪙 ${it.price}`);
+      return el('div', { class: 'ct-item' }, el('div', { class: 'ct-ic' }, it.icon), el('div', { class: 'ct-nm' }, it.name), btn);
+    }));
+  },
+  async buy(it){
+    const me = this.me;
+    if ((me.coins || 0) < it.price){ beep(150, .1, 'sawtooth'); this.msg(`חסרים ${it.price - (me.coins || 0)} מטבעות. אפשר להרוויח בעבודות 📮🚕 ובמשחקים`); return; }
+    const ok = await ask({ title: `לקנות ${it.icon} ${it.name}?`, text: `זה עולה 🪙 ${it.price}. יישאר לך 🪙 ${(me.coins || 0) - it.price}.`, ok: 'קונים!' });
+    if (!ok) return;
+    const err = await Cloud.buy(me, it);
+    if (err){ this.msg(err); return; }
+    fanfare(); this.render();
+    if (it.category === 'car'){ this.scene?.addOwnedCar(it.id); this.msg(`🚗 ה${it.name} מחכה לך בחניה ליד הבית!`); }
+    else if (SLOTS.includes(it.category)) await this.wear(it, true);
+    else this.msg(`${it.icon} ${it.name} מחכה במחסן בעולם שלך`);
+    this.renderShop();
+  },
+  async wear(it, on){
+    const me = this.me, err = await Cloud.equip(me, it.category, on ? it.id : null);
+    if (err){ this.msg(err); return; }
+    beep(800); this.scene?.setLook(lookOf(me), wornOf(me)); this.renderShop();
+  },
+
+  // ---------- ילדים אחרים בעיר ----------
+  startPresence(){
+    clearInterval(this.presT);
+    Cloud.city.join(m => this.onLive(m));
+    let lastKey = '', lastAt = 0, lastInfo = 0;
+    this.presT = setInterval(() => {
+      if (!this.scene || document.hidden || !$('s-city').classList.contains('active')) return;
+      const st = this.scene.getState(), key = JSON.stringify(st), now = Date.now();
+      if (key === lastKey && now - lastAt < 2000) return;
+      lastKey = key; lastAt = now;
+      const me = this.me, msg = { k: me.id, ...st };
+      if (now - lastInfo > 1900){ lastInfo = now; const w = wornOf(me); delete w.bg; msg.i = { n: me.name, c: me.color, lk: lookOf(me), wn: w }; }
+      Cloud.city.send(msg);
+    }, 250);
+  },
+  stopPresence(){ clearInterval(this.presT); this.presT = null; if (this.me) Cloud.city.send({ k: this.me.id, gone: true }); Cloud.city.leave(); },
+  // מי זה: ילד מהמשפחה או ממשפחה חברה (מכירים), או ילד אחר בעיר
+  who(k, i){
+    const known = Cloud.anyKid(k);
+    if (known) return this.info[k] = { name: known.name, color: known.color, look: lookOf(known), worn: wornOf(known), known: true };
+    if (i){
+      const worn = {}; if (i.wn && typeof i.wn === 'object') SLOTS.forEach(s => { if (typeof i.wn[s] === 'string' && i.wn[s].length < 40 && s !== 'bg') worn[s] = i.wn[s]; });
+      this.info[k] = { name: clean(String(i.n || '')).slice(0, 14) || 'ילד', color: /^#[0-9a-f]{6}$/i.test(i.c) ? i.c : '#90a4ae', look: lookOf({ id: k, avatar: { look: i.lk || {} } }), worn, known: false };
+    }
+    return this.info[k];
+  },
+  onLive(m){
+    if (!this.scene || !m || typeof m.k !== 'string' || m.k === this.me?.id) return;
+    if (m.gone){ this.scene.removeOther(m.k); return; }
+    const info = this.who(m.k, m.i); if (!info) return;
+    if (m.say){
+      if (!this.scene.hasOther(m.k)) return;
+      const text = String(m.say).slice(0, 60), now = Date.now();
+      if (now - (this.lastSay[m.k] || 0) < 700) return; this.lastSay[m.k] = now;
+      // ילד שלא מכירים: רק משפטים מוכנים ואימוג׳י
+      if (!info.known && !QUICK.includes(text) && !EMOJI_ONLY.test(text)) return;
+      this.scene.say(m.k, text);
+      if (!isMuted() && hebrewVoice()) speak(`${info.name} אומר: ${text.replace(/\p{Extended_Pictographic}/gu, '')}`, 1);
+      return;
+    }
+    if (!Array.isArray(m.p) || m.p.length !== 14 || !m.p.every(Number.isFinite)) return;
+    this.scene.updateOther(m.k, info, m);
+  },
+
+  // ---------- בועות דיבור ----------
+  openChat(){ $('ct-chat').hidden = false; $('ct-chatbtn').hidden = true; if (!this.touch) setTimeout(() => $('ct-chat-in').focus(), 30); },
+  closeChat(){ $('ct-chat').hidden = true; $('ct-chatbtn').hidden = false; $('ct-chat-in').blur(); },
+  sendSay(text){
+    text = String(text || '').replace(/[<>]/g, '').trim().slice(0, 60);
+    if (!text || !this.scene) return;
+    const now = Date.now(); if (now - (this.mySay || 0) < 700) return; this.mySay = now;
+    beep(700); this.scene.say('me', text); Cloud.city.send({ k: this.me.id, say: text });
+    $('ct-chat-in').value = ''; this.closeChat();
+  },
+
+  leave(){
+    beep(500); this.closeShop(); this.closeChat(); this.exitFull?.();
+    this.stopPresence(); this.scene?.dispose(); this.scene = null;
+    (this.back || (() => {}))();
+  },
+
+  bind(){
+    $('ct-back').onclick = () => this.leave();
+    $('ct-shop-x').onclick = () => { beep(500); this.closeShop(); };
+    $('ct-job-x').onclick = () => { beep(500); this.scene?.cancelJob(); };
+    $('ct-quick').replaceChildren(...QUICK.map(q => el('button', { class: 'pl-q', onclick: () => this.sendSay(q) }, q)));
+    $('ct-emo').replaceChildren(...EMO.map(e => el('button', { class: 'pl-e', onclick: () => this.sendSay(e) }, e)));
+    $('ct-chatbtn').onclick = () => { beep(650); this.openChat(); };
+    $('ct-chat-x').onclick = () => this.closeChat();
+    $('ct-chat-send').onclick = () => this.sendSay($('ct-chat-in').value);
+    $('ct-chat-in').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') this.sendSay($('ct-chat-in').value); if (e.key === 'Escape') this.closeChat(); };
+    // ג'ויסטיק
+    const j = $('ct-joy'), knob = j.querySelector('.knob'); let id = null;
+    const set = e => {
+      const r = j.getBoundingClientRect(), R = r.width / 2;
+      let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R); const l = Math.hypot(dx, dy);
+      if (l > R){ dx *= R / l; dy *= R / l; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`; this.scene?.setJoy(dx / R, -dy / R);
+    };
+    j.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); id = e.pointerId; j.setPointerCapture(id); j.classList.add('on'); set(e); });
+    j.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+    const end = e => { if (e.pointerId !== id) return; id = null; j.classList.remove('on'); knob.style.transform = ''; this.scene?.setJoy(0, 0); };
+    j.addEventListener('pointerup', end); j.addEventListener('pointercancel', end);
+    $('ct-act').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); beep(700); this.scene?.action(); });
+    // מסך מלא
+    const wrap = $('ct-wrap'), fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+    const setFull = on => { wrap.classList.toggle('full', on); document.body.classList.toggle('sk-noscroll', on); $('ct-full').textContent = on ? '✕' : '⛶'; };
+    $('ct-full').onclick = async () => {
+      beep(600);
+      if (wrap.classList.contains('full')){ if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); setFull(false); return; }
+      const req = wrap.requestFullscreen || wrap.webkitRequestFullscreen; if (req){ try{ await req.call(wrap); }catch(e){} }
+      setFull(true);
+    };
+    const onFs = () => { if (!fsEl() && wrap.classList.contains('full')) setFull(false); };
+    document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs);
+    this.exitFull = () => { if (wrap.classList.contains('full')){ if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); setFull(false); } };
+    window.addEventListener('pagehide', () => { if (this.presT) this.stopPresence(); });
+  }
+};
