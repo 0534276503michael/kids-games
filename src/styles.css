@@ -411,3 +411,10 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
 .pl-chat-row{display:flex;gap:6px}
 .pl-chat-row input{flex:1;font-size:1.05em;padding:9px 12px;border-radius:12px;border:none;font-family:inherit;min-width:0}
 #pl-mic.on{background:#ef5350;color:#fff}
+
+/* מעבר רך בין עולמות */
+.pl-fade{position:absolute;inset:0;border-radius:22px;z-index:6;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;
+  background:radial-gradient(circle at 50% 40%,#e9f7ff,#9fd8ff 70%);color:#1d4f73;font-size:1.35rem;font-weight:800;
+  opacity:0;pointer-events:none;transition:opacity .32s ease}
+.pl-fade.on{opacity:1;pointer-events:auto}
+.pl-stagewrap.full .pl-fade{border-radius:0}

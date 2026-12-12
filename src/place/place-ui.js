@@ -24,13 +24,22 @@ export const PlaceUI = {
     this.kidId = ownerId; this.visitor = visitorId; this.back = back; this.area = 'yard'; this.mode = 'play'; this.shopOpen = false; this.visitOpen = false; this.dirty = false;
     this.layout = JSON.parse(JSON.stringify(Cloud.places[ownerId] || {}));
     this.layout.yard = this.layout.yard || []; this.layout.rooms = this.layout.rooms || {};
-    show('s-place'); this.render();
-    // מרעננים מהשרת (סידור ושערים) ובונים מחדש פעם אחת
+    // מעבר בשער: המסך כבר פתוח, אז לא קופצים למעלה, ובונים את העולם פעם אחת בלבד (מאחורי מסך מעבר)
+    const viaGate = this.fading;
+    this.holdMount = viaGate;
+    if (!$('s-place').classList.contains('active')) show('s-place');
+    this.render();
     const token = this.token = {};
-    Promise.all([Cloud.loadPlaces(), Cloud.loadGates()]).then(() => {
+    const before = JSON.stringify([this.layout, this.gates()]);
+    const loaded = Promise.all([Cloud.loadPlaces(), Cloud.loadGates()]);
+    // לא מחכים לנצח לשרת: אחרי 2.5 שניות בונים ממה שיש
+    (viaGate ? Promise.race([loaded, new Promise(r => setTimeout(r, 2500))]) : loaded).then(async () => {
       if (this.token !== token || this.dirty) return;
       this.layout = JSON.parse(JSON.stringify(Cloud.places[ownerId] || { yard: [], rooms: {} })); this.layout.yard ||= []; this.layout.rooms ||= {};
-      this.mount();
+      this.holdMount = false;
+      // בונים מחדש רק אם משהו השתנה (או שעוד לא נבנה)
+      if (!this.scene || JSON.stringify([this.layout, this.gates()]) !== before) await this.mount();
+      if (viaGate) this.fadeIn();
       setTimeout(() => { if (this.token === token) this.fromKid = null; }, 1500);
       // פעם ראשונה בעולם: מספרים על המתנה
       const wk = 'kgPlaceWelcome_' + ownerId;
@@ -59,7 +68,7 @@ export const PlaceUI = {
     $('pl-shopbtn').hidden = !this.own;
     $('pl-visit').hidden = !this.own;
     this.renderTools(); this.renderStore(); this.renderShop();
-    if (!this.scene) this.mount();
+    if (!this.scene && !this.holdMount) this.mount();
   },
   hint(){
     const how = this.touch ? 'הולכים עם העיגול, ✋ כדי לשחק במתקן, 💬 כדי לדבר' : 'הולכים עם החיצים, רווח כדי לשחק במתקן, Enter כדי לדבר';
@@ -194,7 +203,11 @@ export const PlaceUI = {
   async throughGate(id){
     const me = this.me, target = Cloud.kid(id); if (!target) return false;
     const from = this.kidId;
-    const go = () => { beep(800); this.scene?.dispose(); this.scene = null;
+    const go = async () => { beep(800);
+      // מסך מעבר רך: מחשיכים בעדינות, מחליפים עולם מאחוריו, ומאירים כשהעולם החדש מוכן
+      this.fading = true; this.fadeOut(id === me.id ? `🏠 חוזרים הביתה…` : `🌉 עוברים לעולם של ${target.name}…`);
+      await new Promise(r => setTimeout(r, 320));
+      this.scene?.dispose(); this.scene = null;
       if (id === me.id) this.open(me.id, null, this.homeBack || this.back, from);
       else { if (this.own) this.homeBack = this.back; this.open(id, me.id, () => this.open(me.id, null, this.homeBack), from); }
       return true; };
@@ -207,6 +220,15 @@ export const PlaceUI = {
     if (!code){ return false; }
     try{ localStorage.setItem(key, code); }catch(e){}
     return go();
+  },
+  fadeOut(text){
+    const f = $('pl-fade'); f.textContent = text; f.classList.add('on');
+    clearTimeout(this.fadeT); this.fadeT = setTimeout(() => this.fadeIn(), 6000);   // ביטחון: לא נשארים תקועים
+  },
+  fadeIn(){
+    clearTimeout(this.fadeT); this.fading = false;
+    // מחכים שהעולם החדש יצויר לפחות פעמיים, ואז מאירים
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => $('pl-fade').classList.remove('on'))));
   },
   async setCode(){
     const k = this.owner, has = Cloud.gateCodes.has(k.id);
