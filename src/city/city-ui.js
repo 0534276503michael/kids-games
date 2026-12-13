@@ -206,7 +206,7 @@ export const CityUI = {
   async station(n){
     const s = this.quest.step || 0, to = 5 + n;
     if (s < 5){ this.msg('🗿 על האבן חרוטה חידה... אבל קודם צריך להגיע לאי עם מפת המטמון'); return; }
-    if (n === 4 && s === 8) return this.enterWreck();
+    if (n === 4 && s >= 8) return this.enterWreck();
     if (s >= to){ this.msg(n === 4 ? '⚓ את האת כבר לקחתם מהספינה הטרופה 🪏' : `✅ החידה של ${STATION_NAMES[n - 1]} כבר נפתרה`); return; }
     if (s < to - 1){ this.msg(`🔒 קודם צריך לפתור את חידה ${s - 4}, ב${STATION_NAMES[s - 5]}`); return; }
     await this.riddle(to);
@@ -303,7 +303,8 @@ export const CityUI = {
       onFall: () => this.msg('💦 אופס! נפלתם... הקרשים חוזרים, נסו שוב!'),
       onHud: h => { $('ct-floor').textContent = `⚓ ${Math.max(0, Math.min(100, h.h))}%`; },
       onExit: back,
-      onShovel: async () => { const r = await this.advance(9); fanfare(); this.msg(r?.ok ? '🪏 מצאתם את האת של הקפטן! עכשיו לחפור ב-X!' : (r?.error || 'משהו השתבש')); setTimeout(back, 2600); }
+      onShovel: async () => { if ((this.quest.step || 0) >= 9){ fanfare(); this.msg('🏆 כל הכבוד! טיפסתם שוב עד הסיפון!'); setTimeout(back, 2600); return; }
+        const r = await this.advance(9); fanfare(); this.msg(r?.ok ? '🪏 מצאתם את האת של הקפטן! עכשיו לחפור ב-X!' : (r?.error || 'משהו השתבש')); setTimeout(back, 2600); }
     });
     if (window.__kgTestClient) window.__kgCityScene = this.scene;
     this.msg(this.touch ? '⚓ בתוך הספינה! ימינה ושמאלה הולכים, הכפתור הצהוב קופץ. האת למעלה!' : '⚓ בתוך הספינה! ימינה ושמאלה הולכים, רווח או למעלה קופצים. האת למעלה!');
