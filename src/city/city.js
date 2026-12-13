@@ -9,7 +9,7 @@ import { mesh, mat } from '../place/models.js';
 import { buildBip, buildPod, buildCrater, stepCrater, buildPart, fireworks } from './mission.js';
 import { buildPlaza, buildWarehouse, buildSafe, buildPaw } from './heistcity.js';
 import { buildLunaPark, buildTicket } from './lunacity.js';
-import { futurize, buildFutureDecor, stepFutureDecor, hoverize, buildHighwayBridge } from './future.js';
+import { futurize, buildFutureDecor, stepFutureDecor, hoverize, buildHighwayBridge, buildPortal, buildJumpPad } from './future.js';
 import { buildHarbor, buildIsland, buildShip, seaWalk, isWater, onIsland, HARBOR_DOCK, ISLAND_DOCK, ISLAND, STATIONS, DIG } from './sea.js';
 import { NB, HALF, ROAD, LANE, PARK, CELL, PLACES, roadAt, blockCenter, doorOf, doorDir, buildGround, buildBlock, buildCar, CAR_TYPES, CAR_COLORS, marker, helipad, buildHeli } from './models.js';
 
@@ -29,9 +29,10 @@ export function mountCity(host, o){
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const future = o.world === 'future';   // עיר העתיד: אותו מנוע, מראה אחר, בלי המשימות של העיר הישנה
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(future ? '#120a2a' : '#9fd8ff'); scene.fog = new THREE.Fog(future ? '#120a2a' : '#9fd8ff', 70, 140);
-  scene.add(future ? new THREE.HemisphereLight('#b388ff', '#0a1a3a', 1.5) : new THREE.HemisphereLight('#ffffff', '#6a8f3a', 1.6));
-  const sun = new THREE.DirectionalLight(future ? '#b3e5fc' : '#fff3dc', future ? 1.1 : 2.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(future ? '#3a2d7a' : '#9fd8ff'); scene.fog = new THREE.Fog(future ? '#3a2d7a' : '#9fd8ff', 80, 160);
+  scene.add(future ? new THREE.HemisphereLight('#e1d5ff', '#3a4a8a', 2.6) : new THREE.HemisphereLight('#ffffff', '#6a8f3a', 1.6));
+  if (future) scene.add(new THREE.AmbientLight('#b0c4ff', .6));
+  const sun = new THREE.DirectionalLight(future ? '#e0f7ff' : '#fff3dc', future ? 2 : 2.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 90 }); scene.add(sun); scene.add(sun.target);
 
   // ---------- העיר ----------
@@ -62,10 +63,12 @@ export function mountCity(host, o){
   const doors = PLACES.filter(p => p.door).map(p => ({ p, pos: doorOf(p), ring: null }));
   doors.forEach(d => { const m = marker(d.p.kind === 'home' ? '#ff8a65' : d.p.kind === 'game' ? '#ba68c8' : d.p.kind === 'job' ? '#4fc3f7' : '#81c784'); m.position.copy(d.pos); m.scale.setScalar(.8); scene.add(m); d.ring = m; });
   const E = HALF + ROAD / 2 + 3;                // קצה העיר (קצת דשא אחרי הכביש החיצוני)
-  const LUNA = { x0: E, x1: E + 62, z0: -70, z1: -2, gateZ: -36 }; let lunaOpen = false;   // הלונה פארק, מאחורי השער המזרחי
+  const LUNA = { x0: E, x1: E + 62, z0: -70, z1: -2, gateZ: -36 }; let lunaOpen = false;
+  const HWL = 420; let hwOpen = future || (o.spawn?.z ?? 0) < -E;   // הכביש המהיר: אורך הגשר, והאם המחסום פתוח (בעיר העתיד תמיד פתוח - דרך חזרה)   // הלונה פארק, מאחורי השער המזרחי
   // חסום בגובה y: קיר של בניין שגבוה ממני (על גג אפשר ללכת)
   const blocked = (x, z, pad = 0, y = 0) => {
-    if (Math.abs(x) > E || Math.abs(z) > E){ if (!(!future && seaWalk(x, z)) && !(lunaOpen && x > E - 1 && x < LUNA.x1 && z > LUNA.z0 && z < LUNA.z1)) return true; }
+    if (Math.abs(x) > E || Math.abs(z) > E){ if (hwOpen && Math.abs(x) < 5.4 && z < -E + 2 && z > -E - HWL - 4) return false;
+      if (!(!future && seaWalk(x, z)) && !(lunaOpen && x > E - 1 && x < LUNA.x1 && z > LUNA.z0 && z < LUNA.z1)) return true; }
     for (const s of solids) if (Math.abs(x - s.x) < s.hw + pad && Math.abs(z - s.z) < s.hd + pad && (!s.h || s.h > y + .05)) return true;
     return false;
   };
@@ -710,8 +713,58 @@ export function mountCity(host, o){
     fdecor = buildFutureDecor(); scene.add(fdecor.g);
   }
   // ---------- הכביש המהיר: גשר מקצה העיר הצפוני (בשתי הערים) ----------
-  const highway = buildHighwayBridge(E, future); scene.add(highway.g);
+  const highway = buildHighwayBridge(E, future, HWL); scene.add(highway.g);
   spots.push({ kind: 'highway', x: 0, z: -E + 2.4, r: 2 });
+  // התנועה על הגשר (רק בעיר הישנה): שורות של מכוניות שנוסעות מולך (דרומה), בכל שורה נשאר נתיב פנוי
+  const HW_LANES = [-3.4, 0, 3.4], hwCars = []; let hwSeed = 5, hwReturning = !!o.spawnCar && future === false && (o.spawn?.z ?? 0) < -E, hwCrash = 0;
+  const hwRnd = () => (hwSeed = (hwSeed * 9301 + 49297) % 233280) / 233280;
+  const HW_COLORS = ['#ffeb3b', '#4caf50', '#03a9f4', '#9c27b0', '#ff9800', '#eceff1', '#f44336'], HW_TYPES = ['sedan', 'van', 'hatch', 'sedan', 'car-jeep'];
+  function hwRow(z){ const free = Math.floor(hwRnd() * 3), n = hwRnd() < .45 ? 2 : 1, lanes = [0, 1, 2].filter(l => l !== free).sort(() => hwRnd() - .5).slice(0, n);
+    lanes.forEach(l => { let c = hwCars.find(q => !q.g.visible); if (!c){ const g = buildCar(HW_TYPES[hwCars.length % HW_TYPES.length], HW_COLORS[hwCars.length % HW_COLORS.length]); g.rotation.y = 0; scene.add(g); c = { g }; hwCars.push(c); } c.g.visible = true; c.lane = l; c.z = z; c.g.position.set(HW_LANES[l], 0, z); }); }
+  let hwNext = 0;
+  if (!future) for (let z = -E - 40; z > -E - HWL; z -= 34 + hwRnd() * 14) hwRow(z);
+  function stepHighway(dt, now){
+    highway.bar.rotation.z += ((hwOpen ? 1.45 : 0) - highway.bar.rotation.z) * Math.min(1, dt * 3);
+    if (!hwOpen) return;
+    const p = inCar ? inCar.g.position : avatar.position;
+    if (!future){
+      // התנועה זזה דרומה; מי שמגיע לקצה העיר נעלם, ושורות חדשות נולדות בקצה הרחוק
+      hwCars.forEach(c => { if (!c.g.visible) return; c.z += 11 * dt; c.g.position.z = c.z; if (c.z > -E + 2) c.g.visible = false; });
+      hwNext -= 11 * dt; if (hwNext <= 0){ hwNext = 34 + hwRnd() * 14; hwRow(-E - HWL - 6); }
+      if (hwReturning && p.z > -E) hwReturning = false;
+      // התנגשות = חוזרים לתחילת הכביש
+      if (!hwReturning && !hwCrash && p.z < -E - 1) for (const c of hwCars){ if (c.g.visible && Math.abs(c.g.position.x - p.x) < 1.95 && Math.abs(c.z - p.z) < 3.1){
+        hwCrash = now; o.onHighway?.('crash'); if (inCar) inCar.speed = 0; break; } }
+      if (hwCrash && now - hwCrash > 900){ hwCrash = 0;
+        if (inCar){ inCar.x = 0; inCar.z = -E - 3; inCar.ry = Math.PI; inCar.speed = 0; inCar.g.position.set(0, 0, inCar.z); inCar.g.rotation.y = Math.PI; target.set(0, 0, inCar.z); }
+        else { avatar.position.set(0, 0, -E - 3); target.copy(avatar.position); } }
+    }
+    // הגעתם לקצה הגשר: עוברים לעיר השנייה
+    if (p.z < -E - HWL + 6 && !stepHighway.done){ stepHighway.done = true; o.onHighway?.('end', { type: inCar && !inCar.T.heli && !inCar.T.boat ? inCar.type : null }); }
+  }
+  // כשמגיעים מהעיר השנייה: מופיעים בקצה הרחוק של הגשר, ברכב, ונוסעים לתוך העיר
+  if (o.spawnCar && o.spawn){ const c = addCar(o.spawnCar.type || 'sedan', o.spawnCar.color || '#e53935', o.spawn.x, o.spawn.z, o.spawn.ry || 0, 'driven'); if (future) hoverize(c.g); enterCar(c); target.set(c.x, 0, c.z); }
+
+  // ---------- אלמנטים של עתיד (רק בעיר העתיד): שערי טלפורטציה ומשטחי קפיצה ----------
+  const portals = [], jpads = [];
+  if (future){
+    [[{ x: -HALF, z: 0, rot: Math.PI / 2 }, { x: HALF, z: 0, rot: Math.PI / 2 }, '#00e5ff'], [{ x: 0, z: HALF, rot: 0 }, { x: -HALF + 24, z: -HALF, rot: 0 }, '#ff4081']].forEach(([a, b, col]) => {
+      const A = buildPortal(col), B = buildPortal(col); A.position.set(a.x, 0, a.z); A.rotation.y = a.rot; B.position.set(b.x, 0, b.z); B.rotation.y = b.rot; scene.add(A, B);
+      portals.push({ g: A, to: B }, { g: B, to: A }); });
+    for (let i = 0; i < 8; i++){ const bx = i % 4 + 1, bz = Math.floor(i / 4) * 3 + 1; const c2 = blockCenter(Math.min(NB - 1, bx), Math.min(NB - 1, bz)); const pd = buildJumpPad(); pd.position.set(c2.x + 10.6, 0, c2.z + (i % 2 ? 4 : -4)); scene.add(pd); jpads.push(pd); }
+  }
+  let portalCD = 0;
+  function stepFuture(dt, t, now){
+    portals.forEach(pt => { pt.g.userData.disc.rotation.z = t * 2; });
+    jpads.forEach(pd => { pd.userData.arrow.position.y = .8 + Math.abs(Math.sin(t * 3)) * .4; });
+    const p = inCar ? inCar.g.position : avatar.position;
+    if (now > portalCD) for (const pt of portals){ if (Math.hypot(p.x - pt.g.position.x, p.z - pt.g.position.z) < 2.4 && p.y < 4){
+      // יוצאים מהשער השני, קצת פנימה לכיוון מרכז העיר
+      const q = pt.to.position, d = Math.hypot(q.x, q.z) || 1, nx = q.x - q.x / d * 4.5, nz = q.z - q.z / d * 4.5;
+      if (inCar){ inCar.x = nx; inCar.z = nz; inCar.g.position.set(nx, inCar.g.position.y, nz); } else avatar.position.set(nx, avatar.position.y, nz);
+      target.set(nx, 0, nz); portalCD = now + 1500; o.onPortal?.(); break; } }
+    if (!inCar && vy === 0 && !climb) for (const pd of jpads){ if (Math.hypot(avatar.position.x - pd.position.x, avatar.position.z - pd.position.z) < 1 && avatar.position.y < .3){ vy = 15; avatar.position.y += .05; o.onPad?.(); break; } }
+  }
 
   // ---------- חופרים באמת: לוחצים שוב ושוב, כל לחיצה = מכת את. אדמה עפה, הבור מעמיק ותלולית גדלה ----------
   let dig = null; const DIG_N = 8;
@@ -938,7 +991,7 @@ export function mountCity(host, o){
     else if (climb || vy) {}
     else { U.legs.forEach(l => l.rotation.x *= .8); U.arms.forEach((a, i) => { a.rotation.x *= .8; a.rotation.z = (i ? 1 : -1) * (.32 + Math.sin(t * 2.2) * .03); }); U.body.position.y = Math.sin(t * 2.2) * .02; }
     if (t > blinkAt){ const k = (t - blinkAt) / .14; U.eyes.scale.y = k < 1 ? 1 - Math.sin(k * Math.PI) * .9 : 1; if (k >= 1) blinkAt = t + 2 + Math.random() * 3; }
-    stepQuest(t, now); stepClods(dt); stepHeist(t, now); stepLuna(t, dt); if (fdecor) stepFutureDecor(fdecor.anim, t); stepMission(t, now, dt); stepVertical(dt, t); stepNpcs(dt); stepPeds(dt, t, now); stepStars(t); stepOthers(now, dt); stepBubbles(now); stepJob(t); if (avatar.position.y < .3) checkDoors();
+    stepQuest(t, now); stepClods(dt); stepHeist(t, now); stepLuna(t, dt); if (fdecor) stepFutureDecor(fdecor.anim, t); stepHighway(dt, now); if (future) stepFuture(dt, t, now); stepMission(t, now, dt); stepVertical(dt, t); stepNpcs(dt); stepPeds(dt, t, now); stepStars(t); stepOthers(now, dt); stepBubbles(now); stepJob(t); if (avatar.position.y < .3) checkDoors();
     doors.forEach(d => d.ring.userData.ring.rotation.z = t * .6);
     // המצלמה הולכת אחרי הדמות, וברכב מסתכלת קצת קדימה
     const p = inCar ? inCar.g.position : avatar.position, look = inCar ? inCar.speed * .35 : 0;
@@ -966,6 +1019,7 @@ export function mountCity(host, o){
     nearCaptain(){ return !inCar && Math.hypot(avatar.position.x - captain.position.x, avatar.position.z - captain.position.z) < 6; },
     shipAtIsland(){ return Math.hypot(ship.x - ISLAND_DOCK.boatX, ship.z - ISLAND_DOCK.boatZ) < 25; },
     // בעיר העתיד המשימות של העיר הישנה לא פעילות
+    setHighwayOpen(v){ hwOpen = future || !!v; }, HWL,
     ...(future ? { setQuest(){}, setMission(){}, setHeist(){}, setLuna(){}, startTrail(){}, lunaPos: () => null, nearCaptain: () => false } : {}), world: future ? 'future' : 'main', E,
     where(){ const p = inCar ? inCar.g.position : avatar.position; return { x: r2(p.x), z: r2(p.z), ry: r2(inCar ? inCar.ry : avatar.rotation.y) }; },
     setLook(lk, wn){

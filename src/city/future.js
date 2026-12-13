@@ -68,20 +68,42 @@ export function hoverize(carG){
 }
 
 // הכביש המהיר: גשר מקצה העיר הצפוני אל הים, עם שער ושלט
-export function buildHighwayBridge(E, future){
+export function buildHighwayBridge(E, future, L = 220){
   const g = new THREE.Group();
-  const deck = mesh(new THREE.BoxGeometry(12, .6, 220), mat(future ? '#1c2333' : '#455a64'), V(0, -.25, -E - 110)); deck.receiveShadow = true; g.add(deck);
-  for (let z = -E - 8; z > -E - 220; z -= 24) g.add(mesh(new THREE.BoxGeometry(2, 6, 2), mat('#546e7a'), V(0, -3.4, z)));
-  [-6, 6].forEach(x => g.add(mesh(new THREE.BoxGeometry(.3, 1, 220), mat('#b0bec5', { m: .5 }), V(x, .45, -E - 110))));
-  for (let z = -E - 4; z > -E - 220; z -= 8) [-1.7, 1.7].forEach(x => { const l = mesh(new THREE.PlaneGeometry(.18, 4), new THREE.MeshBasicMaterial({ color: '#ffffff' }), V(x, .06, z)); l.rotation.x = -Math.PI / 2; l.castShadow = false; g.add(l); });
+  const deck = mesh(new THREE.BoxGeometry(12, .6, L + 10), mat(future ? '#2b3a5c' : '#455a64', future ? { e: '#1a237e', ei: .3 } : {}), V(0, -.25, -E - L / 2 - 5)); deck.receiveShadow = true; g.add(deck);
+  for (let z = -E - 8; z > -E - L - 8; z -= 24) g.add(mesh(new THREE.BoxGeometry(2, 6, 2), mat('#546e7a'), V(0, -3.4, z)));
+  [-6, 6].forEach(x => g.add(mesh(new THREE.BoxGeometry(.3, 1, L + 10), future ? new THREE.MeshBasicMaterial({ color: '#00e5ff' }) : mat('#b0bec5', { m: .5 }), V(x, .45, -E - L / 2 - 5))));
+  for (let z = -E - 4; z > -E - L - 8; z -= 8) [-1.7, 1.7].forEach(x => { const l = mesh(new THREE.PlaneGeometry(.18, 4), new THREE.MeshBasicMaterial({ color: '#ffffff' }), V(x, .06, z)); l.rotation.x = -Math.PI / 2; l.castShadow = false; g.add(l); });
   // שער אגרה עם מחסום
   [-6.4, 6.4].forEach(x => g.add(mesh(new THREE.BoxGeometry(.6, 5, .6), mat('#37474f'), V(x, 2.5, -E + .5))));
   g.add(mesh(new THREE.BoxGeometry(13.4, .8, .8), mat(future ? '#00e5ff' : '#1565c0', future ? { e: '#00e5ff', ei: .6 } : {}), V(0, 5, -E + .5)));
   const bar = new THREE.Group(); bar.position.set(-5.8, 1.1, -E + .2); g.add(bar);
   for (let i = 0; i < 6; i++) bar.add(mesh(new THREE.BoxGeometry(2, .25, .15), mat(i % 2 ? '#ffffff' : '#e53935'), V(1 + i * 2, 0, 0)));
   const c = document.createElement('canvas'); c.width = 400; c.height = 90; const x = c.getContext('2d'); x.fillStyle = '#0d47a1'; x.fillRect(0, 0, 400, 90); x.fillStyle = '#ffffff'; x.font = 'bold 40px Rubik, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(future ? '🏙️ חזרה לעיר הישנה' : '🛣️ כביש מהיר · עיר העתיד', 200, 47);
+  x.fillText(future ? '🛣️ לעיר הישנה ⬆️' : '🛣️ כביש מהיר · עיר העתיד ⬆️', 200, 47);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const s = mesh(new THREE.PlaneGeometry(9, 2), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }), V(0, 6.6, -E + .5)); s.castShadow = false; g.add(s);
   return { g, bar };
+}
+
+// שער טלפורטציה: טבעת ניאון עם מערבולת. pair = צבע
+export function buildPortal(color){
+  const g = new THREE.Group();
+  const ring = mesh(new THREE.TorusGeometry(3.2, .35, 12, 40), new THREE.MeshBasicMaterial({ color }), V(0, 3.4, 0)); g.add(ring);
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  for (let i = 0; i < 6; i++){ x.strokeStyle = color; x.globalAlpha = .5; x.lineWidth = 6; x.beginPath(); x.arc(64, 64, 10 + i * 9, i, i + 4); x.stroke(); }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const disc = mesh(new THREE.CircleGeometry(3, 32), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: .75, side: THREE.DoubleSide, depthWrite: false }), V(0, 3.4, 0)); disc.castShadow = false; g.add(disc);
+  [-3.4, 3.4].forEach(z => g.add(mesh(new THREE.BoxGeometry(.6, .5, .6), mat('#263238', { m: .8 }), V(0, .25, z))));
+  const L = new THREE.PointLight(color, 10, 12, 1.5); L.position.y = 3.4; g.add(L);
+  g.userData = { disc, ring };
+  return g;
+}
+export function buildJumpPad(){
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(1, 1.1, .15, 24), mat('#263238', { m: .7 }), V(0, .08, 0)));
+  const top = mesh(new THREE.CircleGeometry(.85, 24), new THREE.MeshBasicMaterial({ color: '#76ff03' }), V(0, .17, 0)); top.rotation.x = -Math.PI / 2; top.castShadow = false; g.add(top);
+  const arrow = mesh(new THREE.ConeGeometry(.35, .6, 3), new THREE.MeshBasicMaterial({ color: '#ccff90' }), V(0, .8, 0)); g.add(arrow);
+  g.userData = { top, arrow };
+  return g;
 }

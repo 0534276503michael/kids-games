@@ -145,7 +145,7 @@ export const CityUI = {
     const { mountCity } = await import('./city.js'); if (tok !== this.tok) return;
     const me = this.me;
     this.scene = mountCity($('ct-stage'), {
-      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn, startCar: this.spawn ? null : this.startCar, familyColor: me.color, shipIsland: !!this.shipIsland, world: this.world,
+      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn, startCar: this.spawn ? null : this.startCar, familyColor: me.color, shipIsland: !!this.shipIsland, world: this.world, spawnCar: this.spawnCar || null, onHighway: (k, info) => this.highwayEvent(k, info), onPortal: () => { beep(400, .1); setTimeout(() => beep(1200, .15), 100); this.msg('🌀 ווווש! שער טלפורטציה'); }, onPad: () => { beep(500, .05); setTimeout(() => beep(1000, .1), 60); },
       ownedCars: Cloud.items.filter(i => i.category === 'car' && Cloud.owns(me.id, i.id)).map(i => i.id),
       onPlace: p => this.enter(p), onEnterApt: e => this.enterApt(e), onMsg: t => this.msg(t), onChat: () => this.openChat(),
       onJob: label => this.jobBar(label), onJobDone: kind => this.jobDone(kind), onHud: h => this.hud(h),
@@ -158,7 +158,7 @@ export const CityUI = {
     });
     this.startPresence();
     if (this.resumeJob){ this.scene.startJob(this.resumeJob.kind, this.resumeJob); this.resumeJob = null; }
-    this.shipIsland = false;
+    this.shipIsland = false; this.spawnCar = null;
     if (window.__kgTestClient) window.__kgCityScene = this.scene;
     this.starsChip(); this.questChip();
   },
@@ -376,18 +376,30 @@ export const CityUI = {
   },
 
   // ---------- הכביש המהיר לעיר העתיד ----------
+  allDone(){ return !!(this.quest?.treasure_at && this.mission?.done_at && this.heist?.done_at && this.luna?.done_at); },
   async highwayGate(){
-    if (this.world === 'future'){
-      const ok = await ask({ title: '🛣️ הכביש המהיר', text: 'לנסוע בחזרה לעיר הישנה? 🏙️', ok: '🚗 לנסוע' }); if (ok) this.enterHighway(false); return;
-    }
+    if (this.world === 'future'){ this.once('hw-back', '🛣️ נוסעים צפונה על הגשר, עד הסוף, כדי לחזור לעיר הישנה'); return; }
     const list = [['🏴‍☠️ אי המטמון', !!this.quest?.treasure_at], ['🚀 החללית של בִּיפּ', !!this.mission?.done_at], ['👑 הכתר של העיר', !!this.heist?.done_at], ['🎡 הלונה פארק', !!this.luna?.done_at]];
     if (list.some(([, d]) => !d)){
       beep(200, .3, 'square');
       await ask({ title: '🚧 הכביש המהיר סגור', text: 'המחסום נפתח רק למי שהשלים את כל המשימות של העיר:\n\n' + list.map(([n, d]) => `${d ? '✅' : '⬜'} ${n}`).join('\n'), ok: '👍 הבנתי' });
       return;
     }
-    const ok = await ask({ title: '🛣️ הכביש המהיר לעיר העתיד', text: 'גשר ארוך מעל הים, 3 נתיבים... וכל המכוניות באות מולכם! 😱\n\nימינה ושמאלה עוברים נתיב. כל התנגשות מחזירה לתחילת הכביש. מי שמגיע לסוף, מגיע לעיר העתיד! 🚀', ok: '🚗 יוצאים לדרך!' });
-    if (ok) this.enterHighway(true);
+    const now = Date.now(); if (now - (this.hwMsgT || 0) < 20000) return; this.hwMsgT = now;
+    this.msg('🛣️ המחסום פתוח! נוסעים צפונה על הגשר לעיר העתיד. זהירות: כל המכוניות באות מולכם, וכל התנגשות מחזירה להתחלה!');
+  },
+  highwayEvent(k, info){
+    if (k === 'crash'){ beep(120, .5, 'sawtooth'); setTimeout(() => beep(90, .4, 'square'), 150); this.msg('💥 בום! חוזרים לתחילת הכביש'); return; }
+    if (k !== 'end' || this.inside) return;
+    const go = this.world !== 'future', E = this.scene?.E ?? 79.5, L = this.scene?.HWL ?? 420;
+    fanfare();
+    this.stopPresence(); this.closeChat(); this.toggleMap(false);
+    this.scene?.dispose(); this.scene = null;
+    this.world = go ? 'future' : 'main'; Cloud.city.world = this.world;
+    this.spawn = { x: 0, z: -E - L + 16, ry: 0 };
+    this.spawnCar = info?.type ? { type: info.type, color: this.me?.color || '#e53935' } : null;
+    this.render(); this.mount();
+    setTimeout(() => this.msg(go ? '🚀 ברוכים הבאים לעיר העתיד! שערים זוהרים, משטחי קפיצה... תחקרו! (בקרוב גם משימות)' : '🏙️ חזרתם לעיר הישנה'), 900);
   },
   async enterHighway(go){
     if (this.inside) return;
@@ -774,6 +786,7 @@ export const CityUI = {
       if (k === 'heli') this.once('heli', this.touch ? '🚁 מסוק! לחצו על הכפתור כדי לעלות' : '🚁 מסוק! רווח כדי לעלות');
       if (k === 'car') this.once('car', this.touch ? '🚗 לחצו על הכפתור כדי להיכנס לרכב' : '🚗 רווח: להיכנס לרכב'); }
     this.detector(); this.trailHud();
+    this.scene?.setHighwayOpen?.(this.allDone());
     if (this.scene?.setCompassTarget){ const tg = this.lunaTarget(); if ((tg && tg.label) !== this.cTgL){ this.cTgL = tg && tg.label; this.scene.setCompassTarget(tg); } }
     if (this.scene?.chase) this.once('island-cam', this.joyOn ? '🏝️ באי המצלמה מאחוריכם: העיגול למעלה = קדימה, לצדדים = מסתובבים' : '🏝️ באי המצלמה מאחוריכם: למעלה = קדימה, ימינה ושמאלה = מסתובבים');
     let cp = h?.compass;
