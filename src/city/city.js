@@ -329,6 +329,14 @@ export function mountCity(host, o){
       c.x += best.dx * best.d; c.z += best.dz * best.d;
     }
   }
+  // רכב תקוע בין קיר לרכב (לא זז ולא מסתובב): מזיזים אותו קצת למקום שאפשר גם להסתובב בו
+  function unwedge(c){
+    for (let d = .3; d <= 3.6; d += .3) for (let k = 0; k < 16; k++){
+      const a = k / 16 * Math.PI * 2, x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d;
+      if (!carBlocked(c, x, z, c.ry) && !carBlocked(c, x, z, c.ry + .5) && !carBlocked(c, x, z, c.ry - .5)){ c.x = x; c.z = z; return true; }
+    }
+    return false;
+  }
   function drive(dt, v){
     const c = inCar, T = c.T, mag = Math.min(1, Math.hypot(v.x, v.y));
     if (mag <= .15) c.revT = 0;
@@ -363,6 +371,10 @@ export function mountCity(host, o){
       c.speed = -c.speed * .25; if (want > 0 && mag > .15) c.revT = .6;
       unstickCar(c);
     } else { c.x = nx; c.z = nz; }
+    // רוצים לזוז אבל הרכב לא זז ולא מסתובב יותר מחצי שנייה: משחררים אותו
+    if (mag > .15 && Math.hypot(c.x - (c.px ?? c.x), c.z - (c.pz ?? c.z)) < .002 && Math.abs(c.ry - (c.pry ?? c.ry)) < .002){ c.stuckT = (c.stuckT || 0) + dt; if (c.stuckT > .5){ c.stuckT = 0; unwedge(c); } }
+    else c.stuckT = 0;
+    c.px = c.x; c.pz = c.z; c.pry = c.ry;
     c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.ry;
     c.g.userData.wheels.forEach(w => w.rotation.x += c.speed * dt * 2.5);
     avatar.position.set(c.x, 0, c.z); avatar.rotation.y = c.ry;
