@@ -24,6 +24,18 @@ const RIDDLES = {
   9: { who: '⚓ הספינה הטרופה', q: 'יש לי ידיים אבל אני לא יכול למחוא כפיים. יש לי פנים אבל אין לי אף. מה אני?', hint: 'רמז: אני תלוי על הקיר ומראה לכם מה השעה.', ok: '🗺️ כל החידות נפתרו! על המפה הופיע X. חפרו שם!' }
 };
 const STATION_NAMES = ['סלע הגולגולת 💀', 'הבאר העתיקה 🪣', 'הטוטם 🗿', 'הספינה הטרופה ⚓'];
+
+// מה כתוב בפתקים שבתיק (רק מה שכבר גילו)
+function bagNotes(s, found){
+  const n = [];
+  if (s >= 1) n.push('🏴‍☠️ הקפטן: "קברתי אוצר של 1000 מטבעות באי רחוק, בים הצפון-מערבי. את המפה החבאתי באחד מבנייני העיר."');
+  if (s >= 2) n.push('🏴‍☠️ הקפטן: "המפה בבניין 43, בקומה העליונה, בסוף המסדרון ליד החלון."');
+  if (s >= 3) n.push('🗺️ על המפה כתוב: "המפתחות על הגג של הבניין הכי גבוה בעיר. אין שם סולם..."');
+  if (s >= 3) n.push('🗺️ על המפה כתוב: "הספינה עוגנת במפרץ, בפינה הצפון-מערבית. מפליגים צפון-מערב עד האי."');
+  if (s >= 5) n.push('🏝️ באי יש ארבע תחנות, ופותרים אותן לפי הסדר: 💀 ← 🪣 ← 🗿 ← ⚓');
+  if (s >= 9) n.push(found ? '🏆 מצאתי את המטמון של הקפטן!' : '❌ על המפה הופיע X. צריך לחפור שם!');
+  return n;
+}
 export function questGoal(q){
   const s = q?.step || 0;
   if (s === 0) return '';
@@ -119,9 +131,10 @@ export const CityUI = {
   },
 
   // ---------- משימת אי המטמון ----------
+  // 🎒 התיק: תמיד בפינה. מהבהב כשנכנס אליו משהו חדש
   questChip(){
-    const s = this.quest?.step || 0;
-    $('ct-quest').hidden = !s || !!this.inside;
+    const s = this.quest?.step || 0, seen = +(localStorage.getItem('kgBag_' + this.kidId) || 0);
+    $('ct-quest').hidden = false; $('ct-quest').classList.toggle('new', s > seen);
   },
   async advance(to, answer){
     const r = await Cloud.questStep(this.me, to, answer);
@@ -183,9 +196,22 @@ export const CityUI = {
   },
   openQuest(){
     beep(650);
-    const s = this.quest.step || 0;
-    $('ct-qtext').textContent = questGoal(this.quest);
-    $('ct-qmap').hidden = s < 3;
+    const s = this.quest.step || 0, found = !!this.quest.treasure_at;
+    try{ localStorage.setItem('kgBag_' + this.kidId, String(s)); }catch(e){} this.questChip();
+    const goal = questGoal(this.quest);
+    $('ct-qtext').textContent = goal ? `🎯 עכשיו: ${goal}` : '';
+    // החפצים שבתיק
+    const st = this.scene?.starsInfo?.();
+    const items = [
+      s >= 3 && { icon: '🗺️', name: 'מפת המטמון', fn: () => this.showMap() },
+      s >= 4 && { icon: '🔑', name: 'מפתחות הספינה' },
+      found && { icon: '🏆', name: 'מטבע זהב מהאוצר' },
+      st && { icon: '⭐', name: `כוכבי היום ${st.got}/${st.total}` },
+      { icon: '🪙', name: `${this.me?.coins || 0} מטבעות` }
+    ].filter(Boolean);
+    $('ct-bag').replaceChildren(...items.map(it => el(it.fn ? 'button' : 'div', { class: 'ct-bagit' + (it.fn ? ' click' : ''), ...(it.fn ? { onclick: () => { beep(700); it.fn(); } } : {}) }, el('span', { class: 'ic' }, it.icon), el('span', {}, it.name))));
+    const notes = bagNotes(s, found);
+    $('ct-notes').replaceChildren(...(notes.length ? [el('b', {}, '📝 פתקים'), ...notes.map(t => el('p', {}, t))] : [el('p', { class: 'muted' }, 'עוד אין כאן פתקים... אולי כדאי לדבר עם אנשים בעיר 👀')]));
     $('ct-qbox').hidden = false;
   },
   showMap(){
@@ -395,7 +421,6 @@ export const CityUI = {
     $('ct-map').onclick = () => this.toggleMap();
     $('ct-quest').onclick = () => this.openQuest();
     $('ct-qclose').onclick = () => { $('ct-qbox').hidden = true; };
-    $('ct-qmap').onclick = () => this.showMap();
     $('ct-tmap').onclick = () => { $('ct-tmap').hidden = true; };
     $('ct-horn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.scene?.horn(); });
     $('ct-mapbox').onclick = () => this.toggleMap(false);

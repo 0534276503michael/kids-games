@@ -244,8 +244,13 @@
     <button class="pl-full" id="ct-full" aria-label="מסך מלא">⛶</button>
     <button class="ct-home" id="ct-map" aria-label="מפה">🗺️ מפה</button>
     <div class="ct-stars" id="ct-stars"></div>
-    <button class="ct-questbtn" id="ct-quest" hidden aria-label="המשימה">📜</button>
-    <div class="ct-qbox" id="ct-qbox" hidden><b>🏴‍☠️ משימת אי המטמון</b><p id="ct-qtext"></p><div class="row"><button id="ct-qmap">🗺️ המפה</button><button class="ghost" id="ct-qclose">סגירה</button></div></div>
+    <button class="ct-questbtn" id="ct-quest" aria-label="התיק שלי">🎒</button>
+    <div class="ct-qbox" id="ct-qbox" hidden>
+      <div class="pl-chat-top"><b>🎒 התיק שלי</b><button class="ghost xbtn" id="ct-qclose" aria-label="סגירה">✕</button></div>
+      <p id="ct-qtext" class="ct-goal"></p>
+      <div class="ct-bag" id="ct-bag"></div>
+      <div id="ct-notes" class="ct-notes"></div>
+    </div>
     <div class="ct-tmap" id="ct-tmap" hidden><canvas id="ct-tmapc" width="380" height="420"></canvas><small>לגעת כדי לסגור</small></div>
     <div class="ct-stars ct-floor" id="ct-floor" hidden></div>
     <button class="ct-horn" id="ct-horn" hidden aria-label="צופר">📯</button>
