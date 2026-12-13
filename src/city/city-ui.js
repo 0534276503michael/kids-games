@@ -109,7 +109,8 @@ export const CityUI = {
       onBump: () => beep(140, .08, 'square'), onHorn: () => { beep(440, .18, 'square'); setTimeout(() => beep(440, .18, 'square'), 220); },
       onJump: () => beep(620, .06), onPara: () => this.once('para', '☂️ המטרייה נפתחה! אפשר לרחף ולכוון'), onRoof: () => this.once('roof', '🏙️ על הגג! אפשר לקפוץ ולרחף למטה עם מטרייה'),
       stars: { seed: this.today(), got: this.starsGot() }, onStar: id => this.star(id),
-      quest: this.quest, onQuest: k => this.questEvent(k), mission: this.mission, onMission: id => this.missionPart(id)
+      quest: this.quest, onQuest: k => this.questEvent(k), mission: this.mission, onMission: id => this.missionPart(id),
+      hints: () => this.hints(), onSkip: () => this.capSkip?.()
     });
     this.startPresence();
     if (this.resumeJob){ this.scene.startJob(this.resumeJob.kind, this.resumeJob); this.resumeJob = null; }
@@ -179,11 +180,19 @@ export const CityUI = {
     const now = Date.now(); if (now - (this.parrotT || 0) < 15000) return; this.parrotT = now;
     this.scene?.captainSay?.('🦜 קראאא! אהוי! אהוי!'); beep(1300, .05, 'square'); setTimeout(() => beep(1600, .05, 'square'), 120);
   },
+  // רמזים מהולכי רגל: רק למשימה שעוד לא התחילה, וכשאין משימה אחרת באמצע
+  hints(){
+    const q = this.quest?.step || 0, m = this.mission?.step || 0, qOn = q > 0 && !this.quest?.treasure_at, mOn = m > 0 && !this.mission?.done_at;
+    return { pirate: q === 0 && !mOn, bip: m === 0 && !qOn };
+  },
+  // הקפטן מדבר: הדמות לא זזה עד שהוא מסיים. הכפתור הצהוב / רווח מדלגים לבועה הבאה
   capTalk(lines){
-    clearTimeout(this.capT); const seq = [...lines];
-    const next = () => { const t = seq.shift(); if (!t || !this.scene?.captainSay) return; this.scene.captainSay(t);
+    clearTimeout(this.capT); const seq = [...lines]; window.speechSynthesis?.cancel?.();
+    this.scene?.freeze?.(true);
+    const next = () => { clearTimeout(this.capT); const t = seq.shift(); if (!t || !this.scene?.captainSay){ this.capSkip = null; this.scene?.freeze?.(false); return; } this.scene.captainSay(t);
       if (!isMuted() && hebrewVoice()) speak(t.replace(/\p{Extended_Pictographic}/gu, ''), .95);
       this.capT = setTimeout(next, Math.min(9000, 3500 + t.length * 90) + 300); };
+    this.capSkip = () => { window.speechSynthesis?.cancel?.(); beep(800, .04); next(); };
     next();
   },
   async captainHear(text){
@@ -429,6 +438,8 @@ export const CityUI = {
       if (k === 'heli') this.once('heli', this.touch ? '🚁 מסוק! לחצו על הכפתור כדי לעלות' : '🚁 מסוק! רווח כדי לעלות');
       if (k === 'car') this.once('car', this.touch ? '🚗 לחצו על הכפתור כדי להיכנס לרכב' : '🚗 רווח: להיכנס לרכב'); }
     this.detector();
+    const cp = h?.compass; $('ct-compass').hidden = !cp;
+    if (cp){ $('ct-needle').style.transform = `rotate(${h.angle}rad)`; $('ct-cto').textContent = h.to === 'harbor' ? '⚓ הנמל' : '🏝️ האי'; $('ct-cdist').textContent = h.dist < 25 ? 'כמעט שם!' : `${h.dist} מ׳`; h = null; }
     $('ct-arrow').hidden = !h;
     if (h){ $('ct-arrow').firstElementChild.style.transform = `rotate(${h.angle}rad)`; $('ct-dist').textContent = `${h.dist} מ׳`; }
   },

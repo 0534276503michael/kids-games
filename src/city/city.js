@@ -201,7 +201,9 @@ export function mountCity(host, o){
   };
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
   const onBlur = () => keys.clear(); window.addEventListener('blur', onBlur);
+  let frozen = false;
   function moveVec(){
+    if (frozen) return { x: 0, y: 0 };
     let x = joy.x, y = joy.y;
     if (keys.size){ x = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); const l = Math.hypot(x, y); if (l){ x /= l; y /= l; } }
     return { x, y };
@@ -210,6 +212,7 @@ export function mountCity(host, o){
 
   // רווח / ✋: נכנסים לרכב הקרוב או יוצאים ממנו
   function action(){
+    if (frozen){ o.onSkip?.(); return; }
     if (inCar){ exitCar(); return; }
     const best = nearCar();
     if (best){ enterCar(best); return; }
@@ -221,7 +224,7 @@ export function mountCity(host, o){
   function enterCar(c){
     if (c.T.boat && questStep < 4){ msg('🔒 הספינה נעולה. צריך את המפתחות שלה 🔑'); o.onShipLocked?.(); return; }
     if (c.T.heli){ inCar = c; c.speed = 0; c.target = CRUISE; c.landing = null; avatar.visible = false; o.onHeli?.(); msg('🚁 ממריאים! אפשר לנחות רק במנחתי מסוקים (H) על הגגות. ✋ / רווח מעל מנחת כדי לנחות'); return; }
-    if (c.T.boat){ inCar = c; c.speed = 0; avatar.visible = false; msg('⛵ מפליגים! שוטו לצפון-מערב, עד האי. ✋ / רווח ליד רציף כדי לרדת'); return; }
+    if (c.T.boat){ inCar = c; c.speed = 0; avatar.visible = false; c.dest = Math.hypot(c.x - ISLAND_DOCK.x, c.z - ISLAND_DOCK.z) < Math.hypot(c.x - HARBOR_DOCK.x, c.z - HARBOR_DOCK.z) ? 'harbor' : 'island'; msg('⛵ מפליגים! שוטו לצפון-מערב, עד האי. ✋ / רווח ליד רציף כדי לרדת'); return; }
     inCar = c; c.kind = c.kind === 'mine' ? 'mine' : 'driven'; c.speed = 0;
     avatar.visible = !!c.T.open; msg(c.kind === 'mine' ? `🚗 נוסעים ב${c.T.name} שלך!` : `🚗 נוסעים! רווח / ✋ כדי לצאת`);
   }
@@ -358,7 +361,10 @@ export function mountCity(host, o){
       if (near && !pd.greetUntil && now - (pd.greetEnd || 0) > 8000) pd.greetUntil = now + 1500;
       if (pd.greetUntil && now > pd.greetUntil){ pd.greetUntil = 0; pd.greetEnd = now; }
       if (pd.greetUntil){ r.rotation.y += angDiff(Math.atan2(me.x - r.position.x, me.z - r.position.z), r.rotation.y) * Math.min(1, dt * 6); U2.arms[1].rotation.z = 2.5 + Math.sin(t * 9) * .35; U2.legs.forEach(l => l.rotation.x *= .8);
-        if (now - pd.said > 9000){ pd.said = now; say(pd, ['👋 שלום!', '😊 היי!', '🌞 יום יפה!', '👋 מה נשמע?', '🏴‍☠️ שמעתי שיש קפטן זקן בנמל, עם סיפור על אוצר...', '⚓ הלכת פעם למפרץ? בפינה הצפון-מערבית', '🌠 ראית מה נפל מהשמיים לגן הגדול?!', '👽 אומרים שבגן הגדול יש משהו שמצפצף...'][Math.floor(Math.random() * 8)]); } continue; }
+        if (now - pd.said > 9000){ pd.said = now; const h = o.hints?.() || {}, lines = ['👋 שלום!', '😊 היי!', '🌞 יום יפה!', '👋 מה נשמע?',
+          ...(h.pirate ? ['🏴‍☠️ שמעתי שיש קפטן זקן בנמל, עם סיפור על אוצר...', '⚓ הלכת פעם למפרץ? בפינה הצפון-מערבית'] : []),
+          ...(h.bip ? ['🌠 ראית מה נפל מהשמיים לגן הגדול?!', '👽 אומרים שבגן הגדול יש משהו שמצפצף...'] : [])];
+        say(pd, lines[Math.floor(Math.random() * lines.length)]); } continue; }
       U2.arms[1].rotation.z = .32;
       if (stop) continue;
       const [tx, tz] = pd.path[pd.k], dx = tx - r.position.x, dz = tz - r.position.z, d = Math.hypot(dx, dz), st = 1.5 * dt;
@@ -653,6 +659,8 @@ export function mountCity(host, o){
   function hud(){
     const p = inCar ? inCar.g.position : avatar.position;
     // בלי עבודה: חץ קטן הביתה, כשמתרחקים
+    if (inCar === ship){ const d = ship.dest === 'harbor' ? HARBOR_DOCK : ISLAND_DOCK, dx = d.x - p.x, dz = d.z - p.z;
+      return { compass: true, to: ship.dest, angle: Math.atan2(dx, -dz), dist: Math.round(Math.hypot(dx, dz)) }; }
     if (!job) return null;
     const dx = job.ring.position.x - p.x, dz = job.ring.position.z - p.z;
     return { label: job.label, angle: Math.atan2(dx, -dz), dist: Math.round(Math.hypot(dx, dz)) };
@@ -763,6 +771,7 @@ export function mountCity(host, o){
     jobTarget(){ return job ? { x: job.ring.position.x, z: job.ring.position.z } : null; },
     get inCar(){ return !!inCar; }, pads: () => pads.map(p => ({ x: p.x, z: p.z })), heliAt: () => ({ x: heli.x, z: heli.z }), get tilt(){ return tilt; }, get height(){ return avatar.position.y; }, get job(){ return job; },
     captainSay(text){ say(capKey, text); },
+    freeze(on){ frozen = !!on; if (on) target.copy(avatar.position); },
     nearCaptain(){ return !inCar && Math.hypot(avatar.position.x - captain.position.x, avatar.position.z - captain.position.z) < 6; },
     shipAtIsland(){ return Math.hypot(ship.x - ISLAND_DOCK.boatX, ship.z - ISLAND_DOCK.boatZ) < 25; },
     where(){ const p = inCar ? inCar.g.position : avatar.position; return { x: r2(p.x), z: r2(p.z), ry: r2(inCar ? inCar.ry : avatar.rotation.y) }; },

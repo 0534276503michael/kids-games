@@ -498,3 +498,14 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
 @keyframes coinplus{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}20%{opacity:1;transform:translate(-50%,-80%) scale(1.15)}70%{opacity:1;transform:translate(-50%,-120%) scale(1)}100%{opacity:0;transform:translate(-50%,-160%) scale(.9)}}
 .coin-pop{animation:coinpop .35s ease-out}
 @keyframes coinpop{0%{transform:scale(1)}40%{transform:scale(1.35);filter:drop-shadow(0 0 10px #ffd54f)}100%{transform:scale(1)}}
+
+.ct-compass{position:absolute;top:96px;left:10px;z-index:3;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px;filter:drop-shadow(0 3px 6px #0009)}
+.ct-compass[hidden]{display:none}
+.ct-dial{position:relative;width:86px;height:86px;border-radius:50%;background:radial-gradient(circle,#fff8e1 0 58%,#d7b98e 60% 66%,#8d6e63 68%);border:3px solid #5d4037}
+.ct-dial i{position:absolute;font-style:normal;font-weight:900;font-size:11px;color:#5d4037}
+.ct-dial .n{top:7px;left:50%;transform:translateX(-50%);color:#c62828}.ct-dial .s{bottom:7px;left:50%;transform:translateX(-50%)}
+.ct-dial .e{right:6px;top:50%;transform:translateY(-50%)}.ct-dial .w{left:5px;top:50%;transform:translateY(-50%)}
+.ct-needle{position:absolute;left:50%;top:50%;width:10px;height:62px;margin:-31px 0 0 -5px;transition:transform .25s linear;background:linear-gradient(#e53935 0 50%,#455a64 50% 100%);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.ct-hub{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#ffd54f;border:2px solid #5d4037}
+.ct-compass b{color:#fff;text-shadow:0 1px 3px #000;font-size:.95rem}
+.ct-compass small{color:#ffe082;text-shadow:0 1px 3px #000;font-weight:800}
