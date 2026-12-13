@@ -141,6 +141,7 @@ export const CityUI = {
       seed: e.seed, name: e.name, look: lookOf(me), worn: wornOf(me), items: Cloud.items,
       treasure: e.name === 'בניין 43' ? { step: this.quest.step || 0 } : null, onChest: cb => this.mapChest(cb),
       mission: this.mission.done_at ? null : { step: this.mission.step || 0 }, onPart: (id, cb) => this.missionPart(id, cb), onElevator: cb => this.elevator(cb),
+      onLab: inLab => setTimeout(() => this.msg(inLab ? '🔬 המעבדה הסודית! כדי לחזור: המעלית הירוקה מאחוריכם 🛗' : '🛗 חזרתם ללובי. היציאה לעיר בדלת הראשית 🚪'), 700),
       onExit: () => { beep(600); this.inside = false; this.scene?.dispose(); this.scene = null; this.render(); this.mount(); },
       onHud: h => this.insideHud(h), onNote: f => beep(f, .35, 'triangle'),
       onAct: k => k === 'jump' ? beep(620, .06) : beep({ sit: 500, sleep: 300, tv: 900, lamp: 1000, play: 700, bathe: 400 }[k] || 600, .08)
@@ -151,7 +152,7 @@ export const CityUI = {
   insideHud(h){
     const icons = { part: '✋', elevator: '🛗', chest: '🧰', stand: '🧍', sit: '🪑', sleep: '🛏️', play: '🎮', bathe: '🛁', tv: '📺', lamp: '💡', jump: '🦘' };
     if (h.act !== this.actK){ this.actK = h.act; $('ct-act').textContent = icons[h.act] || '✋'; }
-    $('ct-floor').textContent = h.lab ? '🔬 ???' : h.floor ? `🏢 קומה ${h.floor}` : '🏢 לובי';
+    $('ct-floor').textContent = h.lab ? '🔬 מעבדה' : h.floor ? `🏢 קומה ${h.floor}` : '🏢 לובי';
   },
 
   // ---------- משימת אי המטמון ----------
@@ -359,7 +360,7 @@ export const CityUI = {
   async elevator(cb){
     const s = this.mission.step || 0;
     if (s < 6){ beep(200, .2, 'square'); this.msg('🛗 המעלית לא זזה... יש לוח מקשים מוזר עם 4 משבצות 🤔'); cb(false); return; }
-    if (s >= 7){ beep(900); setTimeout(() => beep(1200), 150); this.msg('🛗 שששש... יורדים למעבדה הסודית 🔬'); cb(true); return; }
+    if (s >= 7){ beep(900); setTimeout(() => beep(1200), 150); beep(900); cb(true); return; }
     let wrong = 0;
     const ans = await ask({ title: '🛗 מעלית', text: 'על לוח המקשים כתוב: "הקוד: 4 ספרות" 🔢', input: '', ok: '⏎ אישור',
       validate: async v => { const r = await this.madvance(7, v); if (r?.ok) return null; if (r?.error) return r.error; wrong++; beep(160, .3, 'square'); return wrong >= 2 ? 'טעות. הספרות חרוטות על החלקים שבתיק 🎒, לפי הסדר שבו מצאתם' : 'טעות! 🚫 נסו שוב'; } });

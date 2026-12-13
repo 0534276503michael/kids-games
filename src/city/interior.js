@@ -413,8 +413,14 @@ export function mountInterior(host, o){
     const sp = mesh(new THREE.PlaneGeometry(5, 2), new THREE.MeshBasicMaterial({ map: ctex('space', 256, 128, (x, w, h) => { x.fillStyle = '#05051a'; x.fillRect(0, 0, w, h); for (let i = 0; i < 160; i++){ x.fillStyle = `rgba(255,255,255,${Math.random()})`; x.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); } const g2 = x.createRadialGradient(190, 60, 5, 190, 60, 34); g2.addColorStop(0, '#ff8a65'); g2.addColorStop(1, '#6a1b9a'); x.fillStyle = g2; x.beginPath(); x.arc(190, 60, 34, 0, 7); x.fill(); }) }));
     sp.position.set(LABX + 5.88, 1.7, 0); sp.rotation.y = -Math.PI / 2; add(sp);
     // דלת המעלית במעבדה (לחזור ללובי)
-    add(mesh(box(.12, 2.4, 1.7), mat('#b0bec5', { m: .8, r: .25 }), V(LABX - 5.9, 1.2, 0)));
-    seats.push({ pos: V(LABX - 5, .5, 0), ry: -Math.PI / 2, kind: 'elevator', id: 'back', obj: null, radius: 1.3 });
+    // מעלית גדולה ובולטת: דלתות כסופות, מסגרת זוהרת, שלט "חזרה ללובי" וחץ על הרצפה
+    [-.45, .45].forEach(dz => add(mesh(box(.12, 2.4, .86), mat('#cfd8dc', { m: .85, r: .2 }), V(LABX - 5.88, 1.2, dz))));
+    const glow = mat('#00e676', { e: '#00e676', ei: 1.6 });
+    add(mesh(box(.1, .12, 2.1), glow, V(LABX - 5.84, 2.48, 0))); [-1.02, 1.02].forEach(dz => add(mesh(box(.1, 2.5, .12), glow, V(LABX - 5.84, 1.24, dz))));
+    { const sign = ctex('labexit', 256, 96, (x, w, h) => { x.fillStyle = '#00341a'; x.fillRect(0, 0, w, h); x.strokeStyle = '#00e676'; x.lineWidth = 6; x.strokeRect(3, 3, w - 6, h - 6); x.fillStyle = '#b9f6ca'; x.font = 'bold 40px Rubik, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl'; x.fillText('🛗 חזרה ללובי', w / 2, h / 2 + 2); });
+      const pl = mesh(new THREE.PlaneGeometry(2, .75), new THREE.MeshBasicMaterial({ map: sign })); pl.position.set(LABX - 5.82, 3.0 - .05, 0); pl.rotation.y = Math.PI / 2; pl.castShadow = false; add(pl); }
+    { const ar = mesh(new THREE.CircleGeometry(.7, 3), new THREE.MeshBasicMaterial({ color: '#00e676', transparent: true, opacity: .55 })); ar.rotation.set(-Math.PI / 2, 0, Math.PI); ar.position.set(LABX - 3.6, .02, 0); ar.castShadow = false; add(ar); }
+    seats.push({ pos: V(LABX - 5, .5, 0), ry: -Math.PI / 2, kind: 'elevator', id: 'back', obj: null, radius: 2.2 });
     { const L = new THREE.PointLight('#80d8ff', 12, 16, 1.5); L.position.set(LABX, 2.8, 0); add(L); }
     // הדום עם תא הדלק
     add(mesh(cyl(.6, .8, .9, 20), mat('#455a64', { m: .6 }), V(LABX + 2.5, .45, 2.5)));
@@ -506,8 +512,8 @@ export function mountInterior(host, o){
     if (!s){ if (vy === 0) vy = 5.2; o.onAct?.('jump'); return; }
     if (s.kind === 'part'){ o.onPart?.(s.id, ok => { if (ok){ s.obj.visible = false; seats.splice(seats.indexOf(s), 1); } }); return; }
     if (s.kind === 'elevator'){
-      if (s.id === 'back'){ avatar.position.set(2.6, 0, -6.6); avatar.rotation.set(0, 0, 0); o.onAct?.('elevator'); return; }
-      o.onElevator?.(ok => { if (ok){ avatar.position.set(LABX - 4.6, 0, 0); avatar.rotation.set(0, Math.PI / 2, 0); camPos.set(LABX - 7, 2, 0); o.onAct?.('elevator'); } }); return; }
+      if (s.id === 'back'){ avatar.position.set(2.6, 0, -5.2); avatar.rotation.set(0, 0, 0); camPos.set(2.6, 2.2, -7.4); o.onAct?.('elevator'); o.onLab?.(false); return; }
+      o.onElevator?.(ok => { if (ok){ avatar.position.set(LABX - 4.6, 0, 0); avatar.rotation.set(0, Math.PI / 2, 0); camPos.set(LABX - 7, 2, 0); o.onAct?.('elevator'); o.onLab?.(true); } }); return; }
     if (s.kind === 'chest'){ o.onChest?.(ok => { if (ok && mapChest && !mapChest.open){ mapChest.open = true; mapChest.scroll.visible = true; mapChest.t0 = performance.now(); } }); return; }
     if (s.kind === 'tv'){
       // מסך זוהר מול הטלוויזיה, בצבעים מתחלפים
