@@ -416,7 +416,8 @@ export const CityUI = {
     const need = LUNA_ORDER[kind];
     if (!done && s < need){ this.msg(`🔒 ${LUNA_NAMES[kind]} עוד סגור. קודם: ${LUNA_NAMES[Object.keys(LUNA_ORDER).find(k2 => LUNA_ORDER[k2] === s)] || 'השער'}`); return; }
     const replay = done || s > need;
-    const info = { shoot: `יש 60 שניות. לוחצים על המטרות (או מכוונים בחיצים ויורים ברווח): ברווז 1, דוב 2, בלון 3, ברווז זהב 8. לא לפגוע בפצצות! צריך ${'100'} נקודות.`, coaster: 'שני סיבובים מהירים! ימינה ושמאלה עוברים נתיב, למטה מתכופפים מתחת לקורות. צריך לאסוף 85 כוכבים (מתוך 120). פגיעה = מינוס 3.', haunted: 'מבוך חשוך עם פנס. מצאו 3 מפתחות וחזרו לדלת. אם רוח נוגעת בכם, המפתח האחרון חוזר למקום שלו!', wheel: 'עולים על קרון ונוסעים למעלה. קופצים מעל העטלפים (ונוחתים בחזרה על הקרון!). ליד הפסגה קופצים לחדר הבקרה בצד ימין.' }[kind];
+    const cm = kind === 'coaster' ? await import('./coaster.js') : null;
+    const info = { shoot: `יש 60 שניות. לוחצים על המטרות (או מכוונים בחיצים ויורים ברווח): ברווז 1, דוב 2, בלון 3, ברווז זהב 8. לא לפגוע בפצצות! צריך ${'100'} נקודות.`, coaster: `שני סיבובים מהירים! ימינה ושמאלה עוברים נתיב, למטה מתכופפים מתחת לקורות. צריך לאסוף ${cm?.GOAL} כוכבים (מתוך ${cm?.STARS}). פגיעה = מינוס 3.`, haunted: 'מבוך חשוך עם פנס. מצאו 3 מפתחות וחזרו לדלת. אם רוח נוגעת בכם, המפתח האחרון חוזר למקום שלו!', wheel: 'עולים על קרון ונוסעים למעלה. קופצים מעל העטלפים (ונוחתים בחזרה על הקרון!). ליד הפסגה קופצים לחדר הבקרה בצד ימין.' }[kind];
     const ok = await ask({ title: LUNA_NAMES[kind], text: (replay ? '🔁 כבר עברתם את זה! רוצים עוד סיבוב, בשביל הכיף?\n\n' : '') + info, ok: '▶️ מתחילים!' });
     if (ok) this.enterMini(kind);
   },
@@ -532,7 +533,7 @@ export const CityUI = {
         onHud: h => { $('ct-floor').textContent = `🎯 ${h.score}/${h.goal} ⏱️ ${h.left}`; },
         onEnd: (ok, sc) => ok ? win() : lose(`⏱️ נגמר הזמן! ${sc} נקודות (צריך ${mod.GOAL}). נסו שוב!`) });
     } else if (kind === 'coaster'){ mod = await import('./coaster.js'); if (tok !== this.tok) return;
-      this.scene = mod.mountCoaster($('ct-stage'), { ...common, onLane: () => beep(500, .03), onStar: () => beep(1500, .03, 'triangle'),
+      this.scene = mod.mountCoaster($('ct-stage'), { ...common, onLane: () => beep(500, .03), onStar: (n, at) => { beep(1500, .03, 'triangle'); this.flyStar(at); },
         onHit: k => { beep(130, .3, 'square'); this.msg(k === 'bar' ? '💥 קורה! מתכופפים (למטה) מתחת לקורות האדומות' : '💥 שלט! עוברים נתיב'); },
         onLap: n => { if (n === 2) this.msg('🔁 סיבוב שני! מהר יותר...'); },
         onHud: h => { $('ct-floor').textContent = `⭐ ${h.got}/${h.goal} · ${h.pct}%`; },
@@ -551,6 +552,14 @@ export const CityUI = {
     }
     if (window.__kgTestClient) window.__kgCityScene = this.scene;
     this.msg({ shoot: '🎯 מוכנים... ירייה!', coaster: '🎢 החגורה סגורה? יוצאים!', haunted: '👻 חושך... הדליקו את הפנס', wheel: '🎡 עלו על קרון כשהוא למטה!' }[kind]);
+  },
+  // כוכב שנאסף עף מהמקום שלו על המסך אל המונה למעלה, והמונה קופץ
+  flyStar(at){
+    const tgt = $('ct-floor'), tr = tgt.getBoundingClientRect(); if (!at || !tr.width) return;
+    const e = document.createElement('span'); e.className = 'coin-fly'; e.textContent = '⭐'; document.body.appendChild(e);
+    const tx = tr.left + 22, ty = tr.top + tr.height / 2;
+    e.animate([{ transform: `translate(${at.x}px,${at.y}px) scale(1.3)`, opacity: 1 }, { transform: `translate(${(at.x + tx) / 2}px,${Math.min(at.y, ty) - 40}px) scale(1)`, offset: .5 }, { transform: `translate(${tx}px,${ty}px) scale(.5)`, opacity: .8 }], { duration: 550, easing: 'ease-in', fill: 'both' });
+    setTimeout(() => { e.remove(); tgt.classList.remove('coin-pop'); void tgt.offsetWidth; tgt.classList.add('coin-pop'); }, 560);
   },
   // הכספת: "שמעון אומר" עם 4 צבעים. 4 סיבובים (3, 4, 5, 6 צבעים). טעות = מתחילים מהתחלה עם שיר חדש
   safe(){

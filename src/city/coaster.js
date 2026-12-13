@@ -4,7 +4,20 @@
 import * as THREE from 'three';
 import { makeStage, V, buildRaccoon } from './minigame.js';
 
-export const STARS = 120, GOAL = 85, LAPS = 2;
+export const LAPS = 2;
+// הפריסה של הכוכבים והמכשולים: קבועה (אותה בכל פעם), ומתפרסת על שני הסיבובים
+function layout(){
+  const out = []; let seed = 3; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  let u = .03;
+  while (u < LAPS - .04){ const lane = Math.floor(rnd() * 3) - 1, n = 3 + Math.floor(rnd() * 3);
+    for (let k = 0; k < n; k++) out.push({ kind: 'star', u: u + k * .0045, lane });
+    u += n * .0045 + .03 + rnd() * .02;
+    if (rnd() < .5){ const ob = rnd() < .4 ? { kind: 'bar', u: u - .012, lane: 9 } : { kind: 'sign', u: u - .012, lane: Math.floor(rnd() * 3) - 1 }; out.push(ob);
+      if (ob.kind === 'sign' && rnd() < .3) out.push({ kind: 'sign', u: ob.u, lane: (ob.lane + 2) % 3 - 1 }); } }
+  return out;
+}
+const LAYOUT = layout();
+export const STARS = LAYOUT.filter(i => i.kind === 'star').length, GOAL = Math.round(STARS * .7);
 const LANE = 1.05;
 
 function trackCurve(){
@@ -37,12 +50,7 @@ export function mountCoaster(host, o = {}){
   for (let i = 0; i < 24; i++){ const p = pt(i / 24); const b = new THREE.Mesh(new THREE.SphereGeometry(.25, 8, 6), new THREE.MeshBasicMaterial({ color: ['#ff4081', '#ffeb3b', '#40c4ff'][i % 3] })); b.position.copy(p).y += 2.6; add(b); }
 
   // ---- כוכבים ומכשולים לאורך המסלול ----
-  const items = []; let seed = 3; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-  // הכוכבים בקבוצות של 3-5 באותו נתיב; קורות נמוכות (לכל הנתיבים) ושלטים (נתיב אחד/שניים)
-  { let u = .03, made = 0; while (made < STARS && u < LAPS - .03){ const lane = Math.floor(rnd() * 3) - 1, n = 3 + Math.floor(rnd() * 3);
-      for (let k = 0; k < n && made < STARS; k++, made++){ items.push({ kind: 'star', u: u + k * .0045, lane }); }
-      u += n * .0045 + .012 + rnd() * .01;
-      if (rnd() < .45){ items.push(rnd() < .4 ? { kind: 'bar', u: u - .004, lane: 9 } : { kind: 'sign', u: u - .004, lane: Math.floor(rnd() * 3) - 1 }); if (rnd() < .3) items.push({ kind: 'sign', u: u - .004, lane: (items[items.length - 1].lane + 2) % 3 - 1 }); } } }
+  const items = LAYOUT.map(it => ({ ...it }));
   const starGeo = (() => { const sh = new THREE.Shape(); for (let i = 0; i < 10; i++){ const r = i % 2 ? .18 : .42, a = i / 10 * Math.PI * 2 + Math.PI / 2; i ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); } return new THREE.ExtrudeGeometry(sh, { depth: .12, bevelEnabled: false }); })();
   items.forEach(it => {
     const p = pt(it.u), s = side(it.u), tt = tan(it.u);
@@ -78,7 +86,10 @@ export function mountCoaster(host, o = {}){
       duck = input.down() ? Math.min(1, duck + dt * 8) : Math.max(0, duck - dt * 6);
       // פגיעות ואיסוף
       for (const it of items){ if (it.done || it.u > u || it.u < prevU) continue; it.done = true;
-        if (it.kind === 'star'){ if (Math.abs(it.lane - lane) < .5 || Math.abs(it.lane - laneX) < .35){ got++; it.m.visible = false; o.onStar?.(got); } }
+        if (it.kind === 'star'){ if (Math.abs(it.lane - lane) < .5 || Math.abs(it.lane - laneX) < .35){ got++; it.m.visible = false;
+          // איפה הכוכב על המסך: ממשם הוא "עף" למונה
+          const sp = it.m.position.clone().project(cam), r = host.getBoundingClientRect();
+          o.onStar?.(got, { x: r.left + (sp.x + 1) / 2 * r.width, y: r.top + (1 - sp.y) / 2 * r.height }); } }
         else if (it.kind === 'bar'){ if (duck < .6){ hits++; got = Math.max(0, got - 3); o.onHit?.('bar'); } }
         else if (Math.abs(it.lane - laneX) < .55){ hits++; got = Math.max(0, got - 3); it.m.rotation.z = 1; o.onHit?.('sign'); }
       }
