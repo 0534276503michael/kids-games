@@ -22,7 +22,7 @@ export const PLACES = [
   { id: 'clothes', bx: 3, bz: 2, door: 's', kind: 'shop', icon: '👕', name: 'חנות בגדים', color: '#f48fb1', cats: ['hat', 'glasses', 'outfit', 'back', 'shoes'] },
   { id: 'pets',    bx: 1, bz: 2, door: 's', kind: 'shop', icon: '🐾', name: 'חנות חיות', color: '#a5d6a7', cats: ['pet'] },
   { id: 'homeshop',bx: 2, bz: 3, door: 's', kind: 'shop', icon: '🛋️', name: 'חנות לבית ולחצר', color: '#ffe082', cats: ['house', 'yard', 'furni'] },
-  { id: 'cars',    bx: 3, bz: 3, door: 's', kind: 'shop', icon: '🚗', name: 'סוכנות רכב', color: '#90caf9', cats: ['car'] },
+  { id: 'cars',    bx: 3, bz: 3, door: 's', kind: 'shop', icon: '🚗', name: 'סוכנות רכב', color: '#90caf9', cats: ['car', 'tool'] },
   { id: 'school',  bx: 1, bz: 1, door: 's', kind: 'game', icon: '🏫', name: 'בית הספר', color: '#ffab91', game: 'reading' },
   { id: 'maze',    bx: 4, bz: 1, door: 's', kind: 'game', icon: '🧩', name: 'מגדל המבוכים', color: '#ce93d8', game: 'maze' },
   { id: 'memory',  bx: 1, bz: 4, door: 's', kind: 'game', icon: '🃏', name: 'בית הזיכרון', color: '#80deea', game: 'memory' },

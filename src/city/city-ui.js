@@ -13,7 +13,7 @@ import { say as speak, hebrewVoice } from '../core/speech.js';
 import { flyCoins } from '../reward.js';
 
 const EMOJI_ONLY = /^[\p{Extended_Pictographic}‍️\s]{1,12}$/u;
-const CAT_NAMES = { hat: '🧢 כובעים', glasses: '🕶️ משקפיים', outfit: '👕 בגדים', back: '🎒 על הגב', shoes: '👟 נעליים', pet: '🐾 חיות', house: '🏠 בית', yard: '🌳 חצר', furni: '🛋️ רהיטים', car: '🚗 רכבים' };
+const CAT_NAMES = { hat: '🧢 כובעים', glasses: '🕶️ משקפיים', outfit: '👕 בגדים', back: '🎒 על הגב', shoes: '👟 נעליים', pet: '🐾 חיות', house: '🏠 בית', yard: '🌳 חצר', furni: '🛋️ רהיטים', car: '🚗 רכבים', tool: '🧭 ציוד' };
 
 
 // ---------- משימת אי המטמון ----------
@@ -259,6 +259,7 @@ export const CityUI = {
       s >= 3 && { icon: '🗺️', name: 'מפת המטמון', fn: () => this.showMap() },
       s >= 4 && { icon: '🔑', name: 'מפתחות הספינה' },
       found && { icon: '🏆', name: 'מטבע זהב מהאוצר' },
+      Cloud.owns(this.me?.id, 'compass') && { icon: '🧭', name: 'מצפן לספינה' },
       ms >= 1 && !mDone && { icon: '📡', name: 'הגלאי של בִּיפּ' },
       ...(mDone ? [] : PART_LIST.filter(p => ms >= p[3]).map(p => ({ icon: p[0], name: p[1], digit: p[2] }))),
       mDone && { icon: '🛸', name: 'מזכרת מכוכב ציפציף' },
@@ -438,7 +439,9 @@ export const CityUI = {
       if (k === 'heli') this.once('heli', this.touch ? '🚁 מסוק! לחצו על הכפתור כדי לעלות' : '🚁 מסוק! רווח כדי לעלות');
       if (k === 'car') this.once('car', this.touch ? '🚗 לחצו על הכפתור כדי להיכנס לרכב' : '🚗 רווח: להיכנס לרכב'); }
     this.detector();
-    const cp = h?.compass; $('ct-compass').hidden = !cp;
+    let cp = h?.compass;
+    if (cp && !Cloud.owns(this.me?.id, 'compass')){ cp = false; h = null; this.once('compass-tip', '🧭 טיפ: בסוכנות הרכב אפשר לקנות מצפן שמראה את הדרך בים'); }
+    $('ct-compass').hidden = !cp;
     if (cp){ $('ct-needle').style.transform = `rotate(${h.angle}rad)`; $('ct-cto').textContent = h.to === 'harbor' ? '⚓ הנמל' : '🏝️ האי'; $('ct-cdist').textContent = h.dist < 25 ? 'כמעט שם!' : `${h.dist} מ׳`; h = null; }
     $('ct-arrow').hidden = !h;
     if (h){ $('ct-arrow').firstElementChild.style.transform = `rotate(${h.angle}rad)`; $('ct-dist').textContent = `${h.dist} מ׳`; }
