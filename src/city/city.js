@@ -7,6 +7,7 @@ import { defaultLook } from '../avatar3d/look.js';
 import { nameTag, bubbleTex } from '../place/sprites.js';
 import { mesh, mat } from '../place/models.js';
 import { buildBip, buildPod, buildCrater, stepCrater, buildPart, fireworks } from './mission.js';
+import { buildPlaza, buildWarehouse, buildSafe, buildPaw } from './heistcity.js';
 import { buildHarbor, buildIsland, buildShip, seaWalk, isWater, onIsland, HARBOR_DOCK, ISLAND_DOCK, ISLAND, STATIONS, DIG } from './sea.js';
 import { NB, HALF, ROAD, LANE, PARK, CELL, PLACES, roadAt, blockCenter, doorOf, doorDir, buildGround, buildBlock, buildCar, CAR_TYPES, CAR_COLORS, marker, helipad, buildHeli } from './models.js';
 
@@ -380,7 +381,8 @@ export function mountCity(host, o){
       if (pd.greetUntil){ r.rotation.y += angDiff(Math.atan2(me.x - r.position.x, me.z - r.position.z), r.rotation.y) * Math.min(1, dt * 6); U2.arms[1].rotation.z = 2.5 + Math.sin(t * 9) * .35; U2.legs.forEach(l => l.rotation.x *= .8);
         if (now - pd.said > 9000){ pd.said = now; const h = o.hints?.() || {}, lines = ['👋 שלום!', '😊 היי!', '🌞 יום יפה!', '👋 מה נשמע?',
           ...(h.pirate ? ['🏴‍☠️ שמעתי שיש קפטן זקן בנמל, עם סיפור על אוצר...', '⚓ הלכת פעם למפרץ? בפינה הצפון-מערבית'] : []),
-          ...(h.bip ? ['🌠 ראית מה נפל מהשמיים לגן הגדול?!', '👽 אומרים שבגן הגדול יש משהו שמצפצף...'] : [])];
+          ...(h.bip ? ['🌠 ראית מה נפל מהשמיים לגן הגדול?!', '👽 אומרים שבגן הגדול יש משהו שמצפצף...'] : []),
+          ...(h.crown ? ['👑 שמעת? גנבו את הכתר מהכיכר!', '👮 השוטרת בכיכר מחפשת עזרה...'] : [])];
         say(pd, lines[Math.floor(Math.random() * lines.length)]); } continue; }
       U2.arms[1].rotation.z = .32;
       if (stop) continue;
@@ -542,6 +544,44 @@ export function mountCity(host, o){
     island.X.visible = step >= 9;
   }
   setQuest(questStep);
+
+  // ---------- המשימה השלישית: הכתר שנגנב ----------
+  const pc = blockCenter(3, 1), plaza = buildPlaza(); plaza.position.set(pc.x, 0, pc.z); scene.add(plaza);
+  const dana = buildAvatar(defaultLook({ id: 'officer-dana' }), {}, items); dana.scale.setScalar(S * 1.05); dana.position.set(pc.x + 1.6, .2, pc.z + 3.7); scene.add(dana);
+  { const cap = new THREE.Group(); cap.add(mesh(new THREE.CylinderGeometry(.62, .62, .3, 20), mat('#0d47a1'), V(0, 0, 0))); cap.add(mesh(new THREE.CylinderGeometry(.66, .66, .06, 20), mat('#0a2a66'), V(0, -.15, .12))); cap.add(mesh(new THREE.SphereGeometry(.09, 8, 6), mat('#ffd54f', { m: .8, e: '#ffb300', ei: .3 }), V(0, .02, .62)));
+    const hy = new THREE.Box3().setFromObject(dana).max.y / (S * 1.05); cap.position.set(0, hy - .1, 0); dana.add(cap); }
+  const police = addCar('sedan', '#1565c0', pc.x - 4.2, pc.z + 5.2, .35, 'parked'); police.taken = true;
+  const lightBar = new THREE.Group(); lightBar.position.y = 1.6; police.g.add(lightBar);
+  const lbR = mesh(new THREE.BoxGeometry(.45, .18, .3), mat('#ff1744', { e: '#ff1744', ei: 1.5 }), V(-.25, 0, 0)), lbB = mesh(new THREE.BoxGeometry(.45, .18, .3), mat('#2979ff', { e: '#2979ff', ei: 1.5 }), V(.25, 0, 0)); lightBar.add(lbR, lbB);
+  const wc = blockCenter(0, 3), warehouse = buildWarehouse(); warehouse.position.set(wc.x, 0, wc.z); scene.add(warehouse);
+  solids.push({ x: wc.x, z: wc.z, hw: 4.7, hd: 5.2, h: 5.5 });
+  const sc0 = blockCenter(0, 0), slideA = .25 * Math.PI * 2 + .6, safe = buildSafe();
+  safe.position.set(sc0.x + Math.cos(slideA) * 3.2 * 1.1 + 1.1, .2, sc0.z + Math.sin(slideA) * 3.2 * 1.1 - .4); safe.rotation.y = .4; scene.add(safe);
+  spots.push({ kind: 'dana', x: dana.position.x, z: dana.position.z + 1.4, r: 1.7 }, { kind: 'warehouse', x: wc.x + 5.8, z: wc.z, r: 1.6 }, { kind: 'safe', x: safe.position.x + .4, z: safe.position.z + 1, r: 1.3 });
+  // העקבות: מהכיכר, לאורך הכבישים, עד המחסן
+  const TRAIL_T = 50, path = [V(pc.x, 0, pc.z + 6.5), V(pc.x, 0, pc.z + 8.5), V(-45, 0, pc.z + 8.5), V(-45, 0, wc.z), V(wc.x + 6.4, 0, wc.z)];
+  const paws = []; { const segs = path.slice(1).map((q, i) => ({ a: path[i], b: q, l: path[i].distanceTo(q) })), tot = segs.reduce((s2, q) => s2 + q.l, 0), N = 9;
+    for (let i = 1; i <= N; i++){ let d = i / N * tot; const sg = segs.find(q => (d -= q.l) <= 0) || segs[segs.length - 1]; const k = 1 + d / sg.l, pos = sg.a.clone().lerp(sg.b, Math.max(0, Math.min(1, k)));
+      const pw = buildPaw(); pw.position.set(pos.x, .06, pos.z); pw.rotation.y = Math.atan2(sg.b.x - sg.a.x, sg.b.z - sg.a.z); pw.visible = false; scene.add(pw); paws.push(pw); } }
+  let hStep = o.heist?.step || 0, hDone = !!o.heist?.done_at, trail = null;
+  function setHeist(step, done){ hStep = step; hDone = !!done; plaza.userData.crown.visible = hDone; if (hStep !== 1) stopTrail(); }
+  function startTrail(){ trail = { i: 0, t0: performance.now() }; paws.forEach((p2, i) => p2.visible = i < 2); }
+  function stopTrail(){ trail = null; paws.forEach(p2 => p2.visible = false); }
+  function trailInfo(){ return trail ? { left: Math.max(0, Math.ceil(TRAIL_T - (performance.now() - trail.t0) / 1000)), got: trail.i, n: paws.length } : null; }
+  setHeist(hStep, hDone);
+  function stepHeist(t, now){
+    const on = Math.sin(t * 9) > 0; lbR.material.emissiveIntensity = on ? 2 : .1; lbB.material.emissiveIntensity = on ? .1 : 2;
+    safe.userData.glint.visible = Math.sin(t * 3) > .6;
+    dana.rotation.y = Math.atan2(avatar.position.x - dana.position.x, avatar.position.z - dana.position.z) * .4;
+    if (plaza.userData.crown.visible) plaza.userData.crown.rotation.y = t * .8;
+    if (!trail) return;
+    paws.forEach((p2, i) => { if (!p2.visible) return; const nxt = i === trail.i; p2.userData.ring.scale.setScalar(nxt ? 1 + Math.sin(t * 6) * .15 : .7); p2.userData.beam.visible = nxt; p2.children[0].material.opacity = nxt ? .95 : .35; });
+    const me = inCar ? inCar.g.position : avatar.position, pw = paws[trail.i];
+    if (Math.hypot(me.x - pw.position.x, me.z - pw.position.z) < (inCar ? 2.6 : 1.6)){
+      pw.visible = false; trail.i++; if (paws[trail.i + 1]) paws[trail.i + 1].visible = true;
+      if (trail.i >= paws.length){ stopTrail(); o.onTrail?.('done'); } else o.onTrail?.('paw', trail.i);
+    } else if ((now - trail.t0) / 1000 > TRAIL_T){ stopTrail(); o.onTrail?.('fail'); }
+  }
 
   // ---------- המשימה של בִּיפּ ----------
   const cc = blockCenter(5, 5), crater = buildCrater(); crater.position.set(cc.x, 0, cc.z); scene.add(crater);
@@ -812,7 +852,7 @@ export function mountCity(host, o){
     else if (climb || vy) {}
     else { U.legs.forEach(l => l.rotation.x *= .8); U.arms.forEach((a, i) => { a.rotation.x *= .8; a.rotation.z = (i ? 1 : -1) * (.32 + Math.sin(t * 2.2) * .03); }); U.body.position.y = Math.sin(t * 2.2) * .02; }
     if (t > blinkAt){ const k = (t - blinkAt) / .14; U.eyes.scale.y = k < 1 ? 1 - Math.sin(k * Math.PI) * .9 : 1; if (k >= 1) blinkAt = t + 2 + Math.random() * 3; }
-    stepQuest(t, now); stepClods(dt); stepMission(t, now, dt); stepVertical(dt, t); stepNpcs(dt); stepPeds(dt, t, now); stepStars(t); stepOthers(now, dt); stepBubbles(now); stepJob(t); if (avatar.position.y < .3) checkDoors();
+    stepQuest(t, now); stepClods(dt); stepHeist(t, now); stepMission(t, now, dt); stepVertical(dt, t); stepNpcs(dt); stepPeds(dt, t, now); stepStars(t); stepOthers(now, dt); stepBubbles(now); stepJob(t); if (avatar.position.y < .3) checkDoors();
     doors.forEach(d => d.ring.userData.ring.rotation.z = t * .6);
     // המצלמה הולכת אחרי הדמות, וברכב מסתכלת קצת קדימה
     const p = inCar ? inCar.g.position : avatar.position, look = inCar ? inCar.speed * .35 : 0;
@@ -833,7 +873,8 @@ export function mountCity(host, o){
     jobTarget(){ return job ? { x: job.ring.position.x, z: job.ring.position.z } : null; },
     get inCar(){ return !!inCar; }, pads: () => pads.map(p => ({ x: p.x, z: p.z })), heliAt: () => ({ x: heli.x, z: heli.z }), get tilt(){ return tilt; }, get height(){ return avatar.position.y; }, get job(){ return job; },
     captainSay(text){ say(capKey, text); },
-    startDig, get digging(){ return !!dig; }, get chase(){ return chaseK > .5; },
+    startDig, get digging(){ return !!dig; }, setHeist, startTrail, trailInfo,
+    celebrate(){ for (let i = 0; i < 12; i++) setTimeout(() => fx.burst(V(pc.x + (Math.random() - .5) * 20, 12 + Math.random() * 10, pc.z + (Math.random() - .5) * 20)), i * 300); }, get chase(){ return chaseK > .5; },
     freeze(on){ frozen = !!on; if (on) target.copy(avatar.position); },
     nearCaptain(){ return !inCar && Math.hypot(avatar.position.x - captain.position.x, avatar.position.z - captain.position.z) < 6; },
     shipAtIsland(){ return Math.hypot(ship.x - ISLAND_DOCK.boatX, ship.z - ISLAND_DOCK.boatZ) < 25; },
@@ -846,6 +887,6 @@ export function mountCity(host, o){
     addOwnedCar,
     dispose(){ window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
     starsInfo(){ return { total: stars.length, got: stars.filter(st => !st.m.visible).length }; },
-    _debug: { partSpots, bip, heli, pads, TALLEST, ship, keyObj, spots, entrances, solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
+    _debug: { paws, dana, partSpots, bip, heli, pads, TALLEST, ship, keyObj, spots, entrances, solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
   };
 }
