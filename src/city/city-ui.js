@@ -460,7 +460,7 @@ export const CityUI = {
     if (!done && s < need){ this.msg(`🔒 ${LUNA_NAMES[kind]} עוד סגור. קודם: ${LUNA_NAMES[Object.keys(LUNA_ORDER).find(k2 => LUNA_ORDER[k2] === s)] || 'השער'}`); return; }
     const replay = done || s > need;
     const cm = kind === 'coaster' ? await import('./coaster.js') : null;
-    const info = { shoot: `יש 60 שניות. לוחצים על המטרות (או מכוונים בחיצים ויורים ברווח): ברווז 1, דוב 2, בלון 3, ברווז זהב 8. לא לפגוע בפצצות! צריך ${'100'} נקודות.`, coaster: `שני סיבובים מהירים! ימינה ושמאלה עוברים נתיב, למטה מתכופפים מתחת לקורות. צריך לאסוף ${cm?.GOAL} כוכבים (מתוך ${cm?.STARS}). פגיעה = מינוס 3.`, haunted: 'מבוך חשוך עם פנס. מצאו 3 מפתחות וחזרו לדלת. אם רוח נוגעת בכם, המפתח האחרון חוזר למקום שלו!', wheel: 'עולים על קרון ונוסעים למעלה. קופצים מעל העטלפים (ונוחתים בחזרה על הקרון!). ליד הפסגה קופצים לחדר הבקרה בצד ימין.' }[kind];
+    const info = { shoot: `יש 60 שניות. לוחצים על המטרות (או מכוונים בחיצים ויורים ברווח): ברווז 1, דוב 2, בלון 3, ברווז זהב 8. לא לפגוע בפצצות! צריך ${'100'} נקודות.`, coaster: `שני סיבובים מהירים! ימינה ושמאלה עוברים נתיב, למטה מתכופפים מתחת לקורות. צריך לאסוף ${cm?.GOAL} כוכבים (מתוך ${cm?.STARS}). פגיעה = מינוס 3.`, haunted: 'מבוך חשוך עם פנס. מצאו 3 מפתחות וחזרו לדלת. אם רוח נוגעת בכם, המפתח האחרון חוזר למקום שלו!', wheel: 'עולים על קרון. הקרונות מתנדנדים, אז הולכים נגד הכיוון כדי לא להחליק! אוספים 3 נתיכים ⚡ שמרחפים ליד המסלול (קופצים אליהם מהקרון ונוחתים בחזרה), קופצים מעל עטלפים, ובסוף קופצים לחדר הבקרה למעלה מימין. נופלים = הנתיכים חוזרים למקום.' }[kind];
     const ok = await ask({ title: LUNA_NAMES[kind], text: (replay ? '🔁 כבר עברתם את זה! רוצים עוד סיבוב, בשביל הכיף?\n\n' : '') + info, ok: '▶️ מתחילים!' });
     if (ok) this.enterMini(kind);
   },
@@ -592,8 +592,10 @@ export const CityUI = {
         onWin: () => win() });
     } else { mod = await import('./wheelclimb.js'); if (tok !== this.tok) return;
       this.scene = mod.mountWheel($('ct-stage'), { ...common,
-        onBat: () => { beep(160, .25, 'square'); this.msg('🦇 עטלף!'); }, onFall: () => { beep(110, .4, 'sawtooth'); this.msg('😵 נפלתם! עולים על הקרון הבא'); },
-        onHud: h => { $('ct-floor').textContent = `🎡 ${h.pct}%`; },
+        onBat: () => { beep(160, .25, 'square'); this.msg('🦇 עטלף!'); }, onFall: n => { beep(110, .4, 'sawtooth'); this.msg(n ? '😵 נפלתם! הנתיכים חזרו למקום. עולים על הקרון הבא' : '😵 נפלתם! עולים על הקרון הבא'); },
+        onFuse: n => { beep(1400, .08); setTimeout(() => beep(1800, .1), 100); this.msg(n >= 3 ? '⚡ כל 3 הנתיכים! עכשיו לחדר הבקרה למעלה מימין' : `⚡ נתיך ${n}/3!`); },
+        onNeedFuses: n => { beep(200, .3, 'square'); this.msg(`🔒 חדר הבקרה בלי חשמל! צריך 3 נתיכים ⚡ (יש ${n})`); },
+        onHud: h => { $('ct-floor').textContent = `🎡 ${h.pct}% · ⚡ ${h.fuses}/3`; },
         onWin: () => win() });
     }
     if (window.__kgTestClient) window.__kgCityScene = this.scene;

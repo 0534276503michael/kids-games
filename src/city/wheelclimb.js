@@ -1,5 +1,5 @@
 // הגלגל הענק: מבט מהצד. עולים על קרון ונוסעים איתו למעלה. עטלפים עפים לרוחב: קופצים מעליהם
-// (ונוחתים בחזרה על הקרון, שממשיך לזוז!). ליד הפסגה קופצים לחדר הבקרה בצד ימין.
+// (ונוחתים בחזרה על הקרון, שממשיך לזוז!). אוספים 3 נתיכים מרחפים (קופצים אליהם מהקרון), ואז קופצים לחדר הבקרה בצד ימין.
 // נופלים = חוזרים לקרקע ומחכים לקרון הבא. ככל שעולים יש יותר רוח ועטלפים.
 import * as THREE from 'three';
 import { makeStage, V, animateLegs } from './minigame.js';
@@ -42,6 +42,15 @@ export function mountWheel(host, o = {}){
   const BOOTH = { x: 4.3, y: TOP, w: 1.3 };
   { const pole = new THREE.Mesh(new THREE.BoxGeometry(.3, TOP, .3), M('#5d4037')); pole.position.set(5.4, TOP / 2, -1.2); add(pole); }
   const supports = [...cabs, BOOTH];
+  // 3 נתיכים מרחפים ליד המסלול של הקרונות: קופצים מהקרון בדיוק כשעוברים מתחתיהם. בלי שלושתם חדר הבקרה נעול.
+  // נופלים = הנתיכים חוזרים למקום
+  const FUSE_A = [200, 125, 35].map(d => d * Math.PI / 180);
+  const fuses = FUSE_A.map(a => { const f = new THREE.Group(); f.position.set(Math.cos(a) * R, HUB + Math.sin(a) * R - 2.3 + 2.05, 0); add(f);
+    f.add(new THREE.Mesh(new THREE.CylinderGeometry(.16, .16, .55, 12), M('#ffeb3b', { emissive: '#ffd600', emissiveIntensity: 1 })));
+    [-.3, .3].forEach(y => { const c = new THREE.Mesh(new THREE.CylinderGeometry(.19, .19, .08, 12), M('#9e9e9e', { metalness: .8 })); c.position.y = y; f.add(c); });
+    const L = new THREE.PointLight('#ffd600', 4, 4, 2); f.add(L); f.userData.got = false; return f; });
+  let fuseN = 0, needMsg = 0;
+  const resetFuses = () => { fuseN = 0; fuses.forEach(f => { f.userData.got = false; f.visible = true; }); };
   // עטלפים
   const bats = [];
   function bat(y, dir){ const g = new THREE.Group(); const bm = M('#212121'); g.add(new THREE.Mesh(new THREE.SphereGeometry(.22, 10, 8), bm));
@@ -56,12 +65,12 @@ export function mountWheel(host, o = {}){
   const camPos = V(-2, 6, 16), look = V(0, 6, 0);
   const place = () => cabs.forEach(c => { c.px = c.x; c.py = c.y; const a = ang + c.i / CABS * Math.PI * 2; c.x = Math.cos(a) * R; c.y = HUB + Math.sin(a) * R - 2.3; c.g.position.set(c.x, c.y, -.4);
     // הקרונות מתנדנדים: ככל שהקרון גבוה יותר, הנדנוד חזק יותר
-    const A = .16 + .34 * Math.max(0, Math.min(1, c.y / TOP)); c.tilt = A * Math.sin(tt * 1.6 + c.i * 1.3); c.g.rotation.z = c.tilt; });
+    const A = .22 + .38 * Math.max(0, Math.min(1, c.y / TOP)); c.tilt = A * Math.sin(tt * 1.6 + c.i * 1.3); c.g.rotation.z = c.tilt; });
   place(); place();
   S.onStep((dt, t, now) => {
     tt += dt; const a = avatar.position;
     // הגלגל מאיץ ככל שעולים
-    const sp = .2 + Math.min(.12, maxH / TOP * .12); ang += sp * dt; place(); wheel.rotation.z = ang;
+    const sp = .3 + Math.min(.14, maxH / TOP * .14); ang += sp * dt; place(); wheel.rotation.z = ang;
     if (!won){
       const ix = input.x();
       // רוח למעלה: דוחפת קצת הצידה
@@ -76,14 +85,15 @@ export function mountWheel(host, o = {}){
           a.y = on.y + Math.tan(on.tilt) * (a.x - on.x); } else a.y = on.y; vy = 0; }
       else { const prevY = a.y; vy -= G * dt; a.y += vy * dt;
         if (vy <= 0) for (const p of supports){ if (Math.abs(a.x - p.x) <= p.w + .15){ const isC = cabs.includes(p), top = isC ? p.y + Math.tan(p.tilt) * (a.x - p.x) : p.y, py0 = isC ? p.py : p.y; if (prevY >= Math.min(top, py0) - .25 && a.y <= top){ a.y = top; vy = 0; on = p; o.onLand?.(); break; } } }
-        if (!on && a.y <= 0){ if (prevY > 4) o.onFall?.(); a.y = 0; vy = 0; } }
+        if (!on && a.y <= 0){ if (prevY > 4){ o.onFall?.(fuseN); resetFuses(); } a.y = 0; vy = 0; } }
       maxH = Math.max(maxH, a.y);
       // עטלפים: מופיעים כשכבר עולים, בגובה של הדמות
       if (a.y > 3){ batT -= dt; if (batT <= 0){ batT = Math.max(.9, 2.4 - a.y * .08) + Math.random() * .8; bat(a.y + .75, Math.random() < .5 ? 1 : -1); } }
       for (let i = bats.length - 1; i >= 0; i--){ const b = bats[i]; b.g.position.x += b.dir * b.sp * dt; b.wl.rotation.z = Math.sin(tt * 20) * .6; b.wr.rotation.z = -b.wl.rotation.z;
         if (Math.abs(b.g.position.x - a.x) < .45 && Math.abs(b.g.position.y - (a.y + .75)) < .45){ on = null; vy = 2.5; a.x += b.dir * .6; o.onBat?.(); scene.remove(b.g); bats.splice(i, 1); continue; }
         if (Math.abs(b.g.position.x) > 17){ scene.remove(b.g); bats.splice(i, 1); } }
-      if (on === BOOTH){ won = true; booth.userData.lever.rotation.z = -.4; o.onWin?.(); }
+      fuses.forEach(f => { if (f.userData.got) return; f.rotation.y = tt * 3; if (Math.hypot(a.x - f.position.x, a.y + .6 - f.position.y) < .6){ f.userData.got = true; f.visible = false; fuseN++; o.onFuse?.(fuseN); } });
+      if (on === BOOTH){ if (fuseN >= 3){ won = true; booth.userData.lever.rotation.z = -.4; o.onWin?.(); } else if (performance.now() - needMsg > 3000){ needMsg = performance.now(); o.onNeedFuses?.(fuseN); } }
     }
     avatar.rotation.y += ((face > 0 ? Math.PI / 2 : -Math.PI / 2) - avatar.rotation.y) * Math.min(1, dt * 12);
     animateLegs(U, t, !!input.x(), !!on || a.y <= .001);
@@ -91,11 +101,11 @@ export function mountWheel(host, o = {}){
     const narrow = S.W < S.H, k = Math.min(1, dt * 3);
     camPos.lerp(V(a.x * .5, a.y + (narrow ? 1.5 : 2), narrow ? 21 : 15), k); look.lerp(V(a.x * .5, a.y + (narrow ? 2.5 : 1.2), 0), k);
     cam.position.copy(camPos); cam.lookAt(look); cam.fov = narrow ? 70 : 55;
-    if (now - (S.hudT || 0) > 200){ S.hudT = now; o.onHud?.({ pct: Math.round(Math.min(1, a.y / TOP) * 100) }); }
+    if (now - (S.hudT || 0) > 200){ S.hudT = now; o.onHud?.({ pct: Math.round(Math.min(1, a.y / TOP) * 100), fuses: fuseN }); }
   });
   return {
     setJoy: (x, y) => input.setJoy(x, y), action: () => input.action(), actionKind: () => 'jump',
     dispose: () => S.dispose(),
-    _debug: { cabs, BOOTH, TOP, state: () => ({ x: avatar.position.x, y: avatar.position.y, on: on ? (cabs.includes(on) ? on.i : 'booth') : null, won }), teleport(x, y){ avatar.position.set(x, y, 0); vy = 0; on = null; } }
+    _debug: { fuses, cabs, BOOTH, TOP, state: () => ({ x: avatar.position.x, y: avatar.position.y, on: on ? (cabs.includes(on) ? on.i : 'booth') : null, won }), teleport(x, y){ avatar.position.set(x, y, 0); vy = 0; on = null; } }
   };
 }
