@@ -357,6 +357,15 @@ export const Cloud = {
     try{ const { data, error } = await this.sb.rpc('claim_treasure', { k: k.id }); if (error) return { error: msg(error) };
       if (data?.coins !== undefined && data.coins !== null) k.coins = data.coins; this.saveCache(); return data; }catch(e){ return { error: 'אין חיבור לאינטרנט' }; }
   },
+  // המשימה של בִּיפּ
+  async missionGet(k){ try{ const { data } = await this.sb.rpc('mission_get', { k: k.id }); return data || { step: 0 }; }catch(e){ return { step: 0 }; } },
+  async missionStep(k, to, answer = null){
+    try{ const { data, error } = await this.sb.rpc('mission_step', { k: k.id, to_step: to, answer }); return error ? { ok: false, error: msg(error) } : data; }catch(e){ return { ok: false, error: 'אין חיבור לאינטרנט' }; }
+  },
+  async missionClaim(k){
+    try{ const { data, error } = await this.sb.rpc('mission_claim', { k: k.id }); if (error) return { error: msg(error) };
+      if (data?.coins !== undefined && data.coins !== null) k.coins = data.coins; this.saveCache(); return data; }catch(e){ return { error: 'אין חיבור לאינטרנט' }; }
+  },
   // שערים בין העולמות: למי יש קוד, בדיקת קוד, וקביעת קוד
   gateCodes: new Set(),
   async loadGates(){

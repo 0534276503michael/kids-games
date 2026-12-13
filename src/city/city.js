@@ -6,6 +6,7 @@ import { buildAvatar } from '../avatar3d/build.js';
 import { defaultLook } from '../avatar3d/look.js';
 import { nameTag, bubbleTex } from '../place/sprites.js';
 import { mesh, mat } from '../place/models.js';
+import { buildBip, buildPod, buildCrater, stepCrater, buildPart, fireworks } from './mission.js';
 import { buildHarbor, buildIsland, buildShip, seaWalk, isWater, onIsland, HARBOR_DOCK, ISLAND_DOCK, ISLAND, STATIONS, DIG } from './sea.js';
 import { NB, HALF, ROAD, LANE, PARK, CELL, PLACES, roadAt, blockCenter, doorOf, doorDir, buildGround, buildBlock, buildCar, CAR_TYPES, CAR_COLORS, marker, helipad, buildHeli } from './models.js';
 
@@ -356,7 +357,7 @@ export function mountCity(host, o){
       if (near && !pd.greetUntil && now - (pd.greetEnd || 0) > 8000) pd.greetUntil = now + 1500;
       if (pd.greetUntil && now > pd.greetUntil){ pd.greetUntil = 0; pd.greetEnd = now; }
       if (pd.greetUntil){ r.rotation.y += angDiff(Math.atan2(me.x - r.position.x, me.z - r.position.z), r.rotation.y) * Math.min(1, dt * 6); U2.arms[1].rotation.z = 2.5 + Math.sin(t * 9) * .35; U2.legs.forEach(l => l.rotation.x *= .8);
-        if (now - pd.said > 9000){ pd.said = now; say(pd, ['👋 שלום!', '😊 היי!', '🌞 יום יפה!', '👋 מה נשמע?', '🏴‍☠️ שמעתי שיש קפטן זקן בנמל, עם סיפור על אוצר...', '⚓ הלכת פעם למפרץ? בפינה הצפון-מערבית'][Math.floor(Math.random() * 6)]); } continue; }
+        if (now - pd.said > 9000){ pd.said = now; say(pd, ['👋 שלום!', '😊 היי!', '🌞 יום יפה!', '👋 מה נשמע?', '🏴‍☠️ שמעתי שיש קפטן זקן בנמל, עם סיפור על אוצר...', '⚓ הלכת פעם למפרץ? בפינה הצפון-מערבית', '🌠 ראית מה נפל מהשמיים לגן הגדול?!', '👽 אומרים שבגן הגדול יש משהו שמצפצף...'][Math.floor(Math.random() * 8)]); } continue; }
       U2.arms[1].rotation.z = .32;
       if (stop) continue;
       const [tx, tz] = pd.path[pd.k], dx = tx - r.position.x, dz = tz - r.position.z, d = Math.hypot(dx, dz), st = 1.5 * dt;
@@ -516,6 +517,52 @@ export function mountCity(host, o){
     island.X.visible = step >= 9;
   }
   setQuest(questStep);
+
+  // ---------- המשימה של בִּיפּ ----------
+  const cc = blockCenter(5, 5), crater = buildCrater(); crater.position.set(cc.x, 0, cc.z); scene.add(crater);
+  const bip = buildBip(); bip.position.set(cc.x + 1.2, .2, cc.z + .6); bip.rotation.y = .3; scene.add(bip);
+  const pod = buildPod(); pod.position.set(cc.x - 1, .1, cc.z - .6); pod.rotation.set(0, 0, .55); scene.add(pod);
+  const fx = fireworks(scene);
+  spots.push({ kind: 'bip', x: cc.x + 1.2, z: cc.z + 2.2, r: 1.7 });
+  // החלקים בעיר: לייזר על גג (הרחוק מהמכתש), לוח בקרה בקצה רציף המגדלור, יהלום באוויר מעל העיר
+  const farL = ladders.reduce((a, l) => (!a || Math.hypot(l.x - cc.x, l.zb - cc.z) > Math.hypot(a.x - cc.x, a.zb - cc.z) ? l : a), null);
+  const partSpots = {
+    laser: { pos: V(farL.solid.x + farL.solid.hw - 1.3, farL.h, farL.solid.z - farL.solid.hd + 1.3), step: 3, r: 1.6 },
+    board: { pos: V(-109.4, .2, -66.9), step: 4, r: 1.6 },
+    gem: { pos: V(14, CRUISE, -26), step: 5, r: 5, air: true }
+  };
+  Object.entries(partSpots).forEach(([id, p]) => { p.obj = buildPart(id); p.obj.position.copy(p.pos); if (id === 'gem') p.obj.position.y -= 1; scene.add(p.obj); p.id = id; });
+  let mStep = o.mission?.step || 0, mDone = !!o.mission?.done_at, launch = null;
+  function setMission(step, done){
+    mStep = step; mDone = !!done;
+    bip.visible = pod.visible = !mDone || !!launch;
+    Object.values(partSpots).forEach(p => p.obj.visible = !mDone && mStep === p.step);
+  }
+  setMission(mStep, mDone);
+  // הגלאי: מרחק לחלק הבא (בשלבים 3-5)
+  function signal(){
+    if (mDone || mStep < 3 || mStep > 5) return null;
+    const p = Object.values(partSpots).find(q => q.step === mStep), me = inCar ? (inCar.T.heli ? V(inCar.x, inCar.y, inCar.z) : inCar.g.position) : avatar.position;
+    return { dist: Math.round(Math.hypot(p.pos.x - me.x, p.pos.z - me.z, (p.pos.y - me.y) * .6)), up: p.pos.y - me.y > 5 };
+  }
+  function launchPod(){ launch = { t0: performance.now(), n: 0 }; bip.visible = pod.visible = true; }
+  function stepMission(t, now, dt){
+    stepCrater(crater, t, !mDone || !!launch);
+    if (bip.visible){ const u = bip.userData; u.bulb.material.emissiveIntensity = (Math.sin(t * 8) > 0) ? 1.8 : .2; u.head.rotation.y = Math.sin(t * 1.3) * .5; bip.position.y = .2 + Math.abs(Math.sin(t * 3)) * .08;
+      const me = avatar.position; if (Math.hypot(me.x - bip.position.x, me.z - bip.position.z) < 5){ u.armR.rotation.z = 2.4 + Math.sin(t * 9) * .4; } else u.armR.rotation.z = 0; }
+    Object.values(partSpots).forEach(p => { if (!p.obj.visible) return; p.obj.userData.core.rotation.y = t * 2; p.obj.userData.core.position.y = 1 + Math.sin(t * 3) * .15; p.obj.userData.halo.scale.setScalar(1 + Math.sin(t * 4) * .1);
+      const me = inCar ? (inCar.T.heli ? V(inCar.x, inCar.y, inCar.z) : null) : avatar.position; if (!me) return;
+      const d = Math.hypot(me.x - p.pos.x, me.z - p.pos.z), dy = Math.abs(me.y - p.pos.y);
+      if ((p.air ? inCar?.T.heli : !inCar) && d < p.r && dy < (p.air ? 4 : 1.2)){ p.obj.visible = false; o.onMission?.(p.id); } });
+    fx.step(now, dt);
+    if (launch){
+      const k = (now - launch.t0) / 1000;
+      if (k < 1.2){ pod.rotation.z = .55 * (1 - k / 1.2); bip.position.x += ((pod.position.x) - bip.position.x) * Math.min(1, dt * 2); }
+      else { bip.visible = false; pod.userData.flame.visible = true; pod.userData.flame.scale.setScalar(.8 + Math.random() * .4); pod.position.y = .1 + Math.pow(k - 1.2, 2) * 6; pod.rotation.y += dt * 3; }
+      if (k > 1.6 && launch.n < Math.floor((k - 1.6) * 3) && launch.n < 14){ launch.n++; fx.burst(V(cc.x + (Math.random() - .5) * 30, 18 + Math.random() * 14, cc.z + (Math.random() - .5) * 30)); }
+      if (k > 7){ launch = null; pod.visible = false; pod.userData.flame.visible = false; }
+    }
+  }
   let chestAnim = null;
   function openChest(paid){ island.chest.visible = true; island.gold.visible = paid > 0; chestAnim = { t0: performance.now() }; }
   function stepQuest(t, now){
@@ -693,7 +740,7 @@ export function mountCity(host, o){
     else if (climb || vy) {}
     else { U.legs.forEach(l => l.rotation.x *= .8); U.arms.forEach((a, i) => { a.rotation.x *= .8; a.rotation.z = (i ? 1 : -1) * (.32 + Math.sin(t * 2.2) * .03); }); U.body.position.y = Math.sin(t * 2.2) * .02; }
     if (t > blinkAt){ const k = (t - blinkAt) / .14; U.eyes.scale.y = k < 1 ? 1 - Math.sin(k * Math.PI) * .9 : 1; if (k >= 1) blinkAt = t + 2 + Math.random() * 3; }
-    stepQuest(t, now); stepVertical(dt, t); stepNpcs(dt); stepPeds(dt, t, now); stepStars(t); stepOthers(now, dt); stepBubbles(now); stepJob(t); if (avatar.position.y < .3) checkDoors();
+    stepQuest(t, now); stepMission(t, now, dt); stepVertical(dt, t); stepNpcs(dt); stepPeds(dt, t, now); stepStars(t); stepOthers(now, dt); stepBubbles(now); stepJob(t); if (avatar.position.y < .3) checkDoors();
     doors.forEach(d => d.ring.userData.ring.rotation.z = t * .6);
     // המצלמה הולכת אחרי הדמות, וברכב מסתכלת קצת קדימה
     const p = inCar ? inCar.g.position : avatar.position, look = inCar ? inCar.speed * .35 : 0;
@@ -707,7 +754,7 @@ export function mountCity(host, o){
 
   return {
     setJoy(x, y){ joy.x = x; joy.y = y; },
-    action, horn, startJob, jobState, actionKind, setQuest, openChest, cancelJob, say, getState, updateOther, removeOther,
+    action, horn, startJob, jobState, actionKind, setQuest, openChest, setMission, launchPod, signal, cancelJob, say, getState, updateOther, removeOther,
     hasOther: k => others.has(k), othersCount: () => others.size,
     // למפה: ילדים אחרים ויעד העבודה
     othersPos(){ return [...others.values()].map(ot => ({ x: ot.root.position.x, z: ot.root.position.z, color: ot.color, name: ot.name })); },
@@ -722,6 +769,6 @@ export function mountCity(host, o){
     addOwnedCar,
     dispose(){ window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
     starsInfo(){ return { total: stars.length, got: stars.filter(st => !st.m.visible).length }; },
-    _debug: { heli, pads, TALLEST, ship, keyObj, spots, entrances, solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
+    _debug: { partSpots, bip, heli, pads, TALLEST, ship, keyObj, spots, entrances, solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
   };
 }

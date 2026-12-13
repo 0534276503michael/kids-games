@@ -124,7 +124,7 @@ export function buildBlock(bx, bz, place){
   [[-1, -1], [1, 1]].forEach(([sx, sz]) => { const l = YARD.lamp.build(); l.position.set(sx * (BLOCK / 2 - .6), .16, sz * (BLOCK / 2 - .6)); l.scale.setScalar(1.6); g.add(l); });
   if (place?.kind === 'park'){
     const grass = mesh(box(BLOCK - 2, .2, BLOCK - 2), mat('#8bd16a', { r: 1 })); grass.position.y = .1; grass.castShadow = false; g.add(grass);
-    const items = place.id === 'park1' ? ['swing', 'slide', 'carousel', 'seesaw'] : place.id === 'park2' ? ['fountain', 'bench', 'trampoline', 'pool'] : ['bench', 'fountain'];
+    const items = place.id === 'park1' ? ['swing', 'slide', 'carousel', 'seesaw'] : place.id === 'park2' ? [] : ['bench', 'fountain'];
     items.forEach((id, i) => { const it = YARD[id].build(); const a = i / items.length * Math.PI * 2 + .6; it.position.set(Math.cos(a) * 3.2, .2, Math.sin(a) * 3.2); it.scale.setScalar(1.1); g.add(it); });
     [[-5.4, -5.4], [5.4, -5.4], [-5.4, 5.4], [5.4, 5.4], [0, -5.6], [-5.6, 0]].forEach(([x, z]) => tree(x, z, 1.1));
     return { g, solids, place };

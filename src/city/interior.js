@@ -6,6 +6,7 @@ import { buildAvatar, buildPet } from '../avatar3d/build.js';
 import { defaultLook } from '../avatar3d/look.js';
 import { mesh, mat, FURNI, YARD } from '../place/models.js';
 import { bubbleTex } from '../place/sprites.js';
+import { buildPart } from './mission.js';
 
 const S = .55, HIP = .72 * S, FH = 3.2, NF = 3, HW = 8;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -387,6 +388,41 @@ export function mountInterior(host, o){
     if (mapChest.open){ lid.rotation.x = -1.8; glint.intensity = 0; }
   }
 
+  // ---------- המשימה של בִּיפּ: חיישן בבניין 25, מעלית עם קוד, ומעבדה סודית ----------
+  const LABX = 40, mis = o.mission;
+  const parts = [];
+  if (mis && o.name === 'בניין 25' && mis.step === 2){
+    const p = buildPart('sensor'); p.position.set(2.6, FH, 7.2); add(p);
+    seats.push({ pos: V(2.6, FH + .5, 6.4), ry: 0, kind: 'part', id: 'sensor', obj: p, radius: 1.5 }); parts.push(p);
+  }
+  // המעלית בלובי: נקודת מגע מולה
+  seats.push({ pos: V(2.6, .5, -6.9), ry: Math.PI, kind: 'elevator', id: 'elevator', obj: el, radius: 1.3 });
+  // המעבדה הסודית (רחוק מהבניין, נגיעים רק במעלית)
+  {
+    const y = 0, dark = mat('#1a237e', { r: .7 }), floorM = tmat(ctex('labfloor', 128, 128, (x, w, h) => { x.fillStyle = '#0d1333'; x.fillRect(0, 0, w, h); x.strokeStyle = '#00e5ff'; x.globalAlpha = .5; x.lineWidth = 2; for (let i = 0; i <= w; i += 32){ x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.moveTo(0, i); x.lineTo(w, i); x.stroke(); } }, [4, 4]), { r: .4 });
+    floorRect(LABX - 6, LABX + 6, -6, 6, y, floorM);
+    wallBox(LABX - 6, LABX + 6, -6, 6, FH, FH + .2, mat('#0d1333'), false);
+    wall('x', -6, LABX - 6, LABX + 6, y, FH, dark, [], false); wall('x', 6, LABX - 6, LABX + 6, y, FH, dark, [], false);
+    wall('z', LABX - 6, -6, 6, y, FH, dark, [], false); wall('z', LABX + 6, -6, 6, y, FH, dark, [], false);
+    // פסי אור, מסכים וקונסולות
+    [-5.85, 5.85].forEach(z => add(mesh(box(11.6, .08, .04), mat('#00e5ff', { e: '#00e5ff', ei: 1.5 }), V(LABX, 2.4, z * (z > 0 ? 1 : 1)))));
+    for (let i = 0; i < 4; i++){ const c = new THREE.Group(); c.position.set(LABX - 4.5 + i * 3, 0, -5.4); add(c);
+      c.add(mesh(box(1.6, 1, .7), mat('#37474f', { m: .5 }), V(0, .5, 0))); c.add(mesh(box(1.4, .8, .05), mat('#000', { e: ['#00e676', '#00b0ff', '#ff4081', '#ffd740'][i], ei: .9 }), V(0, 1.6, -.2), [-.2, 0, 0]));
+      walls.push({ x0: c.position.x - .8, x1: c.position.x + .8, z0: -5.8, z1: -5, y0: 0, y1: 1.1, furni: true }); }
+    // חלון לחלל עם כוכבים וכוכב לכת
+    const sp = mesh(new THREE.PlaneGeometry(5, 2), new THREE.MeshBasicMaterial({ map: ctex('space', 256, 128, (x, w, h) => { x.fillStyle = '#05051a'; x.fillRect(0, 0, w, h); for (let i = 0; i < 160; i++){ x.fillStyle = `rgba(255,255,255,${Math.random()})`; x.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); } const g2 = x.createRadialGradient(190, 60, 5, 190, 60, 34); g2.addColorStop(0, '#ff8a65'); g2.addColorStop(1, '#6a1b9a'); x.fillStyle = g2; x.beginPath(); x.arc(190, 60, 34, 0, 7); x.fill(); }) }));
+    sp.position.set(LABX + 5.88, 1.7, 0); sp.rotation.y = -Math.PI / 2; add(sp);
+    // דלת המעלית במעבדה (לחזור ללובי)
+    add(mesh(box(.12, 2.4, 1.7), mat('#b0bec5', { m: .8, r: .25 }), V(LABX - 5.9, 1.2, 0)));
+    seats.push({ pos: V(LABX - 5, .5, 0), ry: -Math.PI / 2, kind: 'elevator', id: 'back', obj: null, radius: 1.3 });
+    { const L = new THREE.PointLight('#80d8ff', 12, 16, 1.5); L.position.set(LABX, 2.8, 0); add(L); }
+    // הדום עם תא הדלק
+    add(mesh(cyl(.6, .8, .9, 20), mat('#455a64', { m: .6 }), V(LABX + 2.5, .45, 2.5)));
+    walls.push({ x0: LABX + 1.9, x1: LABX + 3.1, z0: 1.9, z1: 3.1, y0: 0, y1: .9 });
+    if (mis && mis.step <= 7){ const p = buildPart('fuel'); p.position.set(LABX + 2.5, .9, 2.5); add(p); parts.push(p);
+      seats.push({ pos: V(LABX + 2.5, 1.2, 1.3), ry: 0, kind: 'part', id: 'fuel', obj: p, radius: 1.6 }); }
+  }
+
   // ---------- אני ----------
   let avatar = buildAvatar(o.look, { ...o.worn, pet: undefined, bg: undefined }, items); avatar.scale.setScalar(S); add(avatar);
   let U = avatar.userData;
@@ -468,6 +504,10 @@ export function mountInterior(host, o){
     if (sit){ standUp(); return; }
     const s = nearSeat();
     if (!s){ if (vy === 0) vy = 5.2; o.onAct?.('jump'); return; }
+    if (s.kind === 'part'){ o.onPart?.(s.id, ok => { if (ok){ s.obj.visible = false; seats.splice(seats.indexOf(s), 1); } }); return; }
+    if (s.kind === 'elevator'){
+      if (s.id === 'back'){ avatar.position.set(2.6, 0, -6.6); avatar.rotation.set(0, 0, 0); o.onAct?.('elevator'); return; }
+      o.onElevator?.(ok => { if (ok){ avatar.position.set(LABX - 4.6, 0, 0); avatar.rotation.set(0, Math.PI / 2, 0); camPos.set(LABX - 7, 2, 0); o.onAct?.('elevator'); } }); return; }
     if (s.kind === 'chest'){ o.onChest?.(ok => { if (ok && mapChest && !mapChest.open){ mapChest.open = true; mapChest.scroll.visible = true; mapChest.t0 = performance.now(); } }); return; }
     if (s.kind === 'tv'){
       // מסך זוהר מול הטלוויזיה, בצבעים מתחלפים
@@ -521,7 +561,7 @@ export function mountInterior(host, o){
       if (!exited && a.y < .5 && a.z > HW - .25 && Math.abs(a.x) < 1.1){ exited = true; o.onExit?.(); }
       a.z = Math.min(a.z, HW - .2);
       // גובה: מדרגות וקומות, קפיצה וכובד
-      const fl = floorAt(a.x, a.z, a.y);
+      const fl = a.x > LABX - 10 ? 0 : floorAt(a.x, a.z, a.y);
       if (vy !== 0 || a.y > fl + .02){ vy -= 18 * dt; a.y += vy * dt; if (a.y <= fl){ a.y = fl; vy = 0; } const ceil = Math.floor((fl + .2) / FH) * FH + FH - 1.25; if (a.y > ceil){ a.y = ceil; vy = Math.min(vy, 0); } }
       else a.y = fl;
       const mv = Math.abs(inp.fwd) > .05 || Math.abs(inp.turn) > .05;
@@ -540,8 +580,9 @@ export function mountInterior(host, o){
     // טלוויזיות דולקות מהבהבות בצבעים
     for (const [obj, on] of tvOn) if (on) obj.userData.screen.material.emissive.setHSL((t * .15) % 1, .85, .5);
     if (mapChest?.t0){ const k = Math.min(1, (now - mapChest.t0) / 900); mapChest.lid.rotation.x = -1.8 * k; mapChest.scroll.position.y = .55 + k * .5; mapChest.scroll.rotation.y = t * 2; if (k >= 1 && now - mapChest.t0 > 2500){ mapChest.scroll.visible = false; mapChest.t0 = 0; } }
+    parts.forEach(p => { if (p.visible){ p.userData.core.rotation.y = t * 2; p.userData.core.position.y = 1 + Math.sin(t * 3) * .12; } });
     stepBubbles(now); placeCam(dt);
-    if (now - (loop.hud || 0) > 150){ loop.hud = now; o.onHud?.({ act: actionKind(), floor: Math.floor((a.y + .5) / FH) }); }
+    if (now - (loop.hud || 0) > 150){ loop.hud = now; o.onHud?.({ act: actionKind(), floor: Math.floor((a.y + .5) / FH), lab: a.x > LABX - 10 }); }
     renderer.render(scene, cam);
   }
   raf = requestAnimationFrame(loop);
@@ -550,6 +591,6 @@ export function mountInterior(host, o){
     setJoy(x, y){ joy.x = x; joy.y = y; },
     action, actionKind,
     dispose(){ window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
-    _debug: { avatar, walls, seats, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, ry: avatar.rotation.y, sit: !!sit }), teleport(x, y, z, ry){ avatar.position.set(x, y, z); if (ry !== undefined) avatar.rotation.y = ry; } }
+    _debug: { LABX, avatar, walls, seats, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, ry: avatar.rotation.y, sit: !!sit }), teleport(x, y, z, ry){ avatar.position.set(x, y, z); if (ry !== undefined) avatar.rotation.y = ry; } }
   };
 }

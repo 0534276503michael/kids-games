@@ -26,6 +26,24 @@ const RIDDLES = {
 const STATION_NAMES = ['סלע הגולגולת 💀', 'הבאר העתיקה 🪣', 'הטוטם 🗿', 'הספינה הטרופה ⚓'];
 
 // מה כתוב בפתקים שבתיק (רק מה שכבר גילו)
+// המשימה של בִּיפּ: מה עושים עכשיו, ומה בִּיפּ אמר
+const BIP = '🤖 בִּיפּ';
+const PART_LIST = [['📡', 'חיישן', 7, 3, 'החיישן'], ['🔦', 'לייזר', 3, 4, 'הלייזר'], ['🎛️', 'לוח בקרה', 9, 5, 'לוח הבקרה'], ['💎', 'יהלום כוח', 1, 6, 'יהלום הכוח'], ['🔋', 'תא דלק', null, 8, 'תא הדלק']];
+export function missionGoal(m){
+  const s = m?.step || 0;
+  if (!s || m.done_at) return '';
+  return { 1: 'לפתור את החידה של בִּיפּ בגן הגדול 🤖', 2: 'למצוא את החלק שנפל לבניין שהמספר שלו הוא תשובת החידה 🏢', 3: 'הגלאי מצפצף! ללכת לפי האותות ולמצוא את החלק הבא 📡', 4: 'הגלאי מצפצף שוב! עוד חלק מחכה איפשהו 📡', 5: 'הגלאי מראה למעלה... גבוה מאוד ⬆️📡', 6: 'לחזור לבִּיפּ עם כל החלקים 🤖', 7: 'למצוא את תא הדלק במעבדה הסודית 🔬', 8: 'לחזור לבִּיפּ ולשגר את החללית 🚀' }[s] || '';
+}
+function missionNotes(s){
+  const n = [];
+  if (s >= 1) n.push(`${BIP}: "החללית שלי התרסקה! 5 חלקים עפו לכל עבר. בלי חלקים לא אוכל לחזור הביתה, לכוכב ציפציף."`);
+  if (s >= 2) n.push(`${BIP}: "החלק הראשון נפל לבניין 25. הוא עף פנימה מהחלון של הקומה הראשונה!"`);
+  if (s >= 3) n.push(`${BIP}: "בכל חלק חרוטה ספרה. תזכרו אותן לפי הסדר שבו מצאתם!"`);
+  if (s >= 6) n.push(`${BIP}: "פעם, כשנחתתי פה, בניתי מעבדה סודית מתחת לעיר. נכנסים אליה במעלית שבלובי של כל בניין, עם קוד: הספרות מהחלקים, לפי הסדר."`);
+  if (s >= 8) n.push(`${BIP}: "כדי לשגר צריך את מילת הקסם: האות הראשונה של כל חלק, לפי הסדר שבו מצאתם."`);
+  return n;
+}
+
 function bagNotes(s, found){
   const n = [];
   if (s >= 1) n.push('🏴‍☠️ הקפטן: "קברתי אוצר של 1000 מטבעות באי רחוק, בים הצפון-מערבי. את המפה החבאתי באחד מבנייני העיר."');
@@ -56,6 +74,8 @@ export const CityUI = {
   open(kidId, back, opts = {}){
     this.quest = this.quest?.kid === kidId ? this.quest : { kid: kidId, step: 0 };
     Cloud.questGet({ id: kidId }).then(q => { this.quest = { ...q, kid: kidId }; this.scene?.setQuest?.(q.step || 0); this.questChip(); });
+    this.mission = this.mission?.kid === kidId ? this.mission : { kid: kidId, step: 0 };
+    Cloud.missionGet({ id: kidId }).then(m => { this.mission = { ...m, kid: kidId }; this.scene?.setMission?.(m.step || 0, m.done_at); this.questChip(); });
     this.inside = false; this.kidId = kidId; this.back = back; this.spawn = null; this.startCar = opts.car || null; this.resumeJob = null; this.actK = null;
     if (window.__kgTestClient) window.__kgCity = this;
     show('s-city'); this.render(); this.mount();
@@ -87,7 +107,7 @@ export const CityUI = {
       onBump: () => beep(140, .08, 'square'), onHorn: () => { beep(440, .18, 'square'); setTimeout(() => beep(440, .18, 'square'), 220); },
       onJump: () => beep(620, .06), onPara: () => this.once('para', '☂️ המטרייה נפתחה! אפשר לרחף ולכוון'), onRoof: () => this.once('roof', '🏙️ על הגג! אפשר לקפוץ ולרחף למטה עם מטרייה'),
       stars: { seed: this.today(), got: this.starsGot() }, onStar: id => this.star(id),
-      quest: this.quest, onQuest: k => this.questEvent(k)
+      quest: this.quest, onQuest: k => this.questEvent(k), mission: this.mission, onMission: id => this.missionPart(id)
     });
     this.startPresence();
     if (this.resumeJob){ this.scene.startJob(this.resumeJob.kind, this.resumeJob); this.resumeJob = null; }
@@ -117,6 +137,7 @@ export const CityUI = {
     this.scene = mountInterior($('ct-stage'), {
       seed: e.seed, name: e.name, look: lookOf(me), worn: wornOf(me), items: Cloud.items,
       treasure: e.name === 'בניין 43' ? { step: this.quest.step || 0 } : null, onChest: cb => this.mapChest(cb),
+      mission: this.mission.done_at ? null : { step: this.mission.step || 0 }, onPart: (id, cb) => this.missionPart(id, cb), onElevator: cb => this.elevator(cb),
       onExit: () => { beep(600); this.inside = false; this.scene?.dispose(); this.scene = null; this.render(); this.mount(); },
       onHud: h => this.insideHud(h), onNote: f => beep(f, .35, 'triangle'),
       onAct: k => k === 'jump' ? beep(620, .06) : beep({ sit: 500, sleep: 300, tv: 900, lamp: 1000, play: 700, bathe: 400 }[k] || 600, .08)
@@ -125,15 +146,15 @@ export const CityUI = {
     this.once('inside', '🏢 נכנסת לבניין! למעלה/למטה הולכים, ימינה/שמאלה מסתובבים. המדרגות בצד ימין של הלובי');
   },
   insideHud(h){
-    const icons = { chest: '🧰', stand: '🧍', sit: '🪑', sleep: '🛏️', play: '🎮', bathe: '🛁', tv: '📺', lamp: '💡', jump: '🦘' };
+    const icons = { part: '✋', elevator: '🛗', chest: '🧰', stand: '🧍', sit: '🪑', sleep: '🛏️', play: '🎮', bathe: '🛁', tv: '📺', lamp: '💡', jump: '🦘' };
     if (h.act !== this.actK){ this.actK = h.act; $('ct-act').textContent = icons[h.act] || '✋'; }
-    $('ct-floor').textContent = h.floor ? `🏢 קומה ${h.floor}` : '🏢 לובי';
+    $('ct-floor').textContent = h.lab ? '🔬 ???' : h.floor ? `🏢 קומה ${h.floor}` : '🏢 לובי';
   },
 
   // ---------- משימת אי המטמון ----------
   // 🎒 התיק: תמיד בפינה. מהבהב כשנכנס אליו משהו חדש
   questChip(){
-    const s = this.quest?.step || 0, seen = +(localStorage.getItem('kgBag_' + this.kidId) || 0);
+    const s = (this.quest?.step || 0) + (this.mission?.step || 0) * 100, seen = +(localStorage.getItem('kgBag_' + this.kidId) || 0);
     $('ct-quest').hidden = false; $('ct-quest').classList.toggle('new', s > seen);
   },
   async advance(to, answer){
@@ -197,20 +218,24 @@ export const CityUI = {
   openQuest(){
     beep(650);
     const s = this.quest.step || 0, found = !!this.quest.treasure_at;
-    try{ localStorage.setItem('kgBag_' + this.kidId, String(s)); }catch(e){} this.questChip();
-    const goal = questGoal(this.quest);
-    $('ct-qtext').textContent = goal ? `🎯 עכשיו: ${goal}` : '';
+    const ms = this.mission?.step || 0, mDone = !!this.mission?.done_at;
+    try{ localStorage.setItem('kgBag_' + this.kidId, String(s + ms * 100)); }catch(e){} this.questChip();
+    const goals = [questGoal(this.quest), missionGoal(this.mission)].filter(Boolean);
+    $('ct-qtext').replaceChildren(...goals.map(g => el('div', {}, `🎯 ${g}`)));
     // החפצים שבתיק
     const st = this.scene?.starsInfo?.();
     const items = [
       s >= 3 && { icon: '🗺️', name: 'מפת המטמון', fn: () => this.showMap() },
       s >= 4 && { icon: '🔑', name: 'מפתחות הספינה' },
       found && { icon: '🏆', name: 'מטבע זהב מהאוצר' },
+      ms >= 1 && !mDone && { icon: '📡', name: 'הגלאי של בִּיפּ' },
+      ...(mDone ? [] : PART_LIST.filter(p => ms >= p[3]).map(p => ({ icon: p[0], name: p[1], digit: p[2] }))),
+      mDone && { icon: '🛸', name: 'מזכרת מכוכב ציפציף' },
       st && { icon: '⭐', name: `כוכבי היום ${st.got}/${st.total}` },
       { icon: '🪙', name: `${this.me?.coins || 0} מטבעות` }
     ].filter(Boolean);
-    $('ct-bag').replaceChildren(...items.map(it => el(it.fn ? 'button' : 'div', { class: 'ct-bagit' + (it.fn ? ' click' : ''), ...(it.fn ? { onclick: () => { beep(700); it.fn(); } } : {}) }, el('span', { class: 'ic' }, it.icon), el('span', {}, it.name))));
-    const notes = bagNotes(s, found);
+    $('ct-bag').replaceChildren(...items.map(it => el(it.fn ? 'button' : 'div', { class: 'ct-bagit' + (it.fn ? ' click' : ''), ...(it.fn ? { onclick: () => { beep(700); it.fn(); } } : {}) }, el('span', { class: 'ic' }, it.icon), el('span', {}, it.name), ...(it.digit != null ? [el('span', { class: 'dg' }, String(it.digit))] : []))));
+    const notes = [...bagNotes(s, found), ...(mDone ? [`${BIP}: "תודה, חבר! לעולם לא אשכח אותך! 🚀"`] : missionNotes(ms))];
     $('ct-notes').replaceChildren(...(notes.length ? [el('b', {}, '📝 פתקים'), ...notes.map(t => el('p', {}, t))] : [el('p', { class: 'muted' }, 'עוד אין כאן פתקים... אולי כדאי לדבר עם אנשים בעיר 👀')]));
     $('ct-qbox').hidden = false;
   },
@@ -241,12 +266,94 @@ export const CityUI = {
     lines.forEach((l, i) => x.fillText(l, W / 2, H - 92 + i * 20));
   },
 
+  // ---------- המשימה של בִּיפּ ----------
+  async madvance(to, answer){
+    const r = await Cloud.missionStep(this.me, to, answer);
+    if (r?.ok){ this.mission.step = r.step; this.scene?.setMission?.(r.step, this.mission.done_at); this.questChip(); }
+    return r;
+  },
+  async mriddle(to, title, q, hint, okMsg){
+    let wrong = 0;
+    const ans = await ask({ title, text: q, input: '', ok: 'זאת התשובה!',
+      validate: async v => { const r = await this.madvance(to, v); if (r?.ok) return null; if (r?.error) return r.error; wrong++; beep(160, .25, 'square'); return wrong >= 2 ? `לא נכון. ${hint}` : 'בִּיפּ-בּוּפּ... לא נכון 🤖 נסו שוב'; } });
+    if (ans === null || ans === undefined || (this.mission.step || 0) < to) return false;
+    fanfare(); this.msg(okMsg); return true;
+  },
+  async bip(){
+    const s = this.mission.step || 0;
+    if (this.mission.done_at) return;
+    beep(1200, .05); setTimeout(() => beep(1500, .05), 90); setTimeout(() => beep(1000, .08), 180);
+    if (s === 0){
+      const ok = await ask({ title: BIP, text: 'בִּיפּ! בּוּפּ! 👽 שלום, יצור אדמה! אני בִּיפּ, מכוכב ציפציף. החללית שלי נפגעה ממטאור והתרסקה פה, בגן! חמישה חלקים חשובים עפו לכל עבר... בלעדיהם לא אוכל לחזור הביתה 😢 תעזרו לי?', ok: '🚀 בטח שאעזור!' });
+      if (!ok) return;
+      await this.madvance(1); fanfare();
+      await ask({ title: BIP, text: 'יופי! קחו את הגלאי שלי 📡 (הוא בתיק 🎒). כשתתקרבו לחלק, הוא יצפצף. אבל קודם... בכוכב שלי לא אומרים מספרים סתם. רק מי שפותר חידה יודע לאן עף החלק הראשון!', ok: 'מוכנים לחידה!' });
+      return this.mriddle(2, BIP, 'לתמנון יש רגליים. כמה רגליים יש לשלושה תמנונים, ועוד רגל אחת של ציפור? 🐙🐙🐙 + 🐦', 'לתמנון יש 8 רגליים. 3 תמנונים = 8 + 8 + 8', '🏢 החלק הראשון עף לבניין עם המספר הזה! הוא נכנס מהחלון של הקומה הראשונה');
+    }
+    if (s === 1) return this.mriddle(2, BIP, 'לתמנון יש רגליים. כמה רגליים יש לשלושה תמנונים, ועוד רגל אחת של ציפור? 🐙🐙🐙 + 🐦', 'לתמנון יש 8 רגליים. 3 תמנונים = 8 + 8 + 8', '🏢 החלק הראשון עף לבניין עם המספר הזה! הוא נכנס מהחלון של הקומה הראשונה');
+    if (s === 6){
+      await ask({ title: BIP, text: 'וואו! 4 חלקים! 🤩 חסר רק תא הדלק 🔋... ואותו אני שמרתי במקום הכי סודי: מעבדה שבניתי מתחת לעיר, כשנחתתי פה לפני מאה שנה! נכנסים אליה דרך המעלית שבלובי של הבניינים. המעלית תבקש קוד... בכל חלק חרוטה ספרה. לפי הסדר שמצאתם! 🔢', ok: '🛗 יוצאים לדרך!' });
+      return;
+    }
+    if (s === 8){
+      await ask({ title: BIP, text: 'תא הדלק! 🔋 אתם גאונים! עכשיו אני מרכיב הכול... 🔧🔩 רגע אחרון: החללית נדלקת רק עם מילת קסם. ⚡', ok: 'מה המילה?' });
+      const ok = await this.mriddle(9, BIP, 'המילה היא האות הראשונה של כל חלק, לפי הסדר שבו מצאתם אותם. מה המילה? 🔤', 'החלקים הם: חיישן, לייזר, לוח בקרה, יהלום, תא דלק. מה האות הראשונה של כל אחד?', '🚀 החללית נדלקת!!!');
+      if (ok) this.launch();
+      return;
+    }
+    if (s >= 9) return this.launch();
+    const say = { 2: 'בִּיפּ! החלק הראשון עף לבניין 25. הוא נכנס מהחלון של הקומה הראשונה! 🏢', 3: 'החיישן חזר! עכשיו הגלאי עובד 📡 ככל שהוא מצפצף מהר יותר, אתם קרובים יותר! לכו לפי הפסים.', 4: 'עוד חלק! הגלאי שוב קולט משהו... עקבו אחריו 📡', 5: 'הגלאי מצביע למעלה ⬆️... החלק הזה תקוע גבוה גבוה בשמיים! איך מגיעים לשם? 🤔', 7: 'הקוד עבד?! 🤩 תא הדלק מחכה במעבדה הסודית. מהר! 🔋' }[s];
+    await ask({ title: BIP, text: say, ok: '👍 בדרך!' });
+  },
+  async missionPart(id, cb){
+    const s = this.mission.step || 0, need = { sensor: 2, laser: 3, board: 4, gem: 5, fuel: 7 }[id];
+    if (s !== need){ cb?.(false); return; }
+    const r = await this.madvance(s + 1);
+    if (!r?.ok){ cb?.(false); this.msg(r?.error || 'משהו השתבש, נסו שוב'); return; }
+    cb?.(true); fanfare(); setTimeout(() => beep(1400, .06), 300);
+    const P = PART_LIST.find(p => p[3] === s + 1);
+    setTimeout(() => this.msg(P[2] != null ? `${P[0]} מצאתם את ${P[4]}! חרוטה עליו הספרה ${P[2]} ✨` : `${P[0]} מצאתם את ${P[4]}! מהר, בחזרה לבִּיפּ 🚀`), 50);
+  },
+  async elevator(cb){
+    const s = this.mission.step || 0;
+    if (s < 6){ beep(200, .2, 'square'); this.msg('🛗 המעלית לא זזה... יש לוח מקשים מוזר עם 4 משבצות 🤔'); cb(false); return; }
+    if (s >= 7){ beep(900); setTimeout(() => beep(1200), 150); this.msg('🛗 שששש... יורדים למעבדה הסודית 🔬'); cb(true); return; }
+    let wrong = 0;
+    const ans = await ask({ title: '🛗 מעלית', text: 'על לוח המקשים כתוב: "הקוד: 4 ספרות" 🔢', input: '', ok: '⏎ אישור',
+      validate: async v => { const r = await this.madvance(7, v); if (r?.ok) return null; if (r?.error) return r.error; wrong++; beep(160, .3, 'square'); return wrong >= 2 ? 'טעות. הספרות חרוטות על החלקים שבתיק 🎒, לפי הסדר שבו מצאתם' : 'טעות! 🚫 נסו שוב'; } });
+    if (ans === null || ans === undefined || (this.mission.step || 0) < 7){ cb(false); return; }
+    fanfare(); this.msg('🛗 הקוד נכון! יורדים... יורדים... 🔬'); cb(true);
+  },
+  async launch(){
+    const r = await Cloud.missionClaim(this.me);
+    if (r.error){ this.msg(r.error); return; }
+    this.mission.done_at = this.mission.done_at || new Date().toISOString();
+    this.scene?.launchPod?.();
+    [0, 400, 800, 1200, 1600].forEach((t, i) => setTimeout(() => beep(300 + i * 150, .15, 'sawtooth'), t));
+    setTimeout(() => { fanfare(); setTimeout(fanfare, 700); this.render(); this.questChip();
+      this.msg(r.paid > 0 ? '🚀 בִּיפּ חזר הביתה! "תודה, חבר!" 🪙 +500 מטבעות!' : '🚀 בִּיפּ כבר חזר הביתה... הוא שולח לכם שלום מהחלל 👋'); }, 2200);
+    this.scene?.setMission?.(this.mission.step, this.mission.done_at);
+  },
+  // הגלאי: פסים לפי כמה קרוב, וצפצוף שמהיר יותר כשמתקרבים
+  detector(){
+    const sig = this.scene?.signal?.(), d = $('ct-det');
+    if (!sig){ d.hidden = true; return; }
+    d.hidden = false;
+    const n = sig.dist < 8 ? 5 : sig.dist < 25 ? 4 : sig.dist < 55 ? 3 : sig.dist < 100 ? 2 : 1;
+    if (this.detN !== n){ this.detN = n; $('ct-det-bars').replaceChildren(...[1, 2, 3, 4, 5].map(i => el('i', { class: i <= n ? 'on' : '', style: `height:${4 + i * 3.5}px` }))); }
+    d.classList.toggle('hot', n >= 5);
+    $('ct-det-t').textContent = sig.up && n >= 3 ? '⬆️' : '';
+    const now = performance.now(), gap = [0, 2400, 1500, 900, 450, 200][n];
+    if (now - (this.detBeep || 0) > gap){ this.detBeep = now; beep(600 + n * 180, .04); }
+  },
+
   // ---------- נכנסים לבניין ----------
   async enter(p){
     const me = this.me;
     if (p.kind === 'captain') return this.captain();
     if (p.kind === 'station') return this.station(p.n);
     if (p.kind === 'dig') return this.dig();
+    if (p.kind === 'bip') return this.bip();
     if (p.kind === 'home'){
       if (await ask({ title: '🏠 לחזור הביתה?', text: this.scene?.inCar ? 'משאירים את הרכב בחניה וחוזרים לעולם שלך, לחצר.' : 'חוזרים לעולם שלך, לחצר.', ok: 'הביתה' })) this.leave();
       return;
@@ -277,6 +384,7 @@ export const CityUI = {
     if (k && k !== this.actK){ this.actK = k; $('ct-act').textContent = { car: '🚗', heli: '🚁', land: '🛬', exit: '🚶', jump: '🦘' }[k]; $('ct-act').setAttribute('aria-label', { car: 'להיכנס לרכב', heli: 'לעלות למסוק', land: 'לנחות', exit: 'לצאת', jump: 'לקפוץ' }[k]);
       if (k === 'heli') this.once('heli', this.touch ? '🚁 מסוק! לחצו על הכפתור כדי לעלות' : '🚁 מסוק! רווח כדי לעלות');
       if (k === 'car') this.once('car', this.touch ? '🚗 לחצו על הכפתור כדי להיכנס לרכב' : '🚗 רווח: להיכנס לרכב'); }
+    this.detector();
     $('ct-arrow').hidden = !h;
     if (h){ $('ct-arrow').firstElementChild.style.transform = `rotate(${h.angle}rad)`; $('ct-dist').textContent = `${h.dist} מ׳`; }
   },
