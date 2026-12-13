@@ -176,13 +176,14 @@ export function buildBlock(bx, bz, place){
   for (let y = .35; y < lh + .8; y += .45) lad.add(mesh(box(.64, .06, .07), lm, V(0, y, 0)));
   [-.32, .32].forEach(x => lad.add(mesh(new THREE.TorusGeometry(.32, .045, 8, 16, Math.PI), lm, V(0, lh + .9, .0), [0, 0, 0])));
   lad.position.set(lx, 0, face + .12); g.add(lad);
-  ladders.push({ x: c.x + lx, zb: c.z + face + .55, zt: c.z + face - .7, h: lh, solid: solids[solids.length - 1] });
+  ladders.push({ x: c.x + lx, zb: c.z + face + .55, zt: c.z + face - .7, h: lh, solid: solids[solids.length - 1], mesh: lad });
   // על הגג: טרמפולינה, מנחת מסוקים או בריכה (לפעמים)
   const pick = r(), roofY = lh, rc = V(0, roofY, st.z - .5);
-  if (pick < .35){ const tr = YARD.trampoline.build(); tr.scale.setScalar(1.6); tr.position.copy(rc); g.add(tr); extras.push({ kind: 'tramp', x: c.x + rc.x, z: c.z + rc.z, y: roofY }); }
-  else if (pick < .6){ const hp = mesh(new THREE.CircleGeometry(2.2, 32), mat('#37474f', { r: .9 })); hp.rotation.x = -Math.PI / 2; hp.position.set(rc.x, roofY + .02, rc.z); hp.castShadow = false; g.add(hp);
-    const hh = mesh(new THREE.RingGeometry(1.6, 1.85, 32), mat('#ffd54f')); hh.rotation.x = -Math.PI / 2; hh.position.set(rc.x, roofY + .03, rc.z); hh.castShadow = false; g.add(hh); }
-  else if (pick < .75){ const pl = YARD.pool.build(); pl.scale.setScalar(1.3); pl.position.copy(rc); g.add(pl); }
+  const roofObj = new THREE.Group(); g.add(roofObj);
+  if (pick < .35){ const tr = YARD.trampoline.build(); tr.scale.setScalar(1.6); tr.position.copy(rc); roofObj.add(tr); extras.push({ kind: 'tramp', x: c.x + rc.x, z: c.z + rc.z, y: roofY, obj: roofObj }); }
+  else if (pick < .6){ roofObj.add(helipad(rc)); extras.push({ kind: 'helipad', x: c.x + rc.x, z: c.z + rc.z, y: roofY, solid: solids[solids.length - 1] }); }
+  else if (pick < .75){ const pl = YARD.pool.build(); pl.scale.setScalar(1.3); pl.position.copy(rc); roofObj.add(pl); }
+  ladders[ladders.length - 1].roof = { obj: roofObj, at: rc.clone().add(c), kind: pick < .35 ? 'tramp' : pick < .6 ? 'helipad' : pick < .75 ? 'pool' : 'none' };
   extras.push({ kind: 'roofstar', x: c.x - 2, z: c.z + st.z - 1, y: roofY });
   // כניסה לבניין: דלת עץ עם זכוכית, גגון, שטיח, מספר ומנורה. נכנסים פשוט בהליכה לדלת
   const ex = -W / 2 + 1.7, door = new THREE.Group(); door.position.set(ex, 0, face); g.add(door);
@@ -196,6 +197,32 @@ export function buildBlock(bx, bz, place){
   const plate = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex('🏢', String(bx * 10 + bz + 1), '#ffffff') })); plate.scale.set(1.6, .47, 1); plate.position.set(0, 3.05, .2); door.add(plate);
   const entrances = [{ x: c.x + ex, z: c.z + face + .75, seed: bx * 31 + bz * 7 + 3, name: `בניין ${bx * 10 + bz + 1}` }];
   return { g, solids, place: null, ladders, extras, entrances };
+}
+
+// מנחת מסוקים: עיגול כהה עם טבעת צהובה ו-H גדולה
+export function helipad(at){
+  const g = new THREE.Group(); g.position.set(at.x, at.y, at.z);
+  const hp = mesh(new THREE.CircleGeometry(2.4, 32), mat('#37474f', { r: .9 })); hp.rotation.x = -Math.PI / 2; hp.position.y = .02; hp.castShadow = false; g.add(hp);
+  const hh = mesh(new THREE.RingGeometry(1.8, 2.05, 32), mat('#ffd54f')); hh.rotation.x = -Math.PI / 2; hh.position.y = .03; hh.castShadow = false; g.add(hh);
+  const w = mat('#fafafa'); [[-.55, 0, .22, 1.6], [.55, 0, .22, 1.6], [0, 0, 1.1, .22]].forEach(([x, z, a, b]) => { const pl = mesh(new THREE.PlaneGeometry(a, b), w); pl.rotation.x = -Math.PI / 2; pl.position.set(x, .035, z); pl.castShadow = false; g.add(pl); });
+  return g;
+}
+// מסוק: גוף עגול, תא זכוכית, זנב עם רוטור קטן, להבים ומגלשיים
+export function buildHeli(color = '#e53935'){
+  const g = new THREE.Group(), body = mat(color, { r: .35, m: .2 }), dark = mat('#263238', { r: .6 });
+  const b = mesh(new THREE.SphereGeometry(1, 20, 14), body, V(0, 1.25, 0)); b.scale.set(1, .85, 1.5); g.add(b);
+  const gl = mesh(new THREE.SphereGeometry(.8, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat('#81d4fa', { r: .05, m: .3, t: .8 }), V(0, 1.3, .75)); gl.rotation.x = Math.PI / 2.6; g.add(gl);
+  g.add(mesh(new THREE.CylinderGeometry(.14, .25, 3.2, 10), body, V(0, 1.45, -2.3), [Math.PI / 2, 0, 0]));
+  g.add(mesh(box(.08, .9, .6), body, V(0, 1.85, -3.8)));
+  const tr = new THREE.Group(); tr.position.set(.12, 1.85, -3.8); g.add(tr); [0, Math.PI / 2].forEach(r => tr.add(mesh(box(.04, 1, .12), dark, V(0, 0, 0), [r, 0, 0])));
+  g.add(mesh(new THREE.CylinderGeometry(.08, .08, .4, 8), dark, V(0, 2.2, 0)));
+  const rot = new THREE.Group(); rot.position.set(0, 2.42, 0); g.add(rot);
+  for (let i = 0; i < 4; i++){ const bl = mesh(box(.22, .04, 3.6), dark, V(0, 0, 1.8)); const arm = new THREE.Group(); arm.rotation.y = i * Math.PI / 2; arm.add(bl); rot.add(arm); }
+  [-.75, .75].forEach(x => { g.add(mesh(new THREE.CylinderGeometry(.06, .06, 2.6, 8), dark, V(x, .1, .1), [Math.PI / 2, 0, 0])); [-.6, .7].forEach(z => g.add(mesh(new THREE.CylinderGeometry(.04, .04, .55, 6), dark, V(x * .8, .38, z), [0, 0, x > 0 ? -.3 : .3]))); });
+  g.add(mesh(box(.3, .3, .05), mat('#fffde7', { e: '#fff59d', ei: .8 }), V(0, 1, 1.45)));
+  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+  g.userData = { rotor: rot, tail: tr, wheels: [], T: { len: 4.4, w: 2, max: 20, name: 'מסוק', heli: true } };
+  return g;
 }
 
 // ---------------- רכבים ----------------

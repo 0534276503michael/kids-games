@@ -29,7 +29,7 @@ export function questGoal(q){
   if (s === 0) return '';
   if (s === 1) return 'פתרו את החידה של הקפטן בנמל ⚓ (בצפון-מערב העיר)';
   if (s === 2) return 'המפה מחכה בבניין 43 🏢, בקומה העליונה, בסוף המסדרון ליד החלון';
-  if (s === 3) return 'המפתחות לספינה: על הגג הכי גבוה בעיר 🔑 (מטפסים בסולם הצהוב)';
+  if (s === 3) return 'המפתחות לספינה: על הגג הכי גבוה בעיר 🔑. לשם אין סולם! רק במסוק 🚁 (הוא חונה על גג של בניין נמוך)';
   if (s === 4) return 'לכו לספינה השחורה במפרץ ⚓, והפליגו צפון-מערב לאי המטמון 🏝️';
   if (s < 9) return `באי: פתרו את חידה ${s - 4} מתוך 4, ב${STATION_NAMES[s - 5]}`;
   return q.treasure_at ? '🏆 מצאתם את המטמון! אתם פיראטים אמיתיים' : 'חפרו במקום שמסומן ב-X באי ⛏️';
@@ -144,7 +144,7 @@ export const CityUI = {
       await this.advance(1); return this.riddle(2);
     }
     if (s === 1) return this.riddle(2);
-    const say = { 2: 'לכו לבניין 43! המפה בקומה העליונה, בסוף המסדרון ליד החלון. תסתכלו על המספרים מעל הדלתות של הבניינים.', 3: 'מצאתם את המפה? יופי! המפתחות של הספינה שלי... השארתי אותם על הגג הכי גבוה בעיר. חפשו את הבניין הגבוה, ויש בו סולם צהוב.', 4: 'יש לכם את המפתחות! הספינה השחורה שלי עוגנת ליד הרציף הצפוני. הפליגו צפון-מערב עד שתראו אי עם דקלים.' }[s]
+    const say = { 2: 'לכו לבניין 43! המפה בקומה העליונה, בסוף המסדרון ליד החלון. תסתכלו על המספרים מעל הדלתות של הבניינים.', 3: 'מצאתם את המפה? יופי! המפתחות של הספינה שלי... השארתי אותם על הגג הכי גבוה בעיר. אבל לשם אין סולם! רק מסוק יכול לנחות שם. שמעתי שיש מסוק אדום על גג של אחד הבניינים הנמוכים...', 4: 'יש לכם את המפתחות! הספינה השחורה שלי עוגנת ליד הרציף הצפוני. הפליגו צפון-מערב עד שתראו אי עם דקלים.' }[s]
       || (s < 9 ? 'באי יש ארבע חידות, לפי הסדר. כל חידה פותחת את הבאה. בהצלחה, מלח!' : this.quest.treasure_at ? 'מצאת את האוצר שלי! אתה פיראט אמיתי 🏆' : 'פתרתם הכול! חפרו ב-X שעל המפה, באי!');
     await ask({ title: '🏴‍☠️ הקפטן זקן-כסף', text: say, ok: 'אהוי! ⚓' });
   },
@@ -211,7 +211,7 @@ export const CityUI = {
     // שושנת רוחות והוראות
     x.font = '30px "Apple Color Emoji","Segoe UI Emoji",sans-serif'; x.fillText('🧭', W - 44, H - 40);
     x.font = 'bold 15px Rubik, Arial, sans-serif'; x.fillStyle = '#4e342e';
-    const lines = ['🔑 המפתחות: על הגג הכי גבוה בעיר', '⚓ הספינה: במפרץ, בפינה הצפון-מערבית', '🏝️ מפליגים צפון-מערב עד האי', '1→2→3→4: פותרים לפי הסדר, ואז X'];
+    const lines = ['🔑 המפתחות: על הגג הכי גבוה (רק במסוק 🚁)', '⚓ הספינה: במפרץ, בפינה הצפון-מערבית', '🏝️ מפליגים צפון-מערב עד האי', '1→2→3→4: פותרים לפי הסדר, ואז X'];
     lines.forEach((l, i) => x.fillText(l, W / 2, H - 92 + i * 20));
   },
 
@@ -248,7 +248,8 @@ export const CityUI = {
     $('ct-horn').hidden = !this.scene?.inCar;
     // הכפתור מראה מה הוא יעשה: 🚗 להיכנס לרכב, 🚶 לצאת, 🦘 לקפוץ
     const k = this.scene?.actionKind();
-    if (k && k !== this.actK){ this.actK = k; $('ct-act').textContent = { car: '🚗', exit: '🚶', jump: '🦘' }[k]; $('ct-act').setAttribute('aria-label', { car: 'להיכנס לרכב', exit: 'לצאת מהרכב', jump: 'לקפוץ' }[k]);
+    if (k && k !== this.actK){ this.actK = k; $('ct-act').textContent = { car: '🚗', heli: '🚁', land: '🛬', exit: '🚶', jump: '🦘' }[k]; $('ct-act').setAttribute('aria-label', { car: 'להיכנס לרכב', heli: 'לעלות למסוק', land: 'לנחות', exit: 'לצאת', jump: 'לקפוץ' }[k]);
+      if (k === 'heli') this.once('heli', this.touch ? '🚁 מסוק! לחצו על הכפתור כדי לעלות' : '🚁 מסוק! רווח כדי לעלות');
       if (k === 'car') this.once('car', this.touch ? '🚗 לחצו על הכפתור כדי להיכנס לרכב' : '🚗 רווח: להיכנס לרכב'); }
     $('ct-arrow').hidden = !h;
     if (h){ $('ct-arrow').firstElementChild.style.transform = `rotate(${h.angle}rad)`; $('ct-dist').textContent = `${h.dist} מ׳`; }
@@ -280,6 +281,9 @@ export const CityUI = {
     }
     const sc = this.scene; if (!sc) return;
     const dot = (vx, vz, r, fill, stroke = '#fff') => { x.beginPath(); x.arc(...P(vx, vz), r, 0, Math.PI * 2); x.fillStyle = fill; x.fill(); x.lineWidth = 2; x.strokeStyle = stroke; x.stroke(); };
+    // מנחתי מסוקים (H) והמסוק
+    x.font = `bold ${Math.round(k * 4)}px Arial`; sc.pads?.().forEach(p => { dot(p.x, p.z, 6, '#37474f', '#ffd54f'); x.fillStyle = '#fff'; x.fillText('H', ...P(p.x, p.z)); });
+    const hp = sc.heliAt?.(); if (hp){ x.font = '16px "Apple Color Emoji","Segoe UI Emoji",sans-serif'; x.fillText('🚁', ...P(hp.x, hp.z - 4)); }
     const t = sc.jobTarget(); if (t) dot(t.x, t.z, 7, '#ffd54f', '#263238');
     sc.othersPos().forEach(o => dot(o.x, o.z, 5, o.color || '#90a4ae'));
     // אני: חץ בכיוון שאני פונה
