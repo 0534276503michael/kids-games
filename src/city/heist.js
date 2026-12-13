@@ -10,13 +10,13 @@ const LASERS = [
   { k: 'v', x: 10, on: 1, off: 1.1 },
   { k: 'v', x: 16.2, on: .9, off: 1, ph: .5 },
   { k: 'low', x: 19.5 }, { k: 'low', x: 21.6 },
-  { k: 'm', a: 27, b: 33.5, sp: 2.6 },
+  { k: 'm', a: 28.4, b: 32, sp: 2.4, on: 1.6, off: 1.4 },
   { k: 'v', x: 37, on: .7, off: .8 },
   { k: 'low', x: 40 }, { k: 'v', x: 42.3, on: .8, off: .9, ph: .9 },
-  { k: 'm', a: 49, b: 55, sp: 3 }, { k: 'm', a: 49, b: 55, sp: 3, ph: .5 },
+  { k: 'm', a: 49.6, b: 53.4, sp: 2.8, on: 1.3, off: 1.5, bph: .2 }, { k: 'm', a: 49.6, b: 53.4, sp: 2.8, ph: .5, on: 1.3, off: 1.5, bph: .2 },
   { k: 'low', x: 58.5 }, { k: 'v', x: 60.5, on: .6, off: .9, ph: .3 }
 ];
-const CRATES = [{ x: 13.6, w: 1.6, h: 1.1 }, { x: 15.1, w: 1.2, h: 2.1 }, { x: 30.2, w: 1.4, h: .95 }, { x: 45, w: 2, h: .8 }];
+const CRATES = [{ x: 13.6, w: 1.6, h: 1.1 }, { x: 15.1, w: 1.2, h: 2.1 }, { x: 26, w: 1.4, h: .95 }, { x: 45, w: 2, h: .8 }];
 const FLAGS = [1, 24, 46];
 
 export function mountHeist(host, o = {}){
@@ -55,7 +55,10 @@ export function mountHeist(host, o = {}){
     const l = b.l;
     if (l.k === 'low') return { on: true, x: l.x };
     if (l.k === 'v'){ const per = l.on + l.off, k = ((tt + (l.ph || 0) * per) % per); return { on: k < l.on, x: l.x, warn: k > per - .25 }; }
-    const span = l.b - l.a, k = ((tt * l.sp / span) + (l.ph || 0) * 2) % 2; return { on: true, x: l.a + (k < 1 ? k : 2 - k) * span };
+    // קרן שזזה: גם היא נכבית לפעמים (on/off), אחרת אי אפשר לעבור אותה
+    const span = l.b - l.a, k = ((tt * l.sp / span) + (l.ph || 0) * 2) % 2, x = l.a + (k < 1 ? k : 2 - k) * span;
+    if (!l.on) return { on: true, x };
+    const per = l.on + l.off, kk = (tt + (l.bph || 0) * per) % per; return { on: kk < l.on, x, warn: kk > per - .3 };
   }
 
   // ---- הדמות ----
