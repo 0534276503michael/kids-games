@@ -119,12 +119,14 @@ export const CityUI = {
     Cloud.lunaGet({ id: kidId }).then(l => { this.luna = { ...l, kid: kidId }; this.scene?.setLuna?.(l.step || 0, l.done_at); this.cTgL = undefined; this.questChip(); });
     Cloud.heistGet({ id: kidId }).then(h => { this.heist = { ...h, kid: kidId }; this.scene?.setHeist?.(h.step || 0, h.done_at); this.questChip(); });
     Cloud.missionGet({ id: kidId }).then(m => { this.mission = { ...m, kid: kidId }; this.scene?.setMission?.(m.step || 0, m.done_at); this.questChip(); });
+    this.world = opts.world || 'main'; Cloud.city.world = this.world;
     this.inside = false; this.kidId = kidId; this.back = back; this.spawn = null; this.startCar = opts.car || null; this.resumeJob = null; this.actK = null;
     if (window.__kgTestClient) window.__kgCity = this;
     show('s-city'); this.render(); this.mount();
   },
   render(){
     const k = this.me; if (!k) return;
+    $('ct-title').textContent = this.world === 'future' ? '🚀 עיר העתיד' : '🏙️ העיר';
     // בתוך בניין: בלי מפה, כוכבים, צופר ודיבור; רואים באיזו קומה
     ['ct-map', 'ct-stars', 'ct-chatbtn'].forEach(id => $(id).hidden = !!this.inside); $('ct-floor').hidden = !this.inside; this.questChip?.();
     if (this.inside){ $('ct-horn').hidden = true; $('ct-job').hidden = true; $('ct-arrow').hidden = true; }
@@ -143,7 +145,7 @@ export const CityUI = {
     const { mountCity } = await import('./city.js'); if (tok !== this.tok) return;
     const me = this.me;
     this.scene = mountCity($('ct-stage'), {
-      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn, startCar: this.spawn ? null : this.startCar, familyColor: me.color, shipIsland: !!this.shipIsland,
+      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn, startCar: this.spawn ? null : this.startCar, familyColor: me.color, shipIsland: !!this.shipIsland, world: this.world,
       ownedCars: Cloud.items.filter(i => i.category === 'car' && Cloud.owns(me.id, i.id)).map(i => i.id),
       onPlace: p => this.enter(p), onEnterApt: e => this.enterApt(e), onMsg: t => this.msg(t), onChat: () => this.openChat(),
       onJob: label => this.jobBar(label), onJobDone: kind => this.jobDone(kind), onHud: h => this.hud(h),
@@ -224,6 +226,7 @@ export const CityUI = {
   },
   // רמזים מהולכי רגל: רק למשימה שעוד לא התחילה, וכשאין משימה אחרת באמצע
   hints(){
+    if (this.world === 'future') return {};
     const q = this.quest?.step || 0, m = this.mission?.step || 0, h = this.heist?.step || 0, qOn = q > 0 && !this.quest?.treasure_at, mOn = m > 0 && !this.mission?.done_at, hOn = h > 0 && !this.heist?.done_at;
     const l = this.luna?.step || 0, lOn = l > 0 && !this.luna?.done_at;
     return { pirate: q === 0 && !mOn && !hOn && !lOn, bip: m === 0 && !qOn && !hOn && !lOn, crown: h === 0 && !qOn && !mOn && !lOn, luna: !!this.heist?.done_at && l === 0 && !qOn && !mOn };
@@ -372,6 +375,44 @@ export const CityUI = {
     this.msg(this.touch ? '⚓ בתוך הספינה! ימינה ושמאלה הולכים, הכפתור הצהוב קופץ. האת למעלה!' : '⚓ בתוך הספינה! ימינה ושמאלה הולכים, רווח או למעלה קופצים. האת למעלה!');
   },
 
+  // ---------- הכביש המהיר לעיר העתיד ----------
+  async highwayGate(){
+    if (this.world === 'future'){
+      const ok = await ask({ title: '🛣️ הכביש המהיר', text: 'לנסוע בחזרה לעיר הישנה? 🏙️', ok: '🚗 לנסוע' }); if (ok) this.enterHighway(false); return;
+    }
+    const list = [['🏴‍☠️ אי המטמון', !!this.quest?.treasure_at], ['🚀 החללית של בִּיפּ', !!this.mission?.done_at], ['👑 הכתר של העיר', !!this.heist?.done_at], ['🎡 הלונה פארק', !!this.luna?.done_at]];
+    if (list.some(([, d]) => !d)){
+      beep(200, .3, 'square');
+      await ask({ title: '🚧 הכביש המהיר סגור', text: 'המחסום נפתח רק למי שהשלים את כל המשימות של העיר:\n\n' + list.map(([n, d]) => `${d ? '✅' : '⬜'} ${n}`).join('\n'), ok: '👍 הבנתי' });
+      return;
+    }
+    const ok = await ask({ title: '🛣️ הכביש המהיר לעיר העתיד', text: 'גשר ארוך מעל הים, 3 נתיבים... וכל המכוניות באות מולכם! 😱\n\nימינה ושמאלה עוברים נתיב. כל התנגשות מחזירה לתחילת הכביש. מי שמגיע לסוף, מגיע לעיר העתיד! 🚀', ok: '🚗 יוצאים לדרך!' });
+    if (ok) this.enterHighway(true);
+  },
+  async enterHighway(go){
+    if (this.inside) return;
+    const me = this.me; beep(500);
+    this.stopPresence(); this.closeChat(); this.toggleMap(false);
+    ['ct-compass', 'ct-trail', 'ct-det'].forEach(id => $(id).hidden = true);
+    this.scene?.dispose(); this.scene = null; this.inside = true; this.render(); $('ct-act').hidden = true;
+    $('ct-floor').textContent = '🛣️ 0%';
+    $('ct-hint').textContent = go ? (this.joyOn ? 'העיגול לצדדים = עוברים נתיב. לא להתנגש!' : 'ימינה/שמאלה = עוברים נתיב. לא להתנגש!') : 'נוסעים הביתה... 🏙️';
+    const tok = this.tok = {};
+    const { mountHighway } = await import('./highway.js'); if (tok !== this.tok) return;
+    const arrive = () => { if (!this.inside) return; this.inside = false; this.scene?.dispose(); this.scene = null;
+      this.world = go ? 'future' : 'main'; Cloud.city.world = this.world; this.spawn = { x: 0, z: -(72 + 4.5 + 3) + 5, ry: 0 }; this.startCar = null;
+      this.render(); this.mount(); setTimeout(() => this.msg(go ? '🚀 ברוכים הבאים לעיר העתיד! (בקרוב יהיו פה משימות חדשות...)' : '🏙️ חזרתם לעיר הישנה'), 900); };
+    const car = Cloud.items.filter(i => i.category === 'car' && Cloud.owns(me.id, i.id)).map(i => i.id)[0] || 'sedan';
+    this.scene = mountHighway($('ct-stage'), { look: lookOf(me), worn: wornOf(me), items: Cloud.items, calm: !go, car, color: me.color || '#e53935',
+      onLane: () => beep(500, .03),
+      onCrash: n => { beep(120, .5, 'sawtooth'); setTimeout(() => beep(90, .4, 'square'), 150); this.msg(`💥 בום! חוזרים לתחילת הכביש (ניסיון ${n})`); },
+      onRestart: () => this.msg('🚗 שוב! תסתכלו רחוק קדימה...'),
+      onHud: h => { $('ct-floor').textContent = `🛣️ ${h.pct}%`; },
+      onArrive: () => { fanfare(); this.msg(go ? '🌆 הגעתם!' : '🏙️ הגעתם'); setTimeout(arrive, go ? 1800 : 600); } });
+    if (window.__kgTestClient) window.__kgCityScene = this.scene;
+    if (go) this.msg('🚗 יוצאים לכביש המהיר!');
+  },
+
   // ---------- המשימה הרביעית: הלונה פארק ----------
   async ladvance(to){
     const r = await Cloud.lunaStep(this.me, to);
@@ -379,6 +420,7 @@ export const CityUI = {
     return r;
   },
   lunaTarget(){
+    if (this.world === 'future') return null;
     const P = this.scene?.lunaPos?.(), s = this.luna?.step || 0, gate = this.scene?.lunaGate;
     if (!P || this.luna?.done_at){ return null; }
     if (!this.heist?.done_at) return null;
@@ -697,6 +739,7 @@ export const CityUI = {
     if (p.kind === 'warehouse') return this.warehouse();
     if (p.kind === 'safe') return this.safe();
     if (p.kind === 'luna') return this.lunaGateTalk();
+    if (p.kind === 'highway') return this.highwayGate();
     if (['carousel', 'shoot', 'coaster', 'haunted', 'wheel'].includes(p.kind)) return this.attraction(p.kind);
     if (p.kind === 'home'){
       if (await ask({ title: '🏠 לחזור הביתה?', text: this.scene?.inCar ? 'משאירים את הרכב בחניה וחוזרים לעולם שלך, לחצר.' : 'חוזרים לעולם שלך, לחצר.', ok: 'הביתה' })) this.leave();

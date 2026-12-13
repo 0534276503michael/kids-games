@@ -9,6 +9,7 @@ import { mesh, mat } from '../place/models.js';
 import { buildBip, buildPod, buildCrater, stepCrater, buildPart, fireworks } from './mission.js';
 import { buildPlaza, buildWarehouse, buildSafe, buildPaw } from './heistcity.js';
 import { buildLunaPark, buildTicket } from './lunacity.js';
+import { futurize, buildFutureDecor, stepFutureDecor, hoverize, buildHighwayBridge } from './future.js';
 import { buildHarbor, buildIsland, buildShip, seaWalk, isWater, onIsland, HARBOR_DOCK, ISLAND_DOCK, ISLAND, STATIONS, DIG } from './sea.js';
 import { NB, HALF, ROAD, LANE, PARK, CELL, PLACES, roadAt, blockCenter, doorOf, doorDir, buildGround, buildBlock, buildCar, CAR_TYPES, CAR_COLORS, marker, helipad, buildHeli } from './models.js';
 
@@ -27,22 +28,25 @@ export function mountCity(host, o){
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(W, H, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene(); scene.background = new THREE.Color('#9fd8ff'); scene.fog = new THREE.Fog('#9fd8ff', 70, 140);
-  scene.add(new THREE.HemisphereLight('#ffffff', '#6a8f3a', 1.6));
-  const sun = new THREE.DirectionalLight('#fff3dc', 2.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  const future = o.world === 'future';   // עיר העתיד: אותו מנוע, מראה אחר, בלי המשימות של העיר הישנה
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(future ? '#120a2a' : '#9fd8ff'); scene.fog = new THREE.Fog(future ? '#120a2a' : '#9fd8ff', 70, 140);
+  scene.add(future ? new THREE.HemisphereLight('#b388ff', '#0a1a3a', 1.5) : new THREE.HemisphereLight('#ffffff', '#6a8f3a', 1.6));
+  const sun = new THREE.DirectionalLight(future ? '#b3e5fc' : '#fff3dc', future ? 1.1 : 2.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 90 }); scene.add(sun); scene.add(sun.target);
 
   // ---------- העיר ----------
-  scene.add(buildGround());
+  const groundG = buildGround(); scene.add(groundG);
   // הים: המפרץ (צפון-מערב) ואי המטמון
   const harbor = buildHarbor(); scene.add(harbor);
   const island = buildIsland(); scene.add(island.g);
+  const blockGs = [];
   const solids = [], ladders = [], extras = [], entrances = [];   // בניינים ועצים {x,z,hw,hd,h}, סולמות לגגות, דברים על הגגות
   const byBlock = new Map(PLACES.filter(p => p.bx !== undefined).map(p => [p.bx + ',' + p.bz, p]));
   for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++){
-    const b = buildBlock(bx, bz, byBlock.get(bx + ',' + bz)); scene.add(b.g); solids.push(...b.solids); ladders.push(...(b.ladders || [])); extras.push(...(b.extras || [])); entrances.push(...(b.entrances || []));
+    const b = buildBlock(bx, bz, byBlock.get(bx + ',' + bz)); scene.add(b.g); blockGs.push(b.g); solids.push(...b.solids); ladders.push(...(b.ladders || [])); extras.push(...(b.extras || [])); entrances.push(...(b.entrances || []));
   }
-  solids.push(...island.solids);
+  if (!future) solids.push(...island.solids);
+  if (future){ futurize(groundG); blockGs.forEach(futurize); }
   // הבניין הכי גבוה: בלי סולם, ועל הגג מנחת מסוקים. רק במסוק מגיעים אליו.
   // על הבניין הכי נמוך יש מנחת, ושם חונה המסוק
   const ensurePad = L => {
@@ -61,7 +65,7 @@ export function mountCity(host, o){
   const LUNA = { x0: E, x1: E + 62, z0: -70, z1: -2, gateZ: -36 }; let lunaOpen = false;   // הלונה פארק, מאחורי השער המזרחי
   // חסום בגובה y: קיר של בניין שגבוה ממני (על גג אפשר ללכת)
   const blocked = (x, z, pad = 0, y = 0) => {
-    if (Math.abs(x) > E || Math.abs(z) > E){ if (!seaWalk(x, z) && !(lunaOpen && x > E - 1 && x < LUNA.x1 && z > LUNA.z0 && z < LUNA.z1)) return true; }
+    if (Math.abs(x) > E || Math.abs(z) > E){ if (!(!future && seaWalk(x, z)) && !(lunaOpen && x > E - 1 && x < LUNA.x1 && z > LUNA.z0 && z < LUNA.z1)) return true; }
     for (const s of solids) if (Math.abs(x - s.x) < s.hw + pad && Math.abs(z - s.z) < s.hd + pad && (!s.h || s.h > y + .05)) return true;
     return false;
   };
@@ -526,6 +530,8 @@ export function mountCity(host, o){
     }
   }
 
+  // ---------- המשימות (רק בעיר הישנה; בעיר העתיד הן נבנות אבל מוסתרות ולא פעילות) ----------
+  const kids0 = scene.children.length, sol0 = solids.length, cars0 = cars.length;
   // ---------- משימת אי המטמון ----------
   // הקפטן ברציף, ארבע תחנות חידות באי, מקום החפירה, והמפתחות על הגג הכי גבוה בעיר
   const captain = buildAvatar(defaultLook({ id: 'captain-silver' }), {}, items); captain.scale.setScalar(S * 1.1); captain.position.set(-88.5, .2, -68.8); captain.rotation.y = Math.PI / 2; scene.add(captain);
@@ -693,6 +699,20 @@ export function mountCity(host, o){
     }
   }
   let chestAnim = null;
+  // ---------- עיר העתיד: מסתירים את כל מה שקשור למשימות של העיר הישנה ----------
+  let fdecor = null;
+  if (future){
+    const hide = new THREE.Group(); hide.visible = false; scene.add(hide);
+    scene.children.slice(kids0, -1).forEach(c => hide.add(c)); hide.add(harbor, island.g, ship.g);
+    solids.splice(sol0, solids.length - sol0); spots.length = 0;
+    for (let i = cars.length - 1; i >= 0; i--) if (i >= cars0 || cars[i] === ship) cars.splice(i, 1);
+    cars.forEach(c => { if (!c.T.heli && !c.T.boat) hoverize(c.g); });
+    fdecor = buildFutureDecor(); scene.add(fdecor.g);
+  }
+  // ---------- הכביש המהיר: גשר מקצה העיר הצפוני (בשתי הערים) ----------
+  const highway = buildHighwayBridge(E, future); scene.add(highway.g);
+  spots.push({ kind: 'highway', x: 0, z: -E + 2.4, r: 2 });
+
   // ---------- חופרים באמת: לוחצים שוב ושוב, כל לחיצה = מכת את. אדמה עפה, הבור מעמיק ותלולית גדלה ----------
   let dig = null; const DIG_N = 8;
   const digShovel = (() => { const g = new THREE.Group(); g.add(mesh(new THREE.CylinderGeometry(.04, .04, 1.1, 8), mat('#8d6e63'), V(0, .55, 0))); g.add(mesh(new THREE.BoxGeometry(.28, .07, .05), mat('#8d6e63'), V(0, 1.1, 0))); g.add(mesh(new THREE.BoxGeometry(.36, .42, .04), mat('#b0bec5', { m: .8, r: .3 }), V(0, -.15, 0))); g.visible = false; scene.add(g); return g; })();
@@ -918,7 +938,7 @@ export function mountCity(host, o){
     else if (climb || vy) {}
     else { U.legs.forEach(l => l.rotation.x *= .8); U.arms.forEach((a, i) => { a.rotation.x *= .8; a.rotation.z = (i ? 1 : -1) * (.32 + Math.sin(t * 2.2) * .03); }); U.body.position.y = Math.sin(t * 2.2) * .02; }
     if (t > blinkAt){ const k = (t - blinkAt) / .14; U.eyes.scale.y = k < 1 ? 1 - Math.sin(k * Math.PI) * .9 : 1; if (k >= 1) blinkAt = t + 2 + Math.random() * 3; }
-    stepQuest(t, now); stepClods(dt); stepHeist(t, now); stepLuna(t, dt); stepMission(t, now, dt); stepVertical(dt, t); stepNpcs(dt); stepPeds(dt, t, now); stepStars(t); stepOthers(now, dt); stepBubbles(now); stepJob(t); if (avatar.position.y < .3) checkDoors();
+    stepQuest(t, now); stepClods(dt); stepHeist(t, now); stepLuna(t, dt); if (fdecor) stepFutureDecor(fdecor.anim, t); stepMission(t, now, dt); stepVertical(dt, t); stepNpcs(dt); stepPeds(dt, t, now); stepStars(t); stepOthers(now, dt); stepBubbles(now); stepJob(t); if (avatar.position.y < .3) checkDoors();
     doors.forEach(d => d.ring.userData.ring.rotation.z = t * .6);
     // המצלמה הולכת אחרי הדמות, וברכב מסתכלת קצת קדימה
     const p = inCar ? inCar.g.position : avatar.position, look = inCar ? inCar.speed * .35 : 0;
@@ -945,6 +965,8 @@ export function mountCity(host, o){
     freeze(on){ frozen = !!on; if (on) target.copy(avatar.position); },
     nearCaptain(){ return !inCar && Math.hypot(avatar.position.x - captain.position.x, avatar.position.z - captain.position.z) < 6; },
     shipAtIsland(){ return Math.hypot(ship.x - ISLAND_DOCK.boatX, ship.z - ISLAND_DOCK.boatZ) < 25; },
+    // בעיר העתיד המשימות של העיר הישנה לא פעילות
+    ...(future ? { setQuest(){}, setMission(){}, setHeist(){}, setLuna(){}, startTrail(){}, lunaPos: () => null, nearCaptain: () => false } : {}), world: future ? 'future' : 'main', E,
     where(){ const p = inCar ? inCar.g.position : avatar.position; return { x: r2(p.x), z: r2(p.z), ry: r2(inCar ? inCar.ry : avatar.rotation.y) }; },
     setLook(lk, wn){
       look = lk; worn = wn;

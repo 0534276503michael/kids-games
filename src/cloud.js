@@ -333,12 +333,12 @@ export const Cloud = {
   },
   // העיר: ערוץ אחד לכל המשפחות
   city: {
-    ch: null, cb: null,
+    ch: null, cb: null, world: 'main',   // world: באיזו עיר אני (העיר הישנה או עיר העתיד). רואים רק מי שבאותה עיר
     join(cb){
       this.cb = cb; if (this.ch || !Cloud.sb?.channel) return;
-      try{ this.ch = Cloud.sb.channel('city-1', { config: { broadcast: { self: false } } }).on('broadcast', { event: 'c' }, ({ payload }) => this.cb?.(payload)).subscribe(); }catch(e){}
+      try{ this.ch = Cloud.sb.channel('city-1', { config: { broadcast: { self: false } } }).on('broadcast', { event: 'c' }, ({ payload }) => { if ((payload?.w || 'main') === this.world) this.cb?.(payload); }).subscribe(); }catch(e){}
     },
-    send(m){ try{ this.ch?.send({ type: 'broadcast', event: 'c', payload: m }); }catch(e){} },
+    send(m){ try{ this.ch?.send({ type: 'broadcast', event: 'c', payload: { ...m, w: this.world } }); }catch(e){} },
     leave(){ try{ this.ch?.unsubscribe(); }catch(e){} this.ch = null; this.cb = null; }
   },
   async jobDone(k, job){
