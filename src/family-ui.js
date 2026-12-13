@@ -8,6 +8,7 @@ import { BUILDER, lookOf, wornOf } from './avatar3d/look.js';
 import { PlaceUI } from './place/place-ui.js';
 import { CityUI } from './city/city-ui.js';
 import { DevUI } from './dev-ui.js';
+import { isTestEnv, PROD_URL, TEST_URL } from './app-settings.js';
 import { PlayTime, showTimeout, fmtLeft } from './playtime.js';
 import { taskCard, taskGames } from './tasks.js';
 
@@ -61,6 +62,9 @@ export const FamilyUI = {
   showHome(){ this.current = 'home'; this.together = null; this.renderHome(); show('s-home'); },
   renderHome(){
     $('home-title').textContent = `🏠 ${Cloud.member.family_name}`;
+    // רק למפתח: מעבר מהיר בין האתר הראשי לגרסת הבדיקה
+    const env = $('btn-env'); env.hidden = !Cloud.isAdmin;
+    if (Cloud.isAdmin){ const test = isTestEnv(); env.textContent = test ? '🏠 לאתר הראשי' : '🧪 לגרסת הבדיקה'; env.onclick = () => { beep(600); location.href = test ? PROD_URL : TEST_URL; }; }
     const box = $('home-kids'); box.innerHTML = '';
     const tog = this.together;
     $('home-sub').textContent = tog ? 'מי משחק ביחד? כל ילד לוחץ על התמונה שלו ומקליד את הסיסמה שלו, ואז "לעולם"' : 'מי משחק? לחצו על התמונה שלכם';
