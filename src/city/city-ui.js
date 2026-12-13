@@ -21,14 +21,14 @@ export const CityUI = {
   get touch(){ return window.matchMedia?.('(pointer: coarse)').matches; },
 
   open(kidId, back, opts = {}){
-    this.kidId = kidId; this.back = back; this.spawn = null; this.startCar = opts.car || null;
+    this.kidId = kidId; this.back = back; this.spawn = null; this.startCar = opts.car || null; this.resumeJob = null; this.actK = null;
     if (window.__kgTestClient) window.__kgCity = this;
     show('s-city'); this.render(); this.mount();
   },
   render(){
     const k = this.me; if (!k) return;
     $('ct-coins').textContent = `🪙 ${k.coins || 0}`;
-    $('ct-hint').textContent = this.touch ? 'הולכים עם העיגול. ✋ ליד רכב: נכנסים או יוצאים, ובכל מקום אחר: קפיצה. יש סולמות צהובים לגגות, וכל יום מסתתרים בעיר 12 כוכבים ⭐'
+    $('ct-hint').textContent = this.touch ? 'הולכים עם העיגול. הכפתור הצהוב: 🚗 להיכנס לרכב, 🚶 לצאת, 🦘 לקפוץ. יש סולמות צהובים לגגות, וכל יום מסתתרים בעיר 12 כוכבים ⭐'
       : 'חיצים: הולכים ונוהגים. רווח: נכנסים לרכב או יוצאים, ובכל מקום אחר קופצים. H: צופר. Enter: לדבר. יש סולמות צהובים לגגות, וכל יום מסתתרים בעיר 12 כוכבים ⭐';
     const on = this.touch; $('ct-joy').hidden = !on; $('ct-act').hidden = !on;
   },
@@ -49,6 +49,7 @@ export const CityUI = {
       stars: { seed: this.today(), got: this.starsGot() }, onStar: id => this.star(id)
     });
     this.startPresence();
+    if (this.resumeJob){ this.scene.startJob(this.resumeJob.kind, this.resumeJob); this.resumeJob = null; }
     if (window.__kgTestClient) window.__kgCityScene = this.scene;
     this.starsChip();
   },
@@ -76,7 +77,7 @@ export const CityUI = {
     if (p.kind === 'game'){
       const ok = await ask({ title: `${p.icon} ${p.name}`, text: { reading: 'כאן קוראים סיפורים ועונים על שאלות. לשחק?', maze: 'מגדל של מבוכים. לשחק?', memory: 'משחק זיכרון עם קלפים. לשחק?', skyroads: 'נוסעים בחללית בכבישי החלל. לשחק?' }[p.game] || 'לשחק?', ok: '🎮 לשחק' });
       if (!ok) return;
-      this.spawn = this.scene?.where(); this.stopPresence(); this.scene?.dispose(); this.scene = null;
+      this.spawn = this.scene?.where(); this.resumeJob = this.scene?.jobState(); this.stopPresence(); this.scene?.dispose(); this.scene = null;
       const started = await World.playSolo(me, p.game, () => { show('s-city'); this.render(); this.mount(); });
       if (!started){ show('s-city'); this.mount(); this.msg('המשחק הזה סגור כרגע'); }
       return;
@@ -92,6 +93,10 @@ export const CityUI = {
   jobBar(label){ $('ct-job').hidden = !label; $('ct-job-t').textContent = label || ''; },
   hud(h){
     $('ct-horn').hidden = !this.scene?.inCar;
+    // הכפתור מראה מה הוא יעשה: 🚗 להיכנס לרכב, 🚶 לצאת, 🦘 לקפוץ
+    const k = this.scene?.actionKind();
+    if (k && k !== this.actK){ this.actK = k; $('ct-act').textContent = { car: '🚗', exit: '🚶', jump: '🦘' }[k]; $('ct-act').setAttribute('aria-label', { car: 'להיכנס לרכב', exit: 'לצאת מהרכב', jump: 'לקפוץ' }[k]);
+      if (k === 'car') this.once('car', this.touch ? '🚗 לחצו על הכפתור כדי להיכנס לרכב' : '🚗 רווח: להיכנס לרכב'); }
     $('ct-arrow').hidden = !h;
     if (h){ $('ct-arrow').firstElementChild.style.transform = `rotate(${h.angle}rad)`; $('ct-dist').textContent = `${h.dist} מ׳`; }
   },

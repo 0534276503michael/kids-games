@@ -116,13 +116,16 @@ export function mountCity(host, o){
   // ---------- מצלמה ----------
   const cam = new THREE.PerspectiveCamera(45, W / H, .5, 260);
   const target = V(sp.x, 0, sp.z);
-  let camH = 24, camD = 15, camYaw = 0, wantYaw = 0, ctrlYaw = 0, clearAt0 = 0, occT = 0;
+  let camH = 24, camD = 15, tilt = 0, wantTilt = 0, clearAt0 = 0, occT = 0;
+  // tilt: 0 = המבט הרגיל באלכסון, 1 = כמעט ישר מלמעלה (כשבניין מסתיר). הכיוונים במסך לא משתנים אף פעם
+  const camAt = tl => [camH * (1 - tl * .1), camD * (1 - tl) + .6 * tl];
   function placeCam(dt = 1){
     const want = inCar ? [32 + Math.abs(inCar.speed) * .6, 19] : [24, 15];
     camH += (want[0] - camH) * Math.min(1, dt * 1.5); camD += (want[1] - camD) * Math.min(1, dt * 1.5);
-    camYaw += angDiff(wantYaw, camYaw) * Math.min(1, dt * 1.8);
+    tilt += (wantTilt - tilt) * Math.min(1, dt * 2.2);
+    const [ch, cd] = camAt(tilt);
     const narrow = W / H < 1 ? 1.15 : 1;
-    cam.position.set(target.x + Math.sin(camYaw) * camD * narrow, target.y + camH * narrow, target.z + Math.cos(camYaw) * camD * narrow); cam.lookAt(target); cam.aspect = W / H; cam.updateProjectionMatrix();
+    cam.position.set(target.x, target.y + ch * narrow, target.z + cd * narrow); cam.lookAt(target); cam.aspect = W / H; cam.updateProjectionMatrix();
     sun.position.set(target.x - 14, 30, target.z + 12); sun.target.position.copy(target);
   }
   placeCam();
@@ -141,19 +144,20 @@ export function mountCity(host, o){
     return true;
   }
   const _a = V(0, 0, 0), _b = V(0, 0, 0);
-  function hidden(yaw){
-    const p = inCar ? inCar.g.position : avatar.position, narrow = W / H < 1 ? 1.15 : 1;
+  function hidden(tl){
+    const p = inCar ? inCar.g.position : avatar.position, narrow = W / H < 1 ? 1.15 : 1, [ch, cd] = camAt(tl);
     _b.set(p.x, p.y + .9, p.z);
-    _a.set(target.x + Math.sin(yaw) * camD * narrow, target.y + camH * narrow, target.z + Math.cos(yaw) * camD * narrow);
+    _a.set(target.x, target.y + ch * narrow, target.z + cd * narrow);
     for (const s of solids) if (s.h && s.h > p.y + .5 && Math.abs(s.x - p.x) < 30 && Math.abs(s.z - p.z) < 30 && segHitsBox(_a, _b, s)) return true;
     return false;
   }
   function checkView(now){
     if (now - occT < 200) return; occT = now;
-    if (!hidden(0)){ if (!clearAt0) clearAt0 = now; if (wantYaw !== 0 && now - clearAt0 > 2500) wantYaw = 0; }
-    else clearAt0 = 0;
-    if (!hidden(wantYaw)) return;
-    for (const d of [Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, 3 * Math.PI / 4, -3 * Math.PI / 4, Math.PI]){ const y = wantYaw + d; if (!hidden(y)){ wantYaw = Math.atan2(Math.sin(y), Math.cos(y)); return; } }
+    // מוסתר? המצלמה עולה ומסתכלת יותר מלמעלה, עד שרואים. פנוי 2 שניות במבט הרגיל? חוזרת
+    if (!hidden(0)){ if (!clearAt0) clearAt0 = now; if (wantTilt && now - clearAt0 > 2000) wantTilt = 0; return; }
+    clearAt0 = 0;
+    for (const tl of [.5, .8, 1]) if (tl >= wantTilt && !hidden(tl)){ wantTilt = tl; return; }
+    wantTilt = 1;
   }
 
   // ---------- שליטה ----------
@@ -171,21 +175,20 @@ export function mountCity(host, o){
   function moveVec(){
     let x = joy.x, y = joy.y;
     if (keys.size){ x = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); const l = Math.hypot(x, y); if (l){ x /= l; y /= l; } }
-    // "למעלה" = רחוק מהמצלמה. כשהמצלמה מסתובבת, הכיוונים מתעדכנים רק כשעוזבים את השליטה (כדי שהדמות לא תסתובב באמצע)
-    if (Math.hypot(x, y) < .08) ctrlYaw = camYaw;
-    const c = Math.cos(ctrlYaw), sn = Math.sin(ctrlYaw);
-    return { x: x * c - y * sn, y: x * sn + y * c };
+    return { x, y };
   }
   function msg(t){ if (t) o.onMsg?.(t); }
 
   // רווח / ✋: נכנסים לרכב הקרוב או יוצאים ממנו
   function action(){
     if (inCar){ exitCar(); return; }
-    let best = null, bd = 2.6;
-    for (const c of cars){ if (c.kind === 'npc' || c.taken) continue; const d = Math.hypot(c.x - avatar.position.x, c.z - avatar.position.z) - c.T.len / 2; if (d < bd){ bd = d; best = c; } }
-    if (best && avatar.position.y < .3){ enterCar(best); return; }
+    const best = nearCar();
+    if (best){ enterCar(best); return; }
     jump();
   }
+  // מה יעשה ✋ / רווח עכשיו: לצאת מהרכב, להיכנס לרכב, או לקפוץ
+  function nearCar(){ let best = null, bd = 2.6; for (const c of cars){ if (c.kind === 'npc' || c.taken) continue; const d = Math.hypot(c.x - avatar.position.x, c.z - avatar.position.z) - c.T.len / 2; if (d < bd){ bd = d; best = c; } } return avatar.position.y < .3 ? best : null; }
+  function actionKind(){ return inCar ? 'exit' : nearCar() ? 'car' : 'jump'; }
   function enterCar(c){
     inCar = c; c.kind = c.kind === 'mine' ? 'mine' : 'driven'; c.speed = 0;
     avatar.visible = !!c.T.open; msg(c.kind === 'mine' ? `🚗 נוסעים ב${c.T.name} שלך!` : `🚗 נוסעים! רווח / ✋ כדי לצאת`);
@@ -299,8 +302,11 @@ export function mountCity(host, o){
     for (const pd of peds){
       const r = pd.root, U2 = r.userData, near = Math.hypot(me.x - r.position.x, me.z - r.position.z) < 3.5 && me.y < 1;
       // רכב מולי על המדרכה? עוצרים
-      const stop = near || cars.some(c => c.speed && Math.hypot(c.x - r.position.x, c.z - r.position.z) < c.T.len / 2 + 1);
-      if (near){ r.rotation.y += angDiff(Math.atan2(me.x - r.position.x, me.z - r.position.z), r.rotation.y) * Math.min(1, dt * 6); U2.arms[1].rotation.z = 2.5 + Math.sin(t * 9) * .35; U2.legs.forEach(l => l.rotation.x *= .8);
+      const stop = cars.some(c => c.speed && Math.hypot(c.x - r.position.x, c.z - r.position.z) < c.T.len / 2 + 1);
+      // מתקרבים: עוצרים לנפנף שנייה וחצי, ואז ממשיכים ללכת (לא חוסמים את המדרכה)
+      if (near && !pd.greetUntil && now - (pd.greetEnd || 0) > 8000) pd.greetUntil = now + 1500;
+      if (pd.greetUntil && now > pd.greetUntil){ pd.greetUntil = 0; pd.greetEnd = now; }
+      if (pd.greetUntil){ r.rotation.y += angDiff(Math.atan2(me.x - r.position.x, me.z - r.position.z), r.rotation.y) * Math.min(1, dt * 6); U2.arms[1].rotation.z = 2.5 + Math.sin(t * 9) * .35; U2.legs.forEach(l => l.rotation.x *= .8);
         if (now - pd.said > 9000){ pd.said = now; say(pd, ['👋 שלום!', '😊 היי!', '🌞 יום יפה!', '👋 מה נשמע?'][Math.floor(Math.random() * 4)]); } continue; }
       U2.arms[1].rotation.z = .32;
       if (stop) continue;
@@ -393,6 +399,11 @@ export function mountCity(host, o){
       const check = (px, pz, len = 1) => { const ax = px - c.lx, az = pz - c.lz, ahead = ax * dx + az * dz, side = Math.abs(ax * dz - az * dx); return ahead > 0 && ahead < c.T.len / 2 + 2.2 + len && side < 1.6; };
       for (const [px, pz] of ppl) if (check(px, pz)){ stop = true; break; }
       if (!stop) for (const m of movers) if (m !== c && check(m.x, m.z, (m.T?.len || 3) / 2)){ stop = true; break; }
+      // רכב חונה באמצע הנתיב: עוצרים, ואחרי 3 שניות מסתובבים ונוסעים לכיוון השני
+      let parkedAhead = false;
+      if (!stop) for (const m of cars) if (m !== c && m.kind !== 'npc' && m !== inCar && check(m.x, m.z, m.T.len / 2)){ stop = true; parkedAhead = true; break; }
+      c.wait = parkedAhead ? (c.wait || 0) + dt : 0;
+      if (c.wait > 3){ c.wait = 0; c.d = [-dx, -dz]; if (dx){ c.lz = c.lz - 2 * dx * LANE; } else { c.lx = c.lx + 2 * dz * LANE; } continue; }
       const want = stop ? 0 : c.T.max * .55;
       c.speed += Math.max(-12 * dt, Math.min(5 * dt, want - c.speed));
       const step = c.speed * dt;
@@ -432,24 +443,27 @@ export function mountCity(host, o){
   // ---------- עבודות ----------
   // שליח: לוקחים חבילה מהדואר ומביאים לבניין אחר. מונית: אוספים נוסע ומסיעים אותו
   const targets = PLACES.filter(p => p.door && p.kind !== 'home');
-  function startJob(kind){
+  function startJob(kind, pre){
     cancelJob();
-    const pool = targets.filter(p => p.id !== (kind === 'delivery' ? 'post' : 'taxi'));
-    const dest = pool[Math.floor(Math.random() * pool.length)];
+    const pool = targets.filter(p => p.id !== (kind === 'delivery' ? 'post' : 'taxi')), byId = id => PLACES.find(p => p.id === id);
+    const dest = (pre && byId(pre.dest)) || pool[Math.floor(Math.random() * pool.length)];
     if (kind === 'delivery'){
       const box = new THREE.Mesh(new THREE.BoxGeometry(.5, .4, .5), new THREE.MeshStandardMaterial({ color: '#a1887f' })); box.castShadow = true; scene.add(box);
       job = { kind, dest: dest.id, stage: 'go', box, label: `📦 להביא את החבילה ל${dest.icon} ${dest.name}` };
     } else {
-      const from = pool[Math.floor(Math.random() * pool.length)];
-      let to = pool[Math.floor(Math.random() * pool.length)]; if (to === from) to = pool[(pool.indexOf(from) + 3) % pool.length];
+      const from = (pre && byId(pre.from)) || pool[Math.floor(Math.random() * pool.length)];
+      let to = (pre && byId(pre.dest)) || pool[Math.floor(Math.random() * pool.length)]; if (to === from) to = pool[(pool.indexOf(from) + 3) % pool.length];
       const pl = buildAvatar(defaultLook({ id: 'p' + Math.random() }), {}, items); pl.scale.setScalar(S);
       const pos = doorOf(from).add(doorDir(from).multiplyScalar(1.2)); pl.position.copy(pos); pl.rotation.y = Math.atan2(doorDir(from).x, doorDir(from).z); scene.add(pl);
       const wave = nameTag('🙋 נוסע', '#fb8c00'); scene.add(wave);
       job = { kind, from: from.id, dest: to.id, stage: 'pick', passenger: pl, tag: wave, needCar: true, pickPos: pos, label: `🙋 לאסוף נוסע מ${from.icon} ${from.name} (צריך רכב)`, toName: `${to.icon} ${to.name}` };
     }
+    // ממשיכים עבודה (למשל אחרי משחק בבניין): הנוסע כבר ברכב
+    if (pre?.stage === 'go' && job.kind === 'taxi'){ job.stage = 'go'; job.passenger.visible = false; job.tag.visible = false; job.label = `🚕 להסיע את הנוסע ל${job.toName}`; }
     const m = marker('#ffd54f'); m.scale.setScalar(1.15); scene.add(m); job.ring = m; placeJobRing();
     o.onJob?.(job.label);
   }
+  function jobState(){ return job ? { kind: job.kind, dest: job.dest, from: job.from, stage: job.stage } : null; }
   function placeJobRing(){
     if (!job) return;
     if (job.stage === 'pick') job.ring.position.set(job.pickPos.x, 0, job.pickPos.z);
@@ -483,7 +497,7 @@ export function mountCity(host, o){
     // בלי עבודה: חץ קטן הביתה, כשמתרחקים
     if (!job) return null;
     const dx = job.ring.position.x - p.x, dz = job.ring.position.z - p.z;
-    return { label: job.label, angle: Math.atan2(dx, -dz) + camYaw, dist: Math.round(Math.hypot(dx, dz)) };
+    return { label: job.label, angle: Math.atan2(dx, -dz), dist: Math.round(Math.hypot(dx, dz)) };
   }
 
   // ---------- ילדים אחרים ----------
@@ -582,12 +596,12 @@ export function mountCity(host, o){
 
   return {
     setJoy(x, y){ joy.x = x; joy.y = y; },
-    action, horn, startJob, cancelJob, say, getState, updateOther, removeOther,
+    action, horn, startJob, jobState, actionKind, cancelJob, say, getState, updateOther, removeOther,
     hasOther: k => others.has(k), othersCount: () => others.size,
     // למפה: ילדים אחרים ויעד העבודה
     othersPos(){ return [...others.values()].map(ot => ({ x: ot.root.position.x, z: ot.root.position.z, color: ot.color, name: ot.name })); },
     jobTarget(){ return job ? { x: job.ring.position.x, z: job.ring.position.z } : null; },
-    get inCar(){ return !!inCar; }, get camYaw(){ return camYaw; }, get height(){ return avatar.position.y; }, get job(){ return job; },
+    get inCar(){ return !!inCar; }, get tilt(){ return tilt; }, get height(){ return avatar.position.y; }, get job(){ return job; },
     where(){ const p = inCar ? inCar.g.position : avatar.position; return { x: r2(p.x), z: r2(p.z), ry: r2(inCar ? inCar.ry : avatar.rotation.y) }; },
     setLook(lk, wn){
       look = lk; worn = wn;
