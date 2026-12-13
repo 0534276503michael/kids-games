@@ -24,12 +24,14 @@ export function mountWreck(host, o = {}){
   const cam = new THREE.PerspectiveCamera(55, W / H, .1, 80);
   scene.add(new THREE.HemisphereLight('#ffe0b2', '#3a4a50', 1.6)); scene.add(new THREE.AmbientLight('#ffd9a8', .35));
   const sun = new THREE.DirectionalLight('#fff3d6', 1.1); sun.position.set(-4, 20, 8); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 }); scene.add(sun, sun.target);
+  Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 60 }); scene.add(sun, sun.target);
   const add = m => { scene.add(m); return m; };
   const wood = woodTex(false), woodD = woodTex(true);
 
   // ---- גוף הספינה: קיר אחורי, צדדים, רצפה עם מים, חורים שמהם נכנס אור ----
-  const TOP = 14.3;
+  // הקרשים: זיגזג ארוך למעלה (48 קרשים). כל 8 קרשים יש קרש יציב עם חבל, לנוח. ככל שעולים הקרשים נופלים מהר יותר
+  const LAYOUT = []; { let x = -3.4, dir = 1; for (let i = 0; i < 48; i++){ LAYOUT.push([x, (i + 1) * 1.1, i % 8 === 7 ? 1 : 0]); if (Math.abs(x + dir * 2.5) > 5.8) dir = -dir; x += dir * 2.5; } }
+  const TOP = (LAYOUT.length + 1) * 1.1, LASTX = LAYOUT[LAYOUT.length - 1][0];
   const wallM = new THREE.MeshStandardMaterial({ map: woodD, roughness: .9 }); wallM.map.repeat.set(3, 4);
   add(mesh(box(15, TOP + 4, .4), wallM, V(0, (TOP + 4) / 2, -1.8)));
   [-1, 1].forEach(s => add(mesh(box(.4, TOP + 4, 4), wallM, V(s * 7.2, (TOP + 4) / 2, 0))));
@@ -37,20 +39,19 @@ export function mountWreck(host, o = {}){
   add(mesh(new THREE.PlaneGeometry(6, 3.4), mat('#1e88e5', { t: .55, r: .1, m: .2 }), V(2.5, .02, 0), [-Math.PI / 2, 0, 0]));
   // צלעות הספינה (קורות מעוקלות) וחורים באור
   for (let i = 0; i < 6; i++) add(mesh(box(.35, TOP + 4, .35), mat('#2b1d13'), V(-6 + i * 2.4, (TOP + 4) / 2, -1.5)));
-  [[-4, 6], [3, 10.5], [-1, 15]].forEach(([x, y]) => { add(mesh(new THREE.CircleGeometry(.6, 14), new THREE.MeshBasicMaterial({ color: '#fff8e1' }), V(x, y, -1.58)));
+  [...Array(Math.ceil(TOP / 9))].map((_, i) => [i % 2 ? 3 : -4, 6 + i * 9]).forEach(([x, y]) => { add(mesh(new THREE.CircleGeometry(.6, 14), new THREE.MeshBasicMaterial({ color: '#fff8e1' }), V(x, y, -1.58)));
     const beam = mesh(new THREE.CylinderGeometry(.5, 1.4, 6, 12, 1, true), new THREE.MeshBasicMaterial({ color: '#fff8e1', transparent: true, opacity: .07, depthWrite: false, side: THREE.DoubleSide }), V(x + .5, y - 2.5, .2), [.25, 0, .3]); beam.castShadow = false; add(beam); });
   // חביות, חבלים, תיבה ופנסים
   [[-5.6, -.9], [-4.5, -1], [5.6, -.9]].forEach(([x, z]) => add(mesh(new THREE.CylinderGeometry(.45, .4, 1, 14), mat('#5d4037'), V(x, .5, z))));
   add(mesh(box(1.1, .8, .9), mat('#795548'), V(5.5, .4, .7)));
   for (let i = 0; i < 4; i++){ const r = mesh(new THREE.CylinderGeometry(.03, .03, 5, 5), mat('#a1887f'), V(-6 + i * 4, TOP + 1.5 - i % 2, -1.3), [0, 0, .2 * (i % 2 ? 1 : -1)]); add(r); }
   const lanterns = [];
-  [[-6.4, 3.5], [6.4, 7.5], [-6.4, 11.5], [6.4, 15]].forEach(([x, y]) => { add(mesh(box(.3, .45, .3), mat('#ffb300', { e: '#ff8f00', ei: 1.4 }), V(x, y, -1))); const L = new THREE.PointLight('#ffb74d', 9, 12, 1.4); L.position.set(x * .9, y, 0); add(L); lanterns.push(L); });
+  [...Array(Math.ceil(TOP / 8))].map((_, i) => [i % 2 ? 6.4 : -6.4, 3.5 + i * 8]).forEach(([x, y]) => { add(mesh(box(.3, .45, .3), mat('#ffb300', { e: '#ff8f00', ei: 1.4 }), V(x, y, -1))); const L = new THREE.PointLight('#ffb74d', 9, 12, 1.4); L.position.set(x * .9, y, 0); add(L); lanterns.push(L); });
   // דלת היציאה למטה משמאל
   add(mesh(box(.15, 2.2, 1.4), mat('#1b120b'), V(-6.95, 1.1, 0)));
   add(mesh(new THREE.PlaneGeometry(1.2, 2), new THREE.MeshBasicMaterial({ color: '#90caf9' }), V(-6.98, 1.05, 0), [0, Math.PI / 2, 0]));
 
   // ---- הקרשים: זיגזג למעלה. רובם נופלים כשעומדים עליהם; כמה יציבים (עם חבל) לנוח ----
-  const LAYOUT = [[-3.4, 1.1], [-.9, 2.2], [1.6, 3.3], [4.2, 4.4, 1], [1.7, 5.5], [-.8, 6.6], [-3.3, 7.7], [-5.6, 8.8, 1], [-3.1, 9.9], [-.6, 11], [1.9, 12.1], [4.4, 13.2]];
   const planks = LAYOUT.map(([x, y, stable], i) => {
     const g = new THREE.Group(); g.position.set(x, y, 0); add(g);
     const pm = new THREE.MeshStandardMaterial({ map: wood, roughness: .85, color: stable ? '#c8a27a' : '#ffffff' });
@@ -61,8 +62,8 @@ export function mountWreck(host, o = {}){
     return { g, x, y, w: .95, stable: !!stable, state: 'idle', t: 0, vy: 0, i };
   });
   // הסיפון העליון עם האת
-  const deck = { x: 4.4, y: TOP, w: 2.4 }; const dk = mesh(box(4.8, .3, 3.4), new THREE.MeshStandardMaterial({ map: wood, roughness: .85, color: '#e0c39e' }), V(deck.x, TOP - .15, 0)); dk.receiveShadow = true; add(dk);
-  const shovel = new THREE.Group(); shovel.position.set(5.6, TOP, 0); add(shovel);
+  const deck = { x: Math.max(-4.4, Math.min(4.4, LASTX)), y: TOP, w: 2.4 }; const dk = mesh(box(4.8, .3, 3.4), new THREE.MeshStandardMaterial({ map: wood, roughness: .85, color: '#e0c39e' }), V(deck.x, TOP - .15, 0)); dk.receiveShadow = true; add(dk);
+  const shovel = new THREE.Group(); shovel.position.set(deck.x + (deck.x > 0 ? 1.2 : -1.2), TOP, 0); add(shovel);
   { const s2 = new THREE.Group(); s2.position.y = 1; shovel.add(s2); shovel.userData.core = s2;
     s2.add(mesh(new THREE.CylinderGeometry(.05, .05, 1.2, 8), mat('#8d6e63'), V(0, .25, 0)));
     s2.add(mesh(box(.3, .08, .06), mat('#8d6e63'), V(0, .85, 0)));
@@ -100,12 +101,12 @@ export function mountWreck(host, o = {}){
     sun.target.position.set(a.x, a.y, 0); sun.position.set(a.x - 4, a.y + 14, 8);
   }
 
-  let raf = 0, last = performance.now(), t0 = last;
+  let raf = 0, last = performance.now(), t0 = last, gt = 0;   // gt: שעון המשחק (גם בטלפון איטי הקרשים נופלים לפי קצב המשחק)
   const ro = new ResizeObserver(() => { W = host.clientWidth || W; H = host.clientHeight || H; renderer.setSize(W, H, false); }); ro.observe(host);
   function loop(now){
     raf = requestAnimationFrame(loop);
     if (!host.isConnected || host.offsetParent === null) return;
-    const dt = Math.min(.05, (now - last) / 1000), t = (now - t0) / 1000; last = now;
+    const dt = Math.min(.05, (now - last) / 1000), t = (now - t0) / 1000; last = now; gt += dt * 1000;
     const a = avatar.position, ix = inputX();
     if (joy.y > .55 && !joyUp){ joyUp = true; jumpQ = true; } if (joy.y < .3) joyUp = false;
     // הולכים
@@ -120,16 +121,16 @@ export function mountWreck(host, o = {}){
       const prevY = a.y; vy -= G * dt; a.y += vy * dt;
       if (vy <= 0){
         for (const p of supports){ const py = p === deck ? deck.y : p.g.position.y; if (p.state === 'fall' || p.state === 'gone') continue;
-          if (Math.abs(a.x - p.x) <= p.w + .15 && prevY >= py - .05 && a.y <= py){ a.y = py; vy = 0; on = p; o.onLand?.(); if (p.state === 'idle' && !p.stable && p !== deck){ p.state = 'shake'; p.t = now; o.onCreak?.(); } break; } }
+          if (Math.abs(a.x - p.x) <= p.w + .15 && prevY >= py - .05 && a.y <= py){ a.y = py; vy = 0; on = p; o.onLand?.(); if (p.state === 'idle' && !p.stable && p !== deck){ p.state = 'shake'; p.t = gt; o.onCreak?.(); } break; } }
         if (!on && a.y <= 0){ if (prevY > 3) o.onFall?.(); a.y = 0; vy = 0; }
       }
     }
     maxH = Math.max(maxH, a.y);
     // הקרשים: רועדים, נופלים, וחוזרים למקום אחרי כמה שניות
     for (const p of planks){
-      if (p.state === 'shake'){ const k = (now - p.t) / 1000; p.g.position.x = p.x + Math.sin(k * 60) * .05; if (k > .85){ p.state = 'fall'; p.vy = 0; p.g.position.x = p.x; o.onBreak?.(); } }
-      else if (p.state === 'fall'){ p.vy -= G * dt; p.g.position.y += p.vy * dt; p.g.rotation.z += dt * 1.2; if (p.g.position.y < -3){ p.state = 'gone'; p.t = now; p.g.visible = false; } }
-      else if (p.state === 'gone' && now - p.t > 2600){ p.state = 'idle'; p.g.visible = true; p.g.position.set(p.x, p.y, 0); p.g.rotation.z = 0; p.g.scale.setScalar(.2); }
+      if (p.state === 'shake'){ const k = (gt - p.t) / 1000; p.g.position.x = p.x + Math.sin(k * 60) * .05; if (k > Math.max(.3, .85 - p.i * .012)){ p.state = 'fall'; p.vy = 0; p.g.position.x = p.x; o.onBreak?.(); } }
+      else if (p.state === 'fall'){ p.vy -= G * dt; p.g.position.y += p.vy * dt; p.g.rotation.z += dt * 1.2; if (p.g.position.y < -3){ p.state = 'gone'; p.t = gt; p.g.visible = false; } }
+      else if (p.state === 'gone' && gt - p.t > 2600){ p.state = 'idle'; p.g.visible = true; p.g.position.set(p.x, p.y, 0); p.g.rotation.z = 0; p.g.scale.setScalar(.2); }
       if (p.state === 'idle' && p.g.scale.x < 1) p.g.scale.setScalar(Math.min(1, p.g.scale.x + dt * 3));
     }
     // האת
