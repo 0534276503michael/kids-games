@@ -395,20 +395,38 @@ export function mountInterior(host, o){
     _h.set(a.x, a.y + 1.15, a.z);
     // יושבים/שוכבים: המצלמה עוברת לפנים ומסתכלת על הדמות (מהזווית הכי פתוחה). הולכים: מאחורי הגב
     const clear = () => { let t = 1; for (const w of walls) if (!w.furni) t = Math.min(t, segHits(_h, _w, w)); return t; };
+    const top = fl + FH - .3;
+    // מבט מלמעלה (כמעט מהתקרה) כשאין מקום למצלמה מאחור / מלפנים
+    const overhead = (back = .7) => { const sc = Math.min(1, clear2(back)); _w.set(a.x - Math.sin(ry) * back * sc, top, a.z - Math.cos(ry) * back * sc); };
+    const clear2 = back => { _w.set(a.x - Math.sin(ry) * back, top, a.z - Math.cos(ry) * back); return clear(); };
+    let lookAt;
     if (sit){
       _h.y = a.y + .7; let best = null;
       for (const off of [0, .7, -.7, 1.3, -1.3, 2, -2, Math.PI]){
-        const an = ry + off; _w.set(a.x + Math.sin(an) * 2.4, a.y + 1.6, a.z + Math.cos(an) * 2.4); const t = clear();
+        const an = ry + off; _w.set(a.x + Math.sin(an) * 2.3, Math.min(top, a.y + 2), a.z + Math.cos(an) * 2.3); const t = clear();
         if (!best || t > best.t + .05){ best = { t, x: _w.x, y: _w.y, z: _w.z }; } if (t >= 1) break;
       }
-      _w.set(best.x, best.y, best.z); if (best.t < 1) _w.lerpVectors(_h, _w, Math.max(.2, best.t - .08));
+      if (best.t * 2.3 < 1.5) overhead(-.4); else { _w.set(best.x, best.y, best.z); if (best.t < 1) _w.lerpVectors(_h, _w, best.t - .06); }
+      lookAt = V(a.x, a.y + .5, a.z);
     } else {
-      _w.set(a.x - Math.sin(ry) * 2.6, a.y + 1.75, a.z - Math.cos(ry) * 2.6);
-      const t = clear(); if (t < 1) _w.lerpVectors(_h, _w, Math.max(.15, t - .08));
+      // מאחורי הגב, גבוה ומסתכלים קצת למטה. אין מקום מאחור? מנסים קצת מהצד; ואם צפוף מאוד, מבט מהתקרה
+      let best = null;
+      for (const off of [0, .45, -.45, .9, -.9]){
+        const an = ry + off; _w.set(a.x - Math.sin(an) * 2.5, Math.min(top, a.y + 2.25), a.z - Math.cos(an) * 2.5);
+        const d = clear() * 2.5 - Math.abs(off) * .5;
+        if (!best || d > best.d){ best = { d, t: clear(), x: _w.x, y: _w.y, z: _w.z }; } if (off === 0 && d >= 2.4) break;
+      }
+      if (best.t * 2.5 < 1.1) overhead(1.3);
+      else { _w.set(best.x, best.y, best.z); if (best.t < 1) _w.lerpVectors(_h, _w, best.t - .06); }
+      lookAt = V(a.x + Math.sin(ry) * 1.6, a.y + .55, a.z + Math.cos(ry) * 1.6);
     }
-    _w.y = Math.min(_w.y, fl + FH - .25);
-    camPos.lerp(_w, Math.min(1, dt * 7)); cam.position.copy(camPos);
-    look.lerp(sit ? V(a.x, a.y + .65, a.z) : V(a.x + Math.sin(ry) * .8, a.y + 1.05, a.z + Math.cos(ry) * .8), Math.min(1, dt * 8)); cam.lookAt(look);
+    _w.y = Math.min(_w.y, top);
+    camPos.lerp(_w, Math.min(1, dt * 6)); cam.position.copy(camPos);
+    look.lerp(lookAt, Math.min(1, dt * 8)); cam.lookAt(look);
+    // מסך צר (טלפון לאורך): זווית ראייה רחבה יותר, כדי שהדמות לא תמלא את כל המסך
+    const asp = W / H; cam.fov = asp < 1 ? Math.min(88, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / asp) * 180 / Math.PI) : 60;
+    // מצלמה צמודה לראש? מסתירים את הדמות כדי שלא תסתיר הכול
+    avatar.visible = camPos.distanceTo(_h.set(a.x, a.y + .8, a.z)) > .75;
     cam.aspect = W / H; cam.updateProjectionMatrix();
     sun.target.position.set(a.x, a.y, a.z); sun.position.set(a.x - 6, a.y + 12, a.z + 8);
   }
