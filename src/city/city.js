@@ -314,28 +314,55 @@ export function mountCity(host, o){
 
   // ---------- נהיגה ----------
   // הכיוון של הג'ויסטיק = לאן הרכב נוסע. הרכב מסתובב אליו בהדרגה. אי אפשר לדרוס: עוצרים לפני אנשים
+  function carBlocked(c, x, z, ry){
+    const cs = carCorners(c, x, z, ry);
+    return cs.some(([px, pz]) => blocked(px, pz)) ||
+      cars.some(o2 => o2 !== c && Math.hypot(o2.x - x, o2.z - z) < (o2.T.len + c.T.len) / 2 && cs.some(([px, pz]) => inCarBox(o2, px, pz, .05)));
+  }
+  // ביטחון: רכב שנכנס לקיר (או לרכב אחר) נדחף החוצה לצד הקרוב
+  function unstickCar(c){
+    for (let k = 0; k < 4 && carBlocked(c, c.x, c.z, c.ry); k++){
+      let best = null;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7], [-.7, .7], [.7, -.7], [-.7, -.7]])
+        for (let d = .2; d <= 3; d += .2) if (!carBlocked(c, c.x + dx * d, c.z + dz * d, c.ry)){ if (!best || d < best.d) best = { dx, dz, d }; break; }
+      if (!best) return;
+      c.x += best.dx * best.d; c.z += best.dz * best.d;
+    }
+  }
   function drive(dt, v){
     const c = inCar, T = c.T, mag = Math.min(1, Math.hypot(v.x, v.y));
+    if (mag <= .15) c.revT = 0;
     let want = 0;
     if (mag > .15){
       const ang = Math.atan2(v.x, -v.y), da = angDiff(ang, c.ry);
+      // הכיוון כמעט הפוך: נוסעים אחורה לשם (כמו רוורס), והאחורה של הרכב פונה אליו
+      const back = Math.abs(da) > 2.3 || (c.speed < -.5 && Math.abs(da) > 1.4);
+      const aim = back ? angDiff(ang, c.ry + Math.PI) : da;
       const turn = Math.min(1, Math.abs(c.speed) / 4 + .35) * 2.6 * dt;
-      c.ry += Math.max(-turn, Math.min(turn, da));
-      want = Math.abs(da) > 1.9 ? 1.5 : T.max * mag * (1 - Math.min(.7, Math.abs(da) / 2.2));
+      const nry = c.ry + Math.max(-turn, Math.min(turn, aim));
+      // מסתובבים רק אם הרכב לא ייכנס לקיר בגלל הסיבוב
+      let turned = true;
+      if (!carBlocked(c, c.x, c.z, nry) || carBlocked(c, c.x, c.z, c.ry)) c.ry = nry; else turned = false;
+      want = back ? -5 * mag : T.max * mag * (1 - Math.min(.7, Math.abs(da) / 2.2));
+      // תקועים מול קיר ולא מצליחים להסתובב: נוסעים קצת אחורה לבד, ואז ממשיכים
+      if (!back && !turned && Math.abs(aim) > .15 && carBlocked(c, c.x + Math.sin(c.ry) * .3, c.z + Math.cos(c.ry) * .3, c.ry)) c.revT = .8;
+      if (c.revT > 0){ c.revT -= dt; want = -4; }
     }
-    const acc = want > c.speed ? 9 : 14;
+    const acc = Math.abs(want) > Math.abs(c.speed) && Math.sign(want || 1) === Math.sign(c.speed || want || 1) ? 9 : 14;
     c.speed += Math.max(-acc * dt, Math.min(acc * dt, want - c.speed));
-    // אנשים מקדימה: עוצרים
+    // אנשים מקדימה: עוצרים (אחורה מותר)
     const fx = Math.sin(c.ry), fz = Math.cos(c.ry);
     for (const [px, pz] of people()){
       const dx = px - c.x, dz = pz - c.z, ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
-      if (ahead > 0 && ahead < T.len / 2 + 1.6 + c.speed * .12 && side < T.w / 2 + .6){ if (c.speed > 1) beepHorn(); c.speed = Math.min(c.speed, 0); }
+      if (ahead > 0 && ahead < T.len / 2 + 1.6 + Math.max(0, c.speed) * .12 && side < T.w / 2 + .6){ if (c.speed > 1) beepHorn(); c.speed = Math.min(c.speed, 0); }
+      if (ahead < 0 && -ahead < T.len / 2 + 1.2 && side < T.w / 2 + .6) c.speed = Math.max(c.speed, 0);
     }
     const nx = c.x + fx * c.speed * dt, nz = c.z + fz * c.speed * dt;
-    const hit = carCorners(c, nx, nz, c.ry).some(([x, z]) => blocked(x, z)) ||
-      cars.some(o2 => o2 !== c && Math.hypot(o2.x - nx, o2.z - nz) < (o2.T.len + T.len) / 2 && carCorners(c, nx, nz, c.ry).some(([x, z]) => inCarBox(o2, x, z, .05)));
-    if (hit){ if (Math.abs(c.speed) > 4 && performance.now() - bumpT > 600){ bumpT = performance.now(); o.onBump?.(); } c.speed = -c.speed * .25; }
-    else { c.x = nx; c.z = nz; }
+    if (carBlocked(c, nx, nz, c.ry)){
+      if (Math.abs(c.speed) > 4 && performance.now() - bumpT > 600){ bumpT = performance.now(); o.onBump?.(); }
+      c.speed = -c.speed * .25; if (want > 0 && mag > .15) c.revT = .6;
+      unstickCar(c);
+    } else { c.x = nx; c.z = nz; }
     c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.ry;
     c.g.userData.wheels.forEach(w => w.rotation.x += c.speed * dt * 2.5);
     avatar.position.set(c.x, 0, c.z); avatar.rotation.y = c.ry;
@@ -558,6 +585,6 @@ export function mountCity(host, o){
     addOwnedCar,
     dispose(){ window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
     starsInfo(){ return { total: stars.length, got: stars.filter(st => !st.m.visible).length }; },
-    _debug: { bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
+    _debug: { solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
   };
 }
