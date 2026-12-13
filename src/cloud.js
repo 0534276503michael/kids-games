@@ -357,6 +357,13 @@ export const Cloud = {
     try{ const { data, error } = await this.sb.rpc('claim_treasure', { k: k.id }); if (error) return { error: msg(error) };
       if (data?.coins !== undefined && data.coins !== null) k.coins = data.coins; this.saveCache(); return data; }catch(e){ return { error: 'אין חיבור לאינטרנט' }; }
   },
+  // המשימה הרביעית (הלונה פארק)
+  async lunaGet(k){ try{ const { data } = await this.sb.rpc('luna_get', { k: k.id }); return data || { step: 0 }; }catch(e){ return { step: 0 }; } },
+  async lunaStep(k, to){ try{ const { data, error } = await this.sb.rpc('luna_step', { k: k.id, to_step: to }); return error ? { ok: false, error: msg(error) } : data; }catch(e){ return { ok: false, error: 'אין חיבור לאינטרנט' }; } },
+  async lunaClaim(k){
+    try{ const { data, error } = await this.sb.rpc('luna_claim', { k: k.id }); if (error) return { error: msg(error) };
+      if (data?.coins !== undefined && data.coins !== null) k.coins = data.coins; this.saveCache(); return data; }catch(e){ return { error: 'אין חיבור לאינטרנט' }; }
+  },
   // המשימה השלישית (הכתר)
   async heistGet(k){ try{ const { data } = await this.sb.rpc('heist_get', { k: k.id }); return data || { step: 0 }; }catch(e){ return { step: 0 }; } },
   async heistStep(k, to){ try{ const { data, error } = await this.sb.rpc('heist_step', { k: k.id, to_step: to }); return error ? { ok: false, error: msg(error) } : data; }catch(e){ return { ok: false, error: 'אין חיבור לאינטרנט' }; } },

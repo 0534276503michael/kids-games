@@ -24,18 +24,21 @@ export function makeStage(host, o, { bg = '#0b2530', fog = [22, 60] } = {}){
   const pressQ = [];   // לחיצות "פעם אחת" שמאלה/ימינה (להחלפת נתיב)
   const onKey = e => {
     if (host.offsetParent === null || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || uiBlocked()) return;
-    const k = e.key.toLowerCase(), map = { arrowleft: 'l', arrowright: 'r', a: 'l', d: 'r', arrowdown: 'd', s: 'd' };
-    if (map[k]){ e.preventDefault(); if (e.type === 'keydown'){ if (!keys.has(map[k])) pressQ.push(map[k]); keys.add(map[k]); } else keys.delete(map[k]); }
-    else if ((k === ' ' || k === 'arrowup' || k === 'w') && e.type === 'keydown'){ e.preventDefault(); jumpQ = true; }
+    const k = e.key.toLowerCase(), map = { arrowleft: 'l', arrowright: 'r', a: 'l', d: 'r', arrowdown: 'd', s: 'd', arrowup: 'u', w: 'u' };
+    if (map[k]){ e.preventDefault(); if (e.type === 'keydown'){ if (!keys.has(map[k])) pressQ.push(map[k]); keys.add(map[k]); if (map[k] === 'u' && !e.repeat) jumpQ = true; } else keys.delete(map[k]); }
+    else if (k === ' ' && e.type === 'keydown'){ e.preventDefault(); jumpQ = true; }
   };
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
   const onBlur = () => keys.clear(); window.addEventListener('blur', onBlur);
   const input = {
     // ימין במסך = x חיובי
-    x(){ if (uiBlocked()){ keys.clear(); joy.x = joy.y = 0; return 0; } return keys.size ? (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0) : (Math.abs(joy.x) > .2 ? joy.x : 0); },
+    x(){ if (uiBlocked()){ keys.clear(); joy.x = joy.y = 0; return 0; } const kx = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); return kx || (Math.abs(joy.x) > .2 ? joy.x : 0); },
+    // למעלה/למטה (למבוך): חיובי = למעלה
+    y(){ if (uiBlocked()) return 0; const ky = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); return ky || (Math.abs(joy.y) > .2 ? joy.y : 0); },
+    down(){ return !uiBlocked() && (keys.has('d') || joy.y < -.5); },
     jump(){ if (joy.y > .55 && !joyUp){ joyUp = true; jumpQ = true; } if (joy.y < .3) joyUp = false; const j = jumpQ; jumpQ = false; return j && !uiBlocked(); },
     // החלפת נתיב: לחיצה על חץ, או הטיית ג'ויסטיק לצד (פעם אחת לכל הטיה)
-    swipe(){ if (Math.abs(joy.x) > .6 && Math.sign(joy.x) !== lastJX){ lastJX = Math.sign(joy.x); pressQ.push(joy.x > 0 ? 'r' : 'l'); } if (Math.abs(joy.x) < .3) lastJX = 0; const p = pressQ.shift(); return uiBlocked() ? null : p || null; },
+    swipe(){ if (Math.abs(joy.x) > .6 && Math.sign(joy.x) !== lastJX){ lastJX = Math.sign(joy.x); pressQ.push(joy.x > 0 ? 'r' : 'l'); } if (Math.abs(joy.x) < .3) lastJX = 0; let p = pressQ.shift(); while (p === 'u' || p === 'd') p = pressQ.shift(); return uiBlocked() ? null : p || null; },
     setJoy(x, y){ joy.x = x; joy.y = y; }, action(){ jumpQ = true; }
   };
 
