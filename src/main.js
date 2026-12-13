@@ -73,8 +73,23 @@ else setTimeout(() => { if ($('s-loading').classList.contains('active')) show('s
 
 // ---------- השתקת צלילים ----------
 const muteIcon = () => { $('mute').textContent = isMuted() ? '🔇' : '🔊'; $('mute').title = isMuted() ? 'הצלילים כבויים' : 'הצלילים פועלים'; };
-$('mute').onclick = () => { setMuted(!isMuted()); muteIcon(); beep(700); };
+$('mute').onclick = () => { setMuted(!isMuted()); muteIcon();
+ beep(700); };
 muteIcon();
+// מסך מלא במחשב: כפתור ⛶ ליד הצלילים (כל האפליקציה), ו-F בעולם ובעיר (התמונה על כל המסך)
+const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const fsIcon = () => { $('fsbtn').textContent = fsOn() ? '🗗' : '⛶'; $('fsbtn').title = fsOn() ? 'יציאה ממסך מלא' : 'מסך מלא'; };
+$('fsbtn').onclick = async () => {
+  beep(650);
+  if (fsOn()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else { const r = document.documentElement; try{ await (r.requestFullscreen || r.webkitRequestFullscreen).call(r); }catch(e){} }
+};
+document.addEventListener('fullscreenchange', fsIcon); document.addEventListener('webkitfullscreenchange', fsIcon);
+window.addEventListener('keydown', e => {
+  if (e.key?.toLowerCase() !== 'f' && e.key !== 'כ' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || !$('modal').hidden) return;
+  const btn = ['s-city', 's-place'].includes(document.querySelector('.screen.active')?.id) && document.querySelector('.screen.active .pl-full');
+  if (btn){ e.preventDefault(); btn.click(); }
+});
 
 // ---------- התקנה למסך הבית ----------
 let installEvt = null;

@@ -83,7 +83,7 @@ export const PlaceUI = {
     if (!this.scene && !this.holdMount) this.mount();
   },
   hint(){
-    const how = this.touch ? 'הולכים עם העיגול, ✋ כדי לשחק במתקן, 💬 כדי לדבר' : 'הולכים עם החיצים, רווח כדי לשחק במתקן, Enter כדי לדבר';
+    const how = this.touch ? 'הולכים עם העיגול, ✋ כדי לשחק במתקן, 💬 כדי לדבר' : 'הולכים עם החיצים, רווח כדי לשחק במתקן, Enter כדי לדבר, F למסך מלא';
     if (this.hub) return how + '. נכנסים לבית של מי שרוצים לבקר. הגשר מימין מחזיר הביתה';
     if (!this.own) return how + '. הגשר "לבקר" מחזיר לכפר הביקורים';
     if (this.mode === 'edit') return 'גוררים פריט למקום אחר. בוחרים פריט כדי לסובב אותו או להחזיר למחסן';
@@ -395,8 +395,9 @@ export const PlaceUI = {
     $('pl-full').onclick = async () => {
       beep(600);
       if (wrap.classList.contains('full')){ if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); setFull(false); return; }
-      const req = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
-      if (req){ try{ await req.call(wrap); }catch(e){} }
+      // כל הדף (כך גם חלונות שאלה וחנות נראים)
+      const root = document.documentElement, req = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (req){ try{ await req.call(root); }catch(e){} }
       setFull(true);
     };
     const onFs = () => { if (!fsEl() && wrap.classList.contains('full')) setFull(false); };

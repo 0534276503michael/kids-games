@@ -32,9 +32,9 @@ export const CityUI = {
     if (this.inside){ $('ct-horn').hidden = true; $('ct-job').hidden = true; $('ct-arrow').hidden = true; }
     $('ct-coins').textContent = `🪙 ${k.coins || 0}`;
     if (this.inside){ $('ct-hint').textContent = this.touch ? 'העיגול: למעלה הולכים קדימה, לצדדים מסתובבים. הכפתור הצהוב: לשבת, לשכב, להדליק טלוויזיה או מנורה, לנגן, או לקפוץ. יוצאים מהדלת בלובי'
-      : 'חיצים: למעלה ולמטה הולכים, ימינה ושמאלה מסתובבים. רווח: לשבת, לשכב, להדליק טלוויזיה או מנורה, לנגן, או לקפוץ. יוצאים מהדלת בלובי'; const on = this.touch; $('ct-joy').hidden = !on; $('ct-act').hidden = !on; return; }
+      : 'חיצים: למעלה ולמטה הולכים, ימינה ושמאלה מסתובבים. רווח: לשבת, לשכב, להדליק טלוויזיה או מנורה, לנגן, או לקפוץ. F: מסך מלא. יוצאים מהדלת בלובי'; const on = this.touch; $('ct-joy').hidden = !on; $('ct-act').hidden = !on; return; }
     $('ct-hint').textContent = this.touch ? 'הולכים עם העיגול. הכפתור הצהוב: 🚗 להיכנס לרכב, 🚶 לצאת, 🦘 לקפוץ. יש סולמות צהובים לגגות, וכל יום מסתתרים בעיר 12 כוכבים ⭐'
-      : 'חיצים: הולכים ונוהגים. רווח: נכנסים לרכב או יוצאים, ובכל מקום אחר קופצים. H: צופר. Enter: לדבר. יש סולמות צהובים לגגות, וכל יום מסתתרים בעיר 12 כוכבים ⭐';
+      : 'חיצים: הולכים ונוהגים. רווח: נכנסים לרכב או יוצאים, ובכל מקום אחר קופצים. H: צופר. Enter: לדבר. F: מסך מלא. יש סולמות צהובים לגגות, וכל יום מסתתרים בעיר 12 כוכבים ⭐';
     const on = this.touch; $('ct-joy').hidden = !on; $('ct-act').hidden = !on;
   },
   async mount(){
@@ -293,7 +293,8 @@ export const CityUI = {
     $('ct-full').onclick = async () => {
       beep(600);
       if (wrap.classList.contains('full')){ if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); setFull(false); return; }
-      const req = wrap.requestFullscreen || wrap.webkitRequestFullscreen; if (req){ try{ await req.call(wrap); }catch(e){} }
+      // כל הדף (כך גם חלונות שאלה וחנות נראים)
+      const root = document.documentElement, req = root.requestFullscreen || root.webkitRequestFullscreen; if (req){ try{ await req.call(root); }catch(e){} }
       setFull(true);
     };
     const onFs = () => { if (!fsEl() && wrap.classList.contains('full')) setFull(false); };

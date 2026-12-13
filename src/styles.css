@@ -458,3 +458,5 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
 @media (pointer:fine){.ct-horn{right:96px;bottom:18px}}
 .ct-floor{top:10px;color:#fff}
 .ct-floor[hidden],#ct-map[hidden],.ct-stars[hidden],#ct-chatbtn[hidden]{display:none}
+.fsbtn{left:66px}
+@media (pointer:coarse){.fsbtn{display:none}}
