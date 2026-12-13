@@ -53,13 +53,14 @@ export function mountHaunted(host, o = {}){
     const skirt = new THREE.Mesh(new THREE.CylinderGeometry(.4, .5, .6, 16, 1, true), body.material); skirt.position.y = -.3; g.add(skirt);
     [-.14, .14].forEach(x => { const e = new THREE.Mesh(new THREE.SphereGeometry(.07, 8, 6), new THREE.MeshBasicMaterial({ color: '#000' })); e.position.set(x, .12, .4); g.add(e); });
     const L = new THREE.PointLight('#80d8ff', 2, 3.5, 2); g.add(L);
-    return { g, cx: Math.round((p.x / S2 - 1.5) / 2), cy: Math.round((p.z / S2 - 1.5) / 2), to: null, sp: 1.6 + i * .15 };
+    const cx = Math.round((p.x / S2 - 1.5) / 2), cy = Math.round((p.z / S2 - 1.5) / 2);
+    return { g, cx, cy, home: { cx, cy }, to: null, sp: 1.6 + i * .15 };
   });
   // הדמות + פנס
   avatar.position.copy(start); avatar.rotation.y = Math.PI / 2;
   const torch = new THREE.SpotLight('#fff3c4', 80, 14, .75, .5, 1.2); torch.castShadow = true; add(torch); add(torch.target);
   const glow = new THREE.PointLight('#ffe0b2', 4, 5, 1.6); add(glow);
-  let have = 0, gotList = [], boo = 0, won = false, tt = 0;
+  let have = 0, gotList = [], boo = 0, won = false, tt = 0, safeUntil = 0;   // safeUntil: אחרי בּוּ יש כמה שניות שרוחות לא תופסות
   const free = (x, z) => ![[.25, .25], [-.25, .25], [.25, -.25], [-.25, -.25]].some(([dx, dz]) => wall(x + dx, z + dz));
   const camPos = V(start.x, 10.5, start.z + 3.2);
 
@@ -78,16 +79,16 @@ export function mountHaunted(host, o = {}){
       if (have >= KEYS && Math.hypot(a.x - start.x, a.z - start.z) < .8){ won = true; o.onWin?.(); }
       // רוחות
       ghosts.forEach(gh => {
-        if (!gh.to){ const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => { const nx = gh.cx + dx, ny = gh.cy + dy; return nx >= 0 && ny >= 0 && nx < N && ny < N && !G[2 * gh.cy + 1 + dy][2 * gh.cx + 1 + dx]; });
+        if (!gh.to){ const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => { const nx = gh.cx + dx, ny = gh.cy + dy; return nx >= 0 && ny >= 0 && nx < N && ny < N && nx + ny > 1 && !G[2 * gh.cy + 1 + dy][2 * gh.cx + 1 + dx]; });   // רוחות לא נכנסות לפינת ההתחלה
           // לפעמים בוחרים את הכיוון שמקרב אלייך
           const me = [(a.x / S2 - 1.5) / 2, (a.z / S2 - 1.5) / 2];
           opts.sort((p, q) => Math.hypot(gh.cx + p[0] - me[0], gh.cy + p[1] - me[1]) - Math.hypot(gh.cx + q[0] - me[0], gh.cy + q[1] - me[1]));
-          const pick = Math.random() < .45 ? opts[0] : opts[Math.floor(Math.random() * opts.length)];
+          const pick = !opts.length ? [0, 0] : Math.random() < .45 ? opts[0] : opts[Math.floor(Math.random() * opts.length)];
           gh.cx += pick[0]; gh.cy += pick[1]; gh.to = cell(gh.cx, gh.cy); }
         const d = gh.to.clone().setY(gh.g.position.y).sub(gh.g.position), l = d.length();
         if (l < .05) gh.to = null; else gh.g.position.add(d.multiplyScalar(Math.min(1, gh.sp * dt / l)));
         gh.g.position.y = .9 + Math.sin(t * 2 + gh.sp * 9) * .15; gh.g.lookAt(a.x, gh.g.position.y, a.z);
-        if (Math.hypot(a.x - gh.g.position.x, a.z - gh.g.position.z) < .6){ boo = now; const k2 = gotList.pop(); if (k2){ k2.got = false; k2.g.visible = true; have--; } o.onBoo?.(have); }
+        if (now > safeUntil && Math.hypot(a.x - gh.g.position.x, a.z - gh.g.position.z) < .6){ boo = now; safeUntil = now + 4500; gh.cx = gh.home.cx; gh.cy = gh.home.cy; gh.g.position.copy(cell(gh.cx, gh.cy)).setY(.9); gh.to = null; const k2 = gotList.pop(); if (k2){ k2.got = false; k2.g.visible = true; have--; } o.onBoo?.(have); }
       });
     } else if (boo && now - boo > 1400){ boo = 0; a.copy(start); }
     // הפנס פונה לכיוון ההליכה
@@ -95,6 +96,7 @@ export function mountHaunted(host, o = {}){
     torch.position.set(a.x, 1.6, a.z); torch.target.position.set(a.x + fx * 4, .2, a.z + fz * 4); glow.position.set(a.x, 1.4, a.z);
     doorGlow.intensity = have >= KEYS ? 4 + Math.sin(t * 6) * 2 : 0;
     avatar.rotation.z = boo ? Math.sin(now / 30) * .2 : 0;
+    avatar.visible = !(now < safeUntil && !boo && Math.sin(now / 80) > .3);   // מהבהבים כשמוגנים
     // מצלמה מלמעלה ובאלכסון (צפון למעלה)
     const narrow = S.W < S.H, k2 = Math.min(1, dt * 4);
     camPos.lerp(V(a.x, narrow ? 13 : 10.5, a.z + (narrow ? 3 : 3.2)), k2); cam.position.copy(camPos); cam.lookAt(a.x, 0, a.z - .3); cam.fov = narrow ? 66 : 52;

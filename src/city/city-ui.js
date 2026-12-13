@@ -352,6 +352,7 @@ export const CityUI = {
   // ---------- בתוך הספינה הטרופה: מטפסים על קרשים נופלים עד האת ----------
   async enterWreck(){
     const me = this.me;
+    ['ct-compass', 'ct-trail', 'ct-det'].forEach(id => $(id).hidden = true);
     beep(500); this.spawn = this.scene?.where(); if (this.spawn){ const dx = -190 - this.spawn.x, dz = -190 - this.spawn.z, d = Math.hypot(dx, dz) || 1; this.spawn.x += dx / d * 2.4; this.spawn.z += dz / d * 2.4; } this.shipIsland = this.scene?.shipAtIsland?.() ?? true; this.stopPresence(); this.closeChat(); this.toggleMap(false);
     this.scene?.dispose(); this.scene = null; this.inside = true; this.render(); $('ct-floor').textContent = '⚓ 0%';
     $('ct-hint').textContent = this.touch ? 'העיגול: ימינה ושמאלה הולכים, למעלה קופצים. הכפתור הצהוב: לקפוץ. יוצאים מהדלת למטה משמאל' : 'ימינה ושמאלה הולכים. רווח או למעלה: לקפוץ. יוצאים מהדלת למטה משמאל';
@@ -491,6 +492,7 @@ export const CityUI = {
       ? (this.joyOn ? 'העיגול: ימינה ושמאלה הולכים, למעלה קופצים. אל תיגעו בלייזרים האדומים!' : 'ימינה ושמאלה הולכים. רווח או למעלה: לקפוץ. אל תיגעו בלייזרים האדומים!')
       : (this.joyOn ? 'רצים לבד! העיגול לצדדים = מחליפים נתיב, למעלה או הכפתור הצהוב = קפיצה' : 'רצים לבד! ימינה/שמאלה = מחליפים נתיב, רווח או למעלה = קפיצה');
     const tok = this.tok = {};
+    ['ct-compass', 'ct-trail', 'ct-det'].forEach(id => $(id).hidden = true);
     const back = (after) => { if (!this.inside) return; this.inside = false; this.scene?.dispose(); this.scene = null; this.render(); this.mount(); if (after) setTimeout(after, 600); };
     const common = { look: lookOf(me), worn: wornOf(me), items: Cloud.items, onJump: () => beep(620, .05), onLand: () => beep(220, .04, 'triangle') };
     if (kind === 'heist'){
@@ -520,6 +522,8 @@ export const CityUI = {
   },
   async enterLunaMini(kind){
     const me = this.me, tok = this.tok = {};
+    ['ct-compass', 'ct-trail', 'ct-det'].forEach(id => $(id).hidden = true);
+    if (kind === 'haunted' || kind === 'coaster') $('ct-act').hidden = true;
     $('ct-floor').style.color = '';
     $('ct-hint').textContent = { shoot: this.joyOn ? 'נוגעים במטרות כדי לירות. לא בפצצות!' : 'לוחצים על המטרות עם העכבר (או חיצים + רווח). לא בפצצות!', coaster: this.joyOn ? 'העיגול: לצדדים = נתיב, למטה = להתכופף' : 'ימינה/שמאלה = נתיב. חץ למטה = להתכופף', haunted: this.joyOn ? 'העיגול = הולכים. מוצאים 3 מפתחות וחוזרים לדלת' : 'חיצים = הולכים. מוצאים 3 מפתחות וחוזרים לדלת', wheel: this.joyOn ? 'העיגול: ימינה ושמאלה, למעלה או הכפתור הצהוב = קפיצה' : 'ימינה ושמאלה הולכים. רווח או למעלה = קפיצה' }[kind];
     const back = (after) => { if (!this.inside) return; this.inside = false; this.scene?.dispose(); this.scene = null; $('ct-floor').style.color = ''; this.render(); this.mount(); if (after) setTimeout(after, 700); };
