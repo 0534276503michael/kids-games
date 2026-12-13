@@ -813,7 +813,7 @@ export const CityUI = {
     x.fillStyle = '#7cc855'; x.fillRect(0, 0, S, S);
     x.fillStyle = '#5a5f66';
     for (let i = 0; i <= NB; i++){ const r = roadAt(i); x.fillRect(...P(r - ROAD / 2, -E + 3), ROAD * k, (E * 2 - 6) * k); x.fillRect(...P(-E + 3, r - ROAD / 2), (E * 2 - 6) * k, ROAD * k); }
-    const byB = new Map(PLACES.map(p => [p.bx + ',' + p.bz, p]));
+    const byB = new Map((this.scene?.places || PLACES).map(p => [p.bx + ',' + p.bz, p]));
     x.textAlign = 'center'; x.textBaseline = 'middle';
     for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++){
       const c0 = blockCenter(bx, bz), p = byB.get(bx + ',' + bz), h = BLOCK / 2;
