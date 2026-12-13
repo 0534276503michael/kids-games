@@ -6,6 +6,7 @@ import { buildAvatar } from '../avatar3d/build.js';
 import { defaultLook } from '../avatar3d/look.js';
 import { nameTag, bubbleTex } from '../place/sprites.js';
 import { mesh, mat } from '../place/models.js';
+import { buildHarbor, buildIsland, buildShip, seaWalk, isWater, onIsland, HARBOR_DOCK, ISLAND_DOCK, ISLAND, STATIONS, DIG } from './sea.js';
 import { NB, HALF, ROAD, LANE, PARK, CELL, PLACES, roadAt, blockCenter, doorOf, doorDir, buildGround, buildBlock, buildCar, CAR_TYPES, CAR_COLORS, marker } from './models.js';
 
 const S = .55, HIP = .72 * S;
@@ -30,17 +31,21 @@ export function mountCity(host, o){
 
   // ---------- העיר ----------
   scene.add(buildGround());
+  // הים: המפרץ (צפון-מערב) ואי המטמון
+  const harbor = buildHarbor(); scene.add(harbor);
+  const island = buildIsland(); scene.add(island.g);
   const solids = [], ladders = [], extras = [], entrances = [];   // בניינים ועצים {x,z,hw,hd,h}, סולמות לגגות, דברים על הגגות
   const byBlock = new Map(PLACES.filter(p => p.bx !== undefined).map(p => [p.bx + ',' + p.bz, p]));
   for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++){
     const b = buildBlock(bx, bz, byBlock.get(bx + ',' + bz)); scene.add(b.g); solids.push(...b.solids); ladders.push(...(b.ladders || [])); extras.push(...(b.extras || [])); entrances.push(...(b.entrances || []));
   }
+  solids.push(...island.solids);
   const doors = PLACES.filter(p => p.door).map(p => ({ p, pos: doorOf(p), ring: null }));
   doors.forEach(d => { const m = marker(d.p.kind === 'home' ? '#ff8a65' : d.p.kind === 'game' ? '#ba68c8' : d.p.kind === 'job' ? '#4fc3f7' : '#81c784'); m.position.copy(d.pos); m.scale.setScalar(.8); scene.add(m); d.ring = m; });
   const E = HALF + ROAD / 2 + 3;                // קצה העיר (קצת דשא אחרי הכביש החיצוני)
   // חסום בגובה y: קיר של בניין שגבוה ממני (על גג אפשר ללכת)
   const blocked = (x, z, pad = 0, y = 0) => {
-    if (Math.abs(x) > E || Math.abs(z) > E) return true;
+    if (Math.abs(x) > E || Math.abs(z) > E){ if (!seaWalk(x, z)) return true; }
     for (const s of solids) if (Math.abs(x - s.x) < s.hw + pad && Math.abs(z - s.z) < s.hd + pad && (!s.h || s.h > y + .05)) return true;
     return false;
   };
@@ -62,6 +67,10 @@ export function mountCity(host, o){
     const g = buildCar(type, color); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
     const c = { g, type, color, x, z, ry, speed: 0, kind, T: CAR_TYPES[type] || CAR_TYPES.sedan }; cars.push(c); return c;
   }
+  // ספינת הפיראטים: עוגנת ליד רציף האצבע במפרץ. צריך את המפתחות מהמשימה
+  const ship = (() => { const g = buildShip('pirate'); g.position.set(HARBOR_DOCK.boatX, 0, HARBOR_DOCK.boatZ); g.rotation.y = HARBOR_DOCK.boatRy; scene.add(g);
+    const c = { g, type: 'pirate', color: '#000', x: HARBOR_DOCK.boatX, z: HARBOR_DOCK.boatZ, ry: HARBOR_DOCK.boatRy, speed: 0, kind: 'boat', T: g.userData.T }; cars.push(c); return c; })();
+  let questStep = o.quest?.step || 0;
   // רכבי עיר חונים בצד הכביש: כל אחד יכול לנסוע בהם
   const parkSpots = [[0, 1.5, 's'], [2, 3.5, 'e'], [4, 2.5, 'n'], [6, 1.5, 'w'], [1, 4.5, 'n'], [5, 4.5, 's'], [3, 5.5, 'e'], [2, .5, 'w'], [4, 3.5, 'e'], [5, 1.5, 'n']];
   parkSpots.forEach(([i, f, dir], k) => {
@@ -187,14 +196,24 @@ export function mountCity(host, o){
     jump();
   }
   // מה יעשה ✋ / רווח עכשיו: לצאת מהרכב, להיכנס לרכב, או לקפוץ
-  function nearCar(){ let best = null, bd = 2.6; for (const c of cars){ if (c.kind === 'npc' || c.taken) continue; const d = Math.hypot(c.x - avatar.position.x, c.z - avatar.position.z) - c.T.len / 2; if (d < bd){ bd = d; best = c; } } return avatar.position.y < .3 ? best : null; }
+  function nearCar(){ let best = null, bd = 2.6; for (const c of cars){ if (c.kind === 'npc' || c.taken) continue; const d = Math.hypot(c.x - avatar.position.x, c.z - avatar.position.z) - (c.T.boat ? 3 : c.T.len / 2); if (d < bd){ bd = d; best = c; } } return avatar.position.y < .3 ? best : null; }
   function actionKind(){ return inCar ? 'exit' : nearCar() ? 'car' : 'jump'; }
   function enterCar(c){
+    if (c.T.boat && questStep < 4){ msg('🔒 הספינה נעולה. צריך את המפתחות שלה 🔑'); o.onShipLocked?.(); return; }
+    if (c.T.boat){ inCar = c; c.speed = 0; avatar.visible = false; msg('⛵ מפליגים! שוטו לצפון-מערב, עד האי. ✋ / רווח ליד רציף כדי לרדת'); return; }
     inCar = c; c.kind = c.kind === 'mine' ? 'mine' : 'driven'; c.speed = 0;
     avatar.visible = !!c.T.open; msg(c.kind === 'mine' ? `🚗 נוסעים ב${c.T.name} שלך!` : `🚗 נוסעים! רווח / ✋ כדי לצאת`);
   }
   function exitCar(){
     const c = inCar; if (Math.abs(c.speed) > 2){ msg('קודם לעצור 🛑'); return; }
+    if (c.T.boat){
+      // יורדים מהספינה רק ליד רציף: במפרץ או באי
+      const dock = [HARBOR_DOCK, ISLAND_DOCK].find(d => Math.hypot(c.x - d.x, c.z - d.z) < 9);
+      if (!dock){ msg('⚓ צריך להגיע לרציף כדי לרדת מהספינה'); return; }
+      c.speed = 0; inCar = null; avatar.visible = true; avatar.position.set(dock.x, 0, dock.z); avatar.rotation.set(0, dock === ISLAND_DOCK ? Math.atan2(ISLAND.x - dock.x, ISLAND.z - dock.z) : Math.PI / 2, 0); restPose();
+      if (dock === ISLAND_DOCK) o.onQuest?.('island');
+      return;
+    }
     // יוצאים לצד הרכב שיש בו מקום
     const s = Math.sin(c.ry), co = Math.cos(c.ry), side = c.T.w / 2 + .7;
     const opts = [[co, -s], [-co, s], [s, co], [-s, -co]].map(([a, b]) => [c.x + a * side, c.z + b * side]);
@@ -307,7 +326,7 @@ export function mountCity(host, o){
       if (near && !pd.greetUntil && now - (pd.greetEnd || 0) > 8000) pd.greetUntil = now + 1500;
       if (pd.greetUntil && now > pd.greetUntil){ pd.greetUntil = 0; pd.greetEnd = now; }
       if (pd.greetUntil){ r.rotation.y += angDiff(Math.atan2(me.x - r.position.x, me.z - r.position.z), r.rotation.y) * Math.min(1, dt * 6); U2.arms[1].rotation.z = 2.5 + Math.sin(t * 9) * .35; U2.legs.forEach(l => l.rotation.x *= .8);
-        if (now - pd.said > 9000){ pd.said = now; say(pd, ['👋 שלום!', '😊 היי!', '🌞 יום יפה!', '👋 מה נשמע?'][Math.floor(Math.random() * 4)]); } continue; }
+        if (now - pd.said > 9000){ pd.said = now; say(pd, ['👋 שלום!', '😊 היי!', '🌞 יום יפה!', '👋 מה נשמע?', '🏴‍☠️ שמעתי שיש קפטן זקן בנמל, עם סיפור על אוצר...', '⚓ הלכת פעם למפרץ? בפינה הצפון-מערבית'][Math.floor(Math.random() * 6)]); } continue; }
       U2.arms[1].rotation.z = .32;
       if (stop) continue;
       const [tx, tz] = pd.path[pd.k], dx = tx - r.position.x, dz = tz - r.position.z, d = Math.hypot(dx, dz), st = 1.5 * dt;
@@ -322,6 +341,7 @@ export function mountCity(host, o){
   // הכיוון של הג'ויסטיק = לאן הרכב נוסע. הרכב מסתובב אליו בהדרגה. אי אפשר לדרוס: עוצרים לפני אנשים
   function carBlocked(c, x, z, ry){
     const cs = carCorners(c, x, z, ry);
+    if (c.T.boat) return cs.some(([px, pz]) => !isWater(px, pz));
     return cs.some(([px, pz]) => blocked(px, pz)) ||
       cars.some(o2 => o2 !== c && Math.hypot(o2.x - x, o2.z - z) < (o2.T.len + c.T.len) / 2 && cs.some(([px, pz]) => inCarBox(o2, px, pz, .05)));
   }
@@ -381,7 +401,7 @@ export function mountCity(host, o){
     if (mag > .15 && Math.hypot(c.x - (c.px ?? c.x), c.z - (c.pz ?? c.z)) < .002 && Math.abs(c.ry - (c.pry ?? c.ry)) < .002){ c.stuckT = (c.stuckT || 0) + dt; if (c.stuckT > .5){ c.stuckT = 0; unwedge(c); } }
     else c.stuckT = 0;
     c.px = c.x; c.pz = c.z; c.pry = c.ry;
-    c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.ry;
+    c.g.position.set(c.x, c.T.boat ? Math.sin(performance.now() / 600) * .12 : 0, c.z); c.g.rotation.y = c.ry;
     c.g.userData.wheels.forEach(w => w.rotation.x += c.speed * dt * 2.5);
     avatar.position.set(c.x, 0, c.z); avatar.rotation.y = c.ry;
     if (T.open){ const seat = c.g.userData.seat; avatar.position.set(c.x - Math.sin(c.ry) * .2, seat.y - HIP + .1, c.z - Math.cos(c.ry) * .2); U.legs.forEach(l => l.rotation.x = -1.2); U.arms.forEach(a => { a.rotation.x = -1.2; a.rotation.z = 0; }); }
@@ -427,12 +447,48 @@ export function mountCity(host, o){
     }
   }
 
+  // ---------- משימת אי המטמון ----------
+  // הקפטן ברציף, ארבע תחנות חידות באי, מקום החפירה, והמפתחות על הגג הכי גבוה בעיר
+  const captain = buildAvatar(defaultLook({ id: 'captain-silver' }), {}, items); captain.scale.setScalar(S * 1.1); captain.position.set(-88.5, .2, -68.8); captain.rotation.y = Math.PI / 2; scene.add(captain);
+  { const hat = new THREE.Group(); hat.add(mesh(new THREE.CylinderGeometry(.55, .6, .25, 3), mat('#212121'), V(0, 0, 0))); hat.add(mesh(new THREE.SphereGeometry(.12, 8, 6), mat('#fafafa'), V(0, .05, .35))); hat.position.y = 1.95; hat.rotation.y = Math.PI / 6; captain.add(hat);
+    const parrot = new THREE.Group(); parrot.add(mesh(new THREE.SphereGeometry(.18, 10, 8), mat('#43a047'), V(0, 0, 0))); parrot.add(mesh(new THREE.SphereGeometry(.12, 10, 8), mat('#e53935'), V(0, .2, .05))); parrot.add(mesh(new THREE.ConeGeometry(.05, .12, 6), mat('#ffb300'), V(0, .2, .18), [Math.PI / 2, 0, 0])); parrot.position.set(.55, 1.55, 0); captain.add(parrot); captain.userData.parrot = parrot; }
+  const spots = [{ kind: 'captain', x: -86.6, z: -68.8, r: 1.6 }, ...STATIONS.map(st => ({ kind: 'station', n: st.n, x: island.stations[st.n].front.x, z: island.stations[st.n].front.z, r: 1.3 })), { kind: 'dig', x: DIG.x, z: DIG.z, r: 1.4 }];
+  let inSpot = null;
+  const tallest = ladders.reduce((a, l) => (!a || l.h > a.h ? l : a), null);
+  const keyObj = new THREE.Group();
+  { const km = mat('#ffd54f', { m: .9, r: .2, e: '#ffb300', ei: .5 }); keyObj.add(mesh(new THREE.TorusGeometry(.32, .09, 10, 24), km, V(0, .9, 0))); keyObj.add(mesh(new THREE.BoxGeometry(.12, .12, 1.1), km, V(0, .9, .75))); keyObj.add(mesh(new THREE.BoxGeometry(.12, .3, .12), km, V(0, .78, 1.2))); keyObj.add(mesh(new THREE.BoxGeometry(.12, .22, .12), km, V(0, .82, .95)));
+    const glow = mesh(new THREE.SphereGeometry(1.1, 16, 12), new THREE.MeshBasicMaterial({ color: '#fff59d', transparent: true, opacity: .18, depthWrite: false }), V(0, .9, .4)); keyObj.add(glow);
+    keyObj.position.set(tallest.solid.x + 2, tallest.h, tallest.solid.z + 1.5); scene.add(keyObj); }
+  function setQuest(step){
+    questStep = step;
+    keyObj.visible = step === 3;
+    STATIONS.forEach(st => { const s2 = island.stations[st.n], solved = step >= 5 + st.n, next = step === 4 + st.n;
+      s2.glow.visible = solved || next; s2.glow.material = solved ? mat('#66bb6a', { e: '#43a047', ei: 1, t: .9, side: THREE.DoubleSide }) : mat('#ffd54f', { e: '#ffca28', ei: 1, t: .9, side: THREE.DoubleSide }); s2.next = next; });
+    island.X.visible = step >= 9;
+  }
+  setQuest(questStep);
+  let chestAnim = null;
+  function openChest(paid){ island.chest.visible = true; island.gold.visible = paid > 0; chestAnim = { t0: performance.now() }; }
+  function stepQuest(t, now){
+    harbor.userData.beam.rotation.y = t * .8;
+    harbor.userData.boats?.forEach(b => { b.position.y = Math.sin(t * 1.4 + b.userData.bob) * .12; b.rotation.z = Math.sin(t + b.userData.bob) * .03; });
+    if (!inCar || inCar !== ship) ship.g.position.y = Math.sin(t * 1.4) * .12;
+    island.g.userData.flame && (island.g.userData.flame.scale.y = 1 + Math.sin(t * 13) * .15);
+    captain.userData.parrot.rotation.y = Math.sin(t * 2) * .5;
+    if (keyObj.visible){ keyObj.rotation.y = t * 1.5; keyObj.position.y = tallest.h + Math.sin(t * 3) * .12;
+      const a = avatar.position; if (!inCar && Math.hypot(a.x - keyObj.position.x, a.z - keyObj.position.z - .4) < 1.6 && Math.abs(a.y - tallest.h) < 1){ keyObj.visible = false; o.onQuest?.('keys'); } }
+    STATIONS.forEach(st => { const s2 = island.stations[st.n]; if (s2.next) s2.glow.scale.setScalar(1 + Math.sin(t * 5) * .1); });
+    if (chestAnim){ const k = Math.min(1, (now - chestAnim.t0) / 1800); island.chest.position.y = -1.2 + k * 1.25; island.lid.rotation.x = -Math.max(0, (k - .6) / .4) * 1.9; if (island.gold.visible) island.gold.children.forEach((c, i) => c.position.y = .8 + Math.max(0, k - .7) * (1 + (i % 5) * .3)); if (k >= 1) chestAnim = null; }
+  }
+
   // ---------- כניסה לבניינים ----------
   let inApt = null;
   function checkDoors(){
     const p = avatar.position;
     // דלת של בניין מגורים: הולכים אליה ונכנסים
     if (!inCar){ const e = entrances.find(e => Math.hypot(p.x - e.x, p.z - e.z) < .85); if (e && e !== inApt){ inApt = e; o.onEnterApt?.(e); return; } if (!e) inApt = null; }
+    // הקפטן, תחנות החידות ומקום החפירה
+    if (!inCar){ const sp2 = spots.find(q => Math.hypot(p.x - q.x, p.z - q.z) < q.r); if (sp2 && sp2 !== inSpot){ inSpot = sp2; o.onPlace?.(sp2); return; } if (!sp2) inSpot = null; }
     let now = null;
     for (const d of doors) if (Math.hypot(p.x - d.pos.x, p.z - d.pos.z) < (inCar ? 2.4 : 1.2)){ now = d; break; }
     if (now && now !== inRing){
@@ -513,12 +569,12 @@ export function mountCity(host, o){
       ot = { root, tag, car: null, carType: null, target: null, seen: 0, name: info.name, color: info.color }; others.set(k, ot);
     }
     if (ot.name !== info.name){ scene.remove(ot.tag); ot.tag = nameTag(info.name, info.color); scene.add(ot.tag); ot.name = info.name; }
-    const v = m.v && CAR_TYPES[m.v] ? m.v : null;
+    const v = m.v && (CAR_TYPES[m.v] || m.v === 'pirate') ? m.v : null;
     if (v !== ot.carType){
       if (ot.car) scene.remove(ot.car);
-      ot.car = v ? buildCar(v, m.vc || '#ffffff') : null; ot.carType = v;
+      ot.car = v === 'pirate' ? buildShip('pirate') : v ? buildCar(v, m.vc || '#ffffff') : null; ot.carType = v;
       if (ot.car){ ot.car.position.set(m.p[0], 0, m.p[2]); scene.add(ot.car); }
-      ot.root.visible = !v || !!CAR_TYPES[v].open;
+      ot.root.visible = !v || !!CAR_TYPES[v]?.open;
     }
     if (!ot.target) ot.root.position.set(m.p[0], m.p[1], m.p[2]);
     if (!!m.u !== !!ot.um?.visible){ if (!ot.um){ ot.um = umbrella.clone(); scene.add(ot.um); } ot.um.visible = !!m.u; }
@@ -535,7 +591,7 @@ export function mountCity(host, o){
       u.legs[0].rotation.x = p[6]; u.legs[1].rotation.x = p[7];
       u.arms[0].rotation.x = p[8]; u.arms[0].rotation.z = p[9]; u.arms[1].rotation.x = p[10]; u.arms[1].rotation.z = p[11];
       u.eyes.scale.y = p[12]; u.body.position.y = p[13];
-      if (ot.car){ ot.car.position.set(r.position.x, 0, r.position.z); ot.car.rotation.y = r.rotation.y; if (CAR_TYPES[ot.carType].open) r.position.y = ot.car.userData.seat.y - HIP + .1; }
+      if (ot.car){ ot.car.position.set(r.position.x, 0, r.position.z); ot.car.rotation.y = r.rotation.y; if (CAR_TYPES[ot.carType]?.open) r.position.y = ot.car.userData.seat.y - HIP + .1; }
       if (ot.um?.visible) ot.um.position.copy(r.position);
       ot.tag.position.set(r.position.x, (ot.car ? 2.6 : r.position.y + 1.95), r.position.z);
       const tf = .55 / H * 2 * Math.tan(cam.fov * Math.PI / 360); ot.tag.scale.set(256 * tf, 64 * tf, 1);
@@ -587,7 +643,7 @@ export function mountCity(host, o){
     else if (climb || vy) {}
     else { U.legs.forEach(l => l.rotation.x *= .8); U.arms.forEach((a, i) => { a.rotation.x *= .8; a.rotation.z = (i ? 1 : -1) * (.32 + Math.sin(t * 2.2) * .03); }); U.body.position.y = Math.sin(t * 2.2) * .02; }
     if (t > blinkAt){ const k = (t - blinkAt) / .14; U.eyes.scale.y = k < 1 ? 1 - Math.sin(k * Math.PI) * .9 : 1; if (k >= 1) blinkAt = t + 2 + Math.random() * 3; }
-    stepVertical(dt, t); stepNpcs(dt); stepPeds(dt, t, now); stepStars(t); stepOthers(now, dt); stepBubbles(now); stepJob(t); if (avatar.position.y < .3) checkDoors();
+    stepQuest(t, now); stepVertical(dt, t); stepNpcs(dt); stepPeds(dt, t, now); stepStars(t); stepOthers(now, dt); stepBubbles(now); stepJob(t); if (avatar.position.y < .3) checkDoors();
     doors.forEach(d => d.ring.userData.ring.rotation.z = t * .6);
     // המצלמה הולכת אחרי הדמות, וברכב מסתכלת קצת קדימה
     const p = inCar ? inCar.g.position : avatar.position, look = inCar ? inCar.speed * .35 : 0;
@@ -601,7 +657,7 @@ export function mountCity(host, o){
 
   return {
     setJoy(x, y){ joy.x = x; joy.y = y; },
-    action, horn, startJob, jobState, actionKind, cancelJob, say, getState, updateOther, removeOther,
+    action, horn, startJob, jobState, actionKind, setQuest, openChest, cancelJob, say, getState, updateOther, removeOther,
     hasOther: k => others.has(k), othersCount: () => others.size,
     // למפה: ילדים אחרים ויעד העבודה
     othersPos(){ return [...others.values()].map(ot => ({ x: ot.root.position.x, z: ot.root.position.z, color: ot.color, name: ot.name })); },
@@ -616,6 +672,6 @@ export function mountCity(host, o){
     addOwnedCar,
     dispose(){ window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
     starsInfo(){ return { total: stars.length, got: stars.filter(st => !st.m.visible).length }; },
-    _debug: { entrances, solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
+    _debug: { ship, keyObj, spots, entrances, solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
   };
 }

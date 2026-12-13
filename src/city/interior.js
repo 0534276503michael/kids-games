@@ -372,6 +372,21 @@ export function mountInterior(host, o){
     const nb = buildAvatar(defaultLook({ id: 'nb' + k + o.seed }), {}, items); nb.scale.setScalar(S); nb.position.set(-6.6, y, -.1); nb.rotation.y = Math.PI / 2; add(nb); neighbors.push(nb);
   }
 
+  // ---------- מפת המטמון (בבניין 43, בקומה העליונה, בסוף המסדרון ליד החלון) ----------
+  let mapChest = null;
+  if (o.treasure){
+    const y = (NF - 1) * FH, ch = new THREE.Group(); ch.position.set(2.35, y, -7.3); add(ch);
+    ch.add(mesh(box(1, .6, .62), mat('#6d4c41', { r: .7 }), V(0, .3, 0))); ch.add(mesh(box(1.04, .08, .66), mat('#ffb300', { m: .7, r: .3 }), V(0, .18, 0)));
+    const lid = new THREE.Group(); lid.position.set(0, .6, -.31); ch.add(lid); lid.add(mesh(cyl(.31, .31, 1, 12, 1), mat('#5d4037', { r: .7 }), V(0, 0, .31), [0, 0, Math.PI / 2]));
+    lid.add(mesh(box(.14, .2, .06), mat('#ffd54f', { m: .8, r: .2 }), V(0, -.05, .64)));
+    const scroll = mesh(cyl(.07, .07, .7, 10), mat('#f5deb3', { r: .9 }), V(0, .55, 0), [0, 0, Math.PI / 2]); scroll.visible = false; ch.add(scroll);
+    const glint = new THREE.PointLight('#ffd54f', 2, 3, 2); glint.position.set(0, 1, .3); ch.add(glint);
+    walls.push({ x0: 1.85, x1: 2.85, z0: -7.65, z1: -6.95, y0: y, y1: y + .7, furni: true });
+    seats.push({ pos: V(2.35, y + .3, -6.6), ry: Math.PI, kind: 'chest', id: 'chest', obj: ch, radius: 1.4 });
+    mapChest = { ch, lid, scroll, open: o.treasure.step > 2 };
+    if (mapChest.open){ lid.rotation.x = -1.8; glint.intensity = 0; }
+  }
+
   // ---------- אני ----------
   let avatar = buildAvatar(o.look, { ...o.worn, pet: undefined, bg: undefined }, items); avatar.scale.setScalar(S); add(avatar);
   let U = avatar.userData;
@@ -453,6 +468,7 @@ export function mountInterior(host, o){
     if (sit){ standUp(); return; }
     const s = nearSeat();
     if (!s){ if (vy === 0) vy = 5.2; o.onAct?.('jump'); return; }
+    if (s.kind === 'chest'){ o.onChest?.(ok => { if (ok && mapChest && !mapChest.open){ mapChest.open = true; mapChest.scroll.visible = true; mapChest.t0 = performance.now(); } }); return; }
     if (s.kind === 'tv'){
       // מסך זוהר מול הטלוויזיה, בצבעים מתחלפים
       let scr = s.obj.userData.screen;
@@ -523,6 +539,7 @@ export function mountInterior(host, o){
     mh.rotation.z = -t * .5; hh.rotation.z = -t * .04;
     // טלוויזיות דולקות מהבהבות בצבעים
     for (const [obj, on] of tvOn) if (on) obj.userData.screen.material.emissive.setHSL((t * .15) % 1, .85, .5);
+    if (mapChest?.t0){ const k = Math.min(1, (now - mapChest.t0) / 900); mapChest.lid.rotation.x = -1.8 * k; mapChest.scroll.position.y = .55 + k * .5; mapChest.scroll.rotation.y = t * 2; if (k >= 1 && now - mapChest.t0 > 2500){ mapChest.scroll.visible = false; mapChest.t0 = 0; } }
     stepBubbles(now); placeCam(dt);
     if (now - (loop.hud || 0) > 150){ loop.hud = now; o.onHud?.({ act: actionKind(), floor: Math.floor((a.y + .5) / FH) }); }
     renderer.render(scene, cam);
