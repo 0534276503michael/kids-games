@@ -562,7 +562,9 @@ export function mountCity(host, o){
   const TRAIL_T = 50, path = [V(pc.x, 0, pc.z + 6.5), V(pc.x, 0, pc.z + 8.5), V(-45, 0, pc.z + 8.5), V(-45, 0, wc.z), V(wc.x + 6.4, 0, wc.z)];
   const paws = []; { const segs = path.slice(1).map((q, i) => ({ a: path[i], b: q, l: path[i].distanceTo(q) })), tot = segs.reduce((s2, q) => s2 + q.l, 0), N = 9;
     for (let i = 1; i <= N; i++){ let d = i / N * tot; const sg = segs.find(q => (d -= q.l) <= 0) || segs[segs.length - 1]; const k = 1 + d / sg.l, pos = sg.a.clone().lerp(sg.b, Math.max(0, Math.min(1, k)));
-      const pw = buildPaw(); pw.position.set(pos.x, .06, pos.z); pw.rotation.y = Math.atan2(sg.b.x - sg.a.x, sg.b.z - sg.a.z); pw.visible = false; scene.add(pw); paws.push(pw); } }
+      const pw = buildPaw(); pw.position.set(pos.x, .06, pos.z); pw.visible = false; scene.add(pw); paws.push(pw); }
+    // כל עקבה פונה לעקבה הבאה (והאחרונה לדלת המחסן): זה הרמז לאן להמשיך
+    paws.forEach((pw, i) => { const nx = paws[i + 1]?.position || V(wc.x + 4.6, 0, wc.z); pw.rotation.y = Math.atan2(nx.x - pw.position.x, nx.z - pw.position.z); }); }
   let hStep = o.heist?.step || 0, hDone = !!o.heist?.done_at, trail = null;
   function setHeist(step, done){ hStep = step; hDone = !!done; plaza.userData.crown.visible = hDone; if (hStep !== 1) stopTrail(); }
   function startTrail(){ trail = { i: 0, t0: performance.now() }; paws.forEach((p2, i) => p2.visible = i < 2); }

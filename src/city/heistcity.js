@@ -62,7 +62,9 @@ export function buildSafe(){
 export function buildPaw(){
   const g = new THREE.Group(), m2 = new THREE.MeshBasicMaterial({ color: '#d500f9', transparent: true, opacity: .9 });
   const pad = new THREE.Mesh(new THREE.CircleGeometry(.32, 16), m2); pad.rotation.x = -Math.PI / 2; pad.scale.set(1, 1.2, 1); g.add(pad);
-  for (let i = 0; i < 4; i++){ const t = new THREE.Mesh(new THREE.CircleGeometry(.12, 10), m2); t.rotation.x = -Math.PI / 2; t.position.set(-.3 + i * .2, 0, -.42 - (i % 3 ? .08 : 0)); g.add(t); }
+  for (let i = 0; i < 4; i++){ const t = new THREE.Mesh(new THREE.CircleGeometry(.12, 10), m2); t.rotation.x = -Math.PI / 2; t.position.set(-.3 + i * .2, 0, .42 + (i % 3 ? .08 : 0)); g.add(t); }
+  // חץ קטן לפני האצבעות: לאן ממשיכים
+  const arr = new THREE.Mesh(new THREE.CircleGeometry(.26, 3), m2); arr.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); arr.position.set(0, .01, 1.05); g.add(arr);
   const ring = new THREE.Mesh(new THREE.RingGeometry(.7, .85, 28), new THREE.MeshBasicMaterial({ color: '#ea80fc', transparent: true, opacity: .6, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = .02; g.add(ring);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, 6, 14, 1, true), new THREE.MeshBasicMaterial({ color: '#ea80fc', transparent: true, opacity: .12, depthWrite: false, side: THREE.DoubleSide })); beam.position.y = 3; g.add(beam);
   g.traverse(m => { m.castShadow = false; });
