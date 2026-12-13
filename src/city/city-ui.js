@@ -72,6 +72,8 @@ export const CityUI = {
 
   get me(){ return Cloud.kid(this.kidId); },
   get touch(){ return window.matchMedia?.('(pointer: coarse)').matches; },
+  // מסך מגע (גם במחשב עם מסך מגע): מראים ג'ויסטיק וכפתורים
+  get joyOn(){ return !!(window.matchMedia?.('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0); },
 
   open(kidId, back, opts = {}){
     this.quest = this.quest?.kid === kidId ? this.quest : { kid: kidId, step: 0 };
@@ -89,10 +91,10 @@ export const CityUI = {
     if (this.inside){ $('ct-horn').hidden = true; $('ct-job').hidden = true; $('ct-arrow').hidden = true; }
     $('ct-coins').textContent = `🪙 ${k.coins || 0}`;
     if (this.inside){ $('ct-hint').textContent = this.touch ? 'העיגול: למעלה הולכים קדימה, לצדדים מסתובבים. הכפתור הצהוב: לשבת, לשכב, להדליק טלוויזיה או מנורה, לנגן, או לקפוץ. יוצאים מהדלת בלובי'
-      : 'חיצים: למעלה ולמטה הולכים, ימינה ושמאלה מסתובבים. רווח: לשבת, לשכב, להדליק טלוויזיה או מנורה, לנגן, או לקפוץ. F: מסך מלא. יוצאים מהדלת בלובי'; const on = this.touch; $('ct-joy').hidden = !on; $('ct-act').hidden = !on; return; }
+      : 'חיצים: למעלה ולמטה הולכים, ימינה ושמאלה מסתובבים. רווח: לשבת, לשכב, להדליק טלוויזיה או מנורה, לנגן, או לקפוץ. F: מסך מלא. יוצאים מהדלת בלובי'; const on = this.joyOn; $('ct-joy').hidden = !on; $('ct-act').hidden = !on; return; }
     $('ct-hint').textContent = this.touch ? 'הולכים עם העיגול. הכפתור הצהוב: 🚗 להיכנס לרכב, 🚶 לצאת, 🦘 לקפוץ. יש סולמות צהובים לגגות, וכל יום מסתתרים בעיר 12 כוכבים ⭐'
       : 'חיצים: הולכים ונוהגים. רווח: נכנסים לרכב או יוצאים, ובכל מקום אחר קופצים. H: צופר. Enter: לדבר. F: מסך מלא. יש סולמות צהובים לגגות, וכל יום מסתתרים בעיר 12 כוכבים ⭐';
-    const on = this.touch; $('ct-joy').hidden = !on; $('ct-act').hidden = !on;
+    const on = this.joyOn; $('ct-joy').hidden = !on; $('ct-act').hidden = !on;
   },
   async mount(){
     const tok = this.tok = {};

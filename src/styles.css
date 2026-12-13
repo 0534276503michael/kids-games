@@ -161,7 +161,7 @@ canvas{border-radius:10px;box-shadow:0 6px 0 #0006;touch-action:none;display:blo
 .sk-stage.full #sk-toast{position:absolute;top:10px;left:0;right:0;text-align:center;pointer-events:none;text-shadow:0 2px 4px #000;margin:0}
 .sk-stage.full .sk-pad{position:absolute;left:0;right:0;bottom:10px;padding:0 10px;opacity:.55}
 .sk-stage.full .sk-unfull{display:block;position:absolute;top:10px;right:10px;z-index:2;padding:8px 14px;background:#ffffff33;color:#fff;font-size:1.2em}
-@media (hover:hover) and (pointer:fine){.sk-stage.full .sk-pad{display:none}}
+@media not (any-pointer:coarse){.sk-stage.full .sk-pad{display:none}}
 body.sk-noscroll{overflow:hidden}
 
 /* באנרים */

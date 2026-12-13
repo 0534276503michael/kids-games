@@ -373,7 +373,9 @@ export const PlaceUI = {
 
   // ---------- ג'ויסטיק ומסך מלא ----------
   get touch(){ return window.matchMedia?.('(pointer: coarse)').matches; },
-  renderJoy(){ const on = this.touch && this.mode === 'play'; $('pl-joy').hidden = !on; $('pl-act').hidden = !on; $('pl-out').hidden = this.area === 'yard'; if (this.mode !== 'play') this.closeChat(); else if ($('pl-chat').hidden) $('pl-chatbtn').hidden = false; },
+  // מסך מגע (גם במחשב עם מסך מגע): מראים ג'ויסטיק וכפתורים
+  get joyOn(){ return !!(window.matchMedia?.('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0); },
+  renderJoy(){ const on = this.joyOn && this.mode === 'play'; $('pl-joy').hidden = !on; $('pl-act').hidden = !on; $('pl-out').hidden = this.area === 'yard'; if (this.mode !== 'play') this.closeChat(); else if ($('pl-chat').hidden) $('pl-chatbtn').hidden = false; },
   bindJoy(){
     const j = $('pl-joy'), knob = j.querySelector('.knob'); let id = null;
     const set = e => {
