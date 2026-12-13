@@ -54,7 +54,9 @@ export function mountWheel(host, o = {}){
   let ang = 0, vy = 0, on = null, won = false, face = 1, maxH = 0, tt = 0, wind = 0;
   avatar.position.set(-4, 0, 0); avatar.rotation.y = Math.PI / 2;
   const camPos = V(-2, 6, 16), look = V(0, 6, 0);
-  const place = () => cabs.forEach(c => { c.px = c.x; c.py = c.y; const a = ang + c.i / CABS * Math.PI * 2; c.x = Math.cos(a) * R; c.y = HUB + Math.sin(a) * R - 2.3; c.g.position.set(c.x, c.y, -.4); });
+  const place = () => cabs.forEach(c => { c.px = c.x; c.py = c.y; const a = ang + c.i / CABS * Math.PI * 2; c.x = Math.cos(a) * R; c.y = HUB + Math.sin(a) * R - 2.3; c.g.position.set(c.x, c.y, -.4);
+    // הקרונות מתנדנדים: ככל שהקרון גבוה יותר, הנדנוד חזק יותר
+    const A = .16 + .34 * Math.max(0, Math.min(1, c.y / TOP)); c.tilt = A * Math.sin(tt * 1.6 + c.i * 1.3); c.g.rotation.z = c.tilt; });
   place(); place();
   S.onStep((dt, t, now) => {
     tt += dt; const a = avatar.position;
@@ -68,13 +70,16 @@ export function mountWheel(host, o = {}){
       a.x = Math.max(-14, Math.min(14, a.x + (ix * RUN + (on ? 0 : wind)) * dt));
       if (input.jump() && (on || a.y <= .001)){ vy = JUMP; on = null; o.onJump?.(); }
       if (on && Math.abs(a.x - on.x) > on.w + .15) on = null;
-      if (on){ if (cabs.includes(on)){ a.x += on.x - on.px; } a.y = on.y; vy = 0; }
+      if (on){ if (cabs.includes(on)){ a.x += on.x - on.px;
+          // הרצפה נוטה: מחליקים לצד הנמוך (צריך ללכת נגד הכיוון כדי להישאר)
+          a.x -= Math.sin(on.tilt) * 5.2 * dt;
+          a.y = on.y + Math.tan(on.tilt) * (a.x - on.x); } else a.y = on.y; vy = 0; }
       else { const prevY = a.y; vy -= G * dt; a.y += vy * dt;
-        if (vy <= 0) for (const p of supports){ if (Math.abs(a.x - p.x) <= p.w + .15){ const py0 = cabs.includes(p) ? p.py : p.y; if (prevY >= Math.min(p.y, py0) - .08 && a.y <= p.y){ a.y = p.y; vy = 0; on = p; o.onLand?.(); break; } } }
+        if (vy <= 0) for (const p of supports){ if (Math.abs(a.x - p.x) <= p.w + .15){ const isC = cabs.includes(p), top = isC ? p.y + Math.tan(p.tilt) * (a.x - p.x) : p.y, py0 = isC ? p.py : p.y; if (prevY >= Math.min(top, py0) - .25 && a.y <= top){ a.y = top; vy = 0; on = p; o.onLand?.(); break; } } }
         if (!on && a.y <= 0){ if (prevY > 4) o.onFall?.(); a.y = 0; vy = 0; } }
       maxH = Math.max(maxH, a.y);
       // עטלפים: מופיעים כשכבר עולים, בגובה של הדמות
-      if (a.y > 3){ batT -= dt; if (batT <= 0){ batT = Math.max(1.4, 3 - a.y * .07) + Math.random(); bat(a.y + .75, Math.random() < .5 ? 1 : -1); } }
+      if (a.y > 3){ batT -= dt; if (batT <= 0){ batT = Math.max(.9, 2.4 - a.y * .08) + Math.random() * .8; bat(a.y + .75, Math.random() < .5 ? 1 : -1); } }
       for (let i = bats.length - 1; i >= 0; i--){ const b = bats[i]; b.g.position.x += b.dir * b.sp * dt; b.wl.rotation.z = Math.sin(tt * 20) * .6; b.wr.rotation.z = -b.wl.rotation.z;
         if (Math.abs(b.g.position.x - a.x) < .45 && Math.abs(b.g.position.y - (a.y + .75)) < .45){ on = null; vy = 2.5; a.x += b.dir * .6; o.onBat?.(); scene.remove(b.g); bats.splice(i, 1); continue; }
         if (Math.abs(b.g.position.x) > 17){ scene.remove(b.g); bats.splice(i, 1); } }
