@@ -21,13 +21,18 @@ export const CityUI = {
   get touch(){ return window.matchMedia?.('(pointer: coarse)').matches; },
 
   open(kidId, back, opts = {}){
-    this.kidId = kidId; this.back = back; this.spawn = null; this.startCar = opts.car || null; this.resumeJob = null; this.actK = null;
+    this.inside = false; this.kidId = kidId; this.back = back; this.spawn = null; this.startCar = opts.car || null; this.resumeJob = null; this.actK = null;
     if (window.__kgTestClient) window.__kgCity = this;
     show('s-city'); this.render(); this.mount();
   },
   render(){
     const k = this.me; if (!k) return;
+    // בתוך בניין: בלי מפה, כוכבים, צופר ודיבור; רואים באיזו קומה
+    ['ct-map', 'ct-stars', 'ct-chatbtn'].forEach(id => $(id).hidden = !!this.inside); $('ct-floor').hidden = !this.inside;
+    if (this.inside){ $('ct-horn').hidden = true; $('ct-job').hidden = true; $('ct-arrow').hidden = true; }
     $('ct-coins').textContent = `🪙 ${k.coins || 0}`;
+    if (this.inside){ $('ct-hint').textContent = this.touch ? 'העיגול: למעלה הולכים קדימה, לצדדים מסתובבים. הכפתור הצהוב: לשבת, לשכב, להדליק טלוויזיה או מנורה, לנגן, או לקפוץ. יוצאים מהדלת בלובי'
+      : 'חיצים: למעלה ולמטה הולכים, ימינה ושמאלה מסתובבים. רווח: לשבת, לשכב, להדליק טלוויזיה או מנורה, לנגן, או לקפוץ. יוצאים מהדלת בלובי'; const on = this.touch; $('ct-joy').hidden = !on; $('ct-act').hidden = !on; return; }
     $('ct-hint').textContent = this.touch ? 'הולכים עם העיגול. הכפתור הצהוב: 🚗 להיכנס לרכב, 🚶 לצאת, 🦘 לקפוץ. יש סולמות צהובים לגגות, וכל יום מסתתרים בעיר 12 כוכבים ⭐'
       : 'חיצים: הולכים ונוהגים. רווח: נכנסים לרכב או יוצאים, ובכל מקום אחר קופצים. H: צופר. Enter: לדבר. יש סולמות צהובים לגגות, וכל יום מסתתרים בעיר 12 כוכבים ⭐';
     const on = this.touch; $('ct-joy').hidden = !on; $('ct-act').hidden = !on;
@@ -42,7 +47,7 @@ export const CityUI = {
     this.scene = mountCity($('ct-stage'), {
       look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn, startCar: this.spawn ? null : this.startCar, familyColor: me.color,
       ownedCars: Cloud.items.filter(i => i.category === 'car' && Cloud.owns(me.id, i.id)).map(i => i.id),
-      onPlace: p => this.enter(p), onMsg: t => this.msg(t), onChat: () => this.openChat(),
+      onPlace: p => this.enter(p), onEnterApt: e => this.enterApt(e), onMsg: t => this.msg(t), onChat: () => this.openChat(),
       onJob: label => this.jobBar(label), onJobDone: kind => this.jobDone(kind), onHud: h => this.hud(h),
       onBump: () => beep(140, .08, 'square'), onHorn: () => { beep(440, .18, 'square'); setTimeout(() => beep(440, .18, 'square'), 220); },
       onJump: () => beep(620, .06), onPara: () => this.once('para', '☂️ המטרייה נפתחה! אפשר לרחף ולכוון'), onRoof: () => this.once('roof', '🏙️ על הגג! אפשר לקפוץ ולרחף למטה עם מטרייה'),
@@ -65,6 +70,28 @@ export const CityUI = {
   starsChip(){ const i = this.scene?.starsInfo(); $('ct-stars').textContent = i ? `⭐ ${i.got}/${i.total}` : ''; },
   once(k, t){ const key = 'kgCityTip_' + k; if (localStorage.getItem(key)) return; try{ localStorage.setItem(key, '1'); }catch(e){} this.msg(t); },
   msg(t){ const m = $('ct-msg'); m.textContent = t; m.classList.add('on'); clearTimeout(this.msgT); this.msgT = setTimeout(() => m.classList.remove('on'), 2800); },
+
+  // ---------- בתוך בניין מגורים ----------
+  async enterApt(e){
+    const me = this.me;
+    beep(700); this.spawn = { x: e.x, z: e.z + .6, ry: 0 }; this.resumeJob = this.scene?.jobState(); this.stopPresence(); this.closeChat(); this.toggleMap(false);
+    this.scene?.dispose(); this.scene = null; this.inside = true; this.render();
+    const tok = this.tok = {};
+    const { mountInterior } = await import('./interior.js'); if (tok !== this.tok) return;
+    this.scene = mountInterior($('ct-stage'), {
+      seed: e.seed, name: e.name, look: lookOf(me), worn: wornOf(me), items: Cloud.items,
+      onExit: () => { beep(600); this.inside = false; this.scene?.dispose(); this.scene = null; this.render(); this.mount(); },
+      onHud: h => this.insideHud(h), onNote: f => beep(f, .35, 'triangle'),
+      onAct: k => k === 'jump' ? beep(620, .06) : beep({ sit: 500, sleep: 300, tv: 900, lamp: 1000, play: 700, bathe: 400 }[k] || 600, .08)
+    });
+    if (window.__kgTestClient) window.__kgCityScene = this.scene;
+    this.once('inside', '🏢 נכנסת לבניין! למעלה/למטה הולכים, ימינה/שמאלה מסתובבים. המדרגות בצד ימין של הלובי');
+  },
+  insideHud(h){
+    const icons = { stand: '🧍', sit: '🪑', sleep: '🛏️', play: '🎮', bathe: '🛁', tv: '📺', lamp: '💡', jump: '🦘' };
+    if (h.act !== this.actK){ this.actK = h.act; $('ct-act').textContent = icons[h.act] || '✋'; }
+    $('ct-floor').textContent = h.floor ? `🏢 קומה ${h.floor}` : '🏢 לובי';
+  },
 
   // ---------- נכנסים לבניין ----------
   async enter(p){
@@ -92,6 +119,7 @@ export const CityUI = {
   },
   jobBar(label){ $('ct-job').hidden = !label; $('ct-job-t').textContent = label || ''; },
   hud(h){
+    if (this.inside) return;
     $('ct-horn').hidden = !this.scene?.inCar;
     // הכפתור מראה מה הוא יעשה: 🚗 להיכנס לרכב, 🚶 לצאת, 🦘 לקפוץ
     const k = this.scene?.actionKind();

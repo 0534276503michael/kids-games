@@ -30,10 +30,10 @@ export function mountCity(host, o){
 
   // ---------- העיר ----------
   scene.add(buildGround());
-  const solids = [], ladders = [], extras = [];   // בניינים ועצים {x,z,hw,hd,h}, סולמות לגגות, דברים על הגגות
+  const solids = [], ladders = [], extras = [], entrances = [];   // בניינים ועצים {x,z,hw,hd,h}, סולמות לגגות, דברים על הגגות
   const byBlock = new Map(PLACES.filter(p => p.bx !== undefined).map(p => [p.bx + ',' + p.bz, p]));
   for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++){
-    const b = buildBlock(bx, bz, byBlock.get(bx + ',' + bz)); scene.add(b.g); solids.push(...b.solids); ladders.push(...(b.ladders || [])); extras.push(...(b.extras || []));
+    const b = buildBlock(bx, bz, byBlock.get(bx + ',' + bz)); scene.add(b.g); solids.push(...b.solids); ladders.push(...(b.ladders || [])); extras.push(...(b.extras || [])); entrances.push(...(b.entrances || []));
   }
   const doors = PLACES.filter(p => p.door).map(p => ({ p, pos: doorOf(p), ring: null }));
   doors.forEach(d => { const m = marker(d.p.kind === 'home' ? '#ff8a65' : d.p.kind === 'game' ? '#ba68c8' : d.p.kind === 'job' ? '#4fc3f7' : '#81c784'); m.position.copy(d.pos); m.scale.setScalar(.8); scene.add(m); d.ring = m; });
@@ -428,8 +428,12 @@ export function mountCity(host, o){
   }
 
   // ---------- כניסה לבניינים ----------
+  let inApt = null;
   function checkDoors(){
-    const p = avatar.position; let now = null;
+    const p = avatar.position;
+    // דלת של בניין מגורים: הולכים אליה ונכנסים
+    if (!inCar){ const e = entrances.find(e => Math.hypot(p.x - e.x, p.z - e.z) < .85); if (e && e !== inApt){ inApt = e; o.onEnterApt?.(e); return; } if (!e) inApt = null; }
+    let now = null;
     for (const d of doors) if (Math.hypot(p.x - d.pos.x, p.z - d.pos.z) < (inCar ? 2.4 : 1.2)){ now = d; break; }
     if (now && now !== inRing){
       inRing = now;
@@ -566,6 +570,7 @@ export function mountCity(host, o){
 
   // מתחילים בתוך עיגול של דלת (הבית, או הבניין שממנו חזרנו)? לא נכנסים שוב עד שיוצאים ממנו
   inRing = doors.find(d => Math.hypot(sp.x - d.pos.x, sp.z - d.pos.z) < 2.4) || null;
+  inApt = entrances.find(e => Math.hypot(sp.x - e.x, sp.z - e.z) < 1.5) || null;
   // יצאו מהבית ברכב: מתחילים בתוכו, בחניה ליד הבית
   if (o.startCar){ const c = cars.find(x => x.owner === 'me' && x.type === o.startCar.type) || cars.find(x => x.owner === 'me'); if (c){ enterCar(c); target.set(c.x, 0, c.z); } }
 
@@ -611,6 +616,6 @@ export function mountCity(host, o){
     addOwnedCar,
     dispose(){ window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
     starsInfo(){ return { total: stars.length, got: stars.filter(st => !st.m.visible).length }; },
-    _debug: { solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
+    _debug: { entrances, solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
   };
 }

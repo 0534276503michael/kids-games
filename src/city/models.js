@@ -184,7 +184,18 @@ export function buildBlock(bx, bz, place){
     const hh = mesh(new THREE.RingGeometry(1.6, 1.85, 32), mat('#ffd54f')); hh.rotation.x = -Math.PI / 2; hh.position.set(rc.x, roofY + .03, rc.z); hh.castShadow = false; g.add(hh); }
   else if (pick < .75){ const pl = YARD.pool.build(); pl.scale.setScalar(1.3); pl.position.copy(rc); g.add(pl); }
   extras.push({ kind: 'roofstar', x: c.x - 2, z: c.z + st.z - 1, y: roofY });
-  return { g, solids, place: null, ladders, extras };
+  // כניסה לבניין: דלת עץ עם זכוכית, גגון, שטיח, מספר ומנורה. נכנסים פשוט בהליכה לדלת
+  const ex = -W / 2 + 1.7, door = new THREE.Group(); door.position.set(ex, 0, face); g.add(door);
+  door.add(mesh(box(1.5, 2.3, .12), mat('#5d4037', { r: .5 }), V(0, 1.15, .02)));
+  door.add(mesh(box(1.2, 2.1, .06), mat('#3e2723', { r: .6 }), V(0, 1.05, .07)));
+  [-.28, .28].forEach(x => door.add(mesh(box(.42, 1.1, .02), mat('#b3e5fc', { r: .1, m: .2 }), V(x, 1.35, .11))));
+  door.add(mesh(new THREE.SphereGeometry(.05, 8, 6), mat('#ffd54f', { m: .8, r: .2 }), V(.45, 1.05, .13)));
+  door.add(mesh(box(2, .12, .9), mat(st.col, { r: .5 }), V(0, 2.55, .45))); door.add(mesh(box(2.1, .05, .95), mat('#455a64'), V(0, 2.62, .45)));
+  door.add(mesh(box(1.4, .03, .8), mat('#6d4c41', { r: 1 }), V(0, .17, .55)));
+  door.add(mesh(box(.3, .3, .05), mat('#ffe082', { e: '#ffca28', ei: .7 }), V(1.05, 2.1, .08)));
+  const plate = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex('🏢', String(bx * 10 + bz + 1), '#ffffff') })); plate.scale.set(1.6, .47, 1); plate.position.set(0, 3.05, .2); door.add(plate);
+  const entrances = [{ x: c.x + ex, z: c.z + face + .75, seed: bx * 31 + bz * 7 + 3, name: `בניין ${bx * 10 + bz + 1}` }];
+  return { g, solids, place: null, ladders, extras, entrances };
 }
 
 // ---------------- רכבים ----------------
