@@ -362,6 +362,7 @@ export const Cloud = {
   async heistStep(k, to){ try{ const { data, error } = await this.sb.rpc('heist_step', { k: k.id, to_step: to }); return error ? { ok: false, error: msg(error) } : data; }catch(e){ return { ok: false, error: 'אין חיבור לאינטרנט' }; } },
   async heistClaim(k){
     try{ const { data, error } = await this.sb.rpc('heist_claim', { k: k.id }); if (error) return { error: msg(error) };
+      if (data?.gift){ (this.owned[k.id] = this.owned[k.id] || []).push(data.gift); }
       if (data?.coins !== undefined && data.coins !== null) k.coins = data.coins; this.saveCache(); return data; }catch(e){ return { error: 'אין חיבור לאינטרנט' }; }
   },
   // המשימה של בִּיפּ

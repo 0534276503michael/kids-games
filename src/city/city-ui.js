@@ -35,7 +35,7 @@ export function heistGoal(h){
 }
 function heistNotes(s, done){
   const n = [];
-  if (done) return [`${DANA}: "הכתר חזר למקום! אתם הבלשים הכי טובים בעיר 🏅"`];
+  if (done) return [`${DANA}: "הכתר חזר למקום! אתם הבלשים הכי טובים בעיר 🏅"`, `${DANA}: "בתיק של ראקי היה כרטיס ישן ללונה פארק הנטוש, בקצה המזרחי של העיר. אומרים שבלילות נדלקים שם אורות... 🎡 המצפן יראה לכם את הדרך."`];
   if (s >= 1) n.push(`${DANA}: "מישהו גנב את הכתר של העיר מהכיכר! הוא השאיר עקבות סגולות... אבל הן נעלמות מהר!"`);
   if (s >= 2) n.push('🐾 העקבות הובילו למחסן 7, בצד המערבי של העיר.');
   if (s >= 3) n.push('📝 הפתק בשולחן: "חה חה! לא תתפסו אותי! 🦝 — ראקי". הוא ברח על הגגות!');
@@ -283,7 +283,7 @@ export const CityUI = {
       s >= 3 && { icon: '🗺️', name: 'מפת המטמון', fn: () => this.showMap() },
       s >= 4 && { icon: '🔑', name: 'מפתחות הספינה' },
       found && { icon: '🏆', name: 'מטבע זהב מהאוצר' },
-      Cloud.owns(this.me?.id, 'compass') && { icon: '🧭', name: 'מצפן לספינה' },
+      Cloud.owns(this.me?.id, 'compass') && { icon: '🧭', name: 'מצפן' },
       ms >= 1 && !mDone && { icon: '📡', name: 'הגלאי של בִּיפּ' },
       ...(mDone ? [] : PART_LIST.filter(p => ms >= p[3]).map(p => ({ icon: p[0], name: p[1], digit: p[2] }))),
       mDone && { icon: '🛸', name: 'מזכרת מכוכב ציפציף' },
@@ -451,10 +451,18 @@ export const CityUI = {
     const r = await Cloud.heistClaim(this.me);
     if (r.error){ this.msg(r.error); return; }
     this.heist.done_at = this.heist.done_at || new Date().toISOString();
+    this.cTgL = undefined;
     this.scene?.setHeist?.(this.heist.step, this.heist.done_at); this.scene?.celebrate?.();
     fanfare(); setTimeout(fanfare, 700);
-    setTimeout(() => { this.render(); this.questChip(); if (r.paid > 0) flyCoins(r.paid);
-      this.msg(r.paid > 0 ? `🏅 ${DANA}: "אתה הבלש הכי טוב בעיר!" 🪙 +600 מטבעות!` : `${DANA}: "הכתר כבר במקום. תודה שוב! 🏅"`); }, 900);
+    setTimeout(async () => { this.render(); this.questChip(); if (r.paid > 0) flyCoins(r.paid);
+      this.msg(r.paid > 0 ? `🏅 ${DANA}: "אתה הבלש הכי טוב בעיר!" 🪙 +600 מטבעות!` : `${DANA}: "הכתר כבר במקום. תודה שוב! 🏅"`);
+      if (r.paid > 0){
+        await new Promise(res => setTimeout(res, 2600));
+        await ask({ title: DANA, text: (r.gift ? 'רגע, יש לי עוד משהו בשבילך: 🧭 מצפן של בלשים! הוא מראה את הדרך בים, וגם לכל מקום שהמשימה הבאה תדרוש. ' : 'ואת המצפן שלך תשמור קרוב: 🧭 הוא יראה לך את הדרך. ')
+          + 'ועוד משהו... בתיק של ראקי מצאנו כרטיס ישן ללונה פארק הנטוש, בקצה המזרחי של העיר. 🎡 אומרים שבלילות נדלקים שם אורות, ושומעים מוזיקה של קרוסלה... אבל הוא סגור כבר שנים! 👀', ok: '🧭 תודה!' });
+        if (r.gift){ beep(900, .06); setTimeout(() => beep(1300, .1), 120); this.msg('🧭 קיבלתם מצפן! הוא בתיק, והמחט מראה לאן ללכת'); }
+      }
+    }, 900);
   },
 
   // ---------- המשימה של בִּיפּ ----------
@@ -548,6 +556,7 @@ export const CityUI = {
     if (p.kind === 'dana') return this.dana();
     if (p.kind === 'warehouse') return this.warehouse();
     if (p.kind === 'safe') return this.safe();
+    if (p.kind === 'luna') return this.msg(this.heist?.done_at ? '🔒 השער נעול בשרשראות כבדות... אבל העקבות בבוץ חדשות. מישהו היה פה לא מזמן 👀 (בקרוב...)' : '🎡 שער ישן וחלוד. השלט אומר: לונה פארק. סגור.');
     if (p.kind === 'home'){
       if (await ask({ title: '🏠 לחזור הביתה?', text: this.scene?.inCar ? 'משאירים את הרכב בחניה וחוזרים לעולם שלך, לחצר.' : 'חוזרים לעולם שלך, לחצר.', ok: 'הביתה' })) this.leave();
       return;
@@ -579,11 +588,12 @@ export const CityUI = {
       if (k === 'heli') this.once('heli', this.touch ? '🚁 מסוק! לחצו על הכפתור כדי לעלות' : '🚁 מסוק! רווח כדי לעלות');
       if (k === 'car') this.once('car', this.touch ? '🚗 לחצו על הכפתור כדי להיכנס לרכב' : '🚗 רווח: להיכנס לרכב'); }
     this.detector(); this.trailHud();
+    if (this.scene?.setCompassTarget){ const tg = this.heist?.done_at ? { ...this.scene.lunaGate, label: '🎡 ???' } : null; if ((tg && tg.label) !== this.cTgL){ this.cTgL = tg && tg.label; this.scene.setCompassTarget(tg); } }
     if (this.scene?.chase) this.once('island-cam', this.joyOn ? '🏝️ באי המצלמה מאחוריכם: העיגול למעלה = קדימה, לצדדים = מסתובבים' : '🏝️ באי המצלמה מאחוריכם: למעלה = קדימה, ימינה ושמאלה = מסתובבים');
     let cp = h?.compass;
-    if (cp && !Cloud.owns(this.me?.id, 'compass')){ cp = false; h = null; this.once('compass-tip', '🧭 טיפ: בסוכנות הרכב אפשר לקנות מצפן שמראה את הדרך בים'); }
+    if (cp && !Cloud.owns(this.me?.id, 'compass')){ const ship = h.to === 'harbor' || h.to === 'island'; cp = false; h = null; if (ship) this.once('compass-tip', '🧭 טיפ: בסוכנות הרכב אפשר לקנות מצפן שמראה את הדרך בים'); }
     $('ct-compass').hidden = !cp;
-    if (cp){ $('ct-needle').style.transform = `rotate(${h.angle}rad)`; $('ct-cto').textContent = h.to === 'harbor' ? '⚓ הנמל' : '🏝️ האי'; $('ct-cdist').textContent = h.dist < 25 ? 'כמעט שם!' : `${h.dist} מ׳`; h = null; }
+    if (cp){ $('ct-needle').style.transform = `rotate(${h.angle}rad)`; $('ct-cto').textContent = h.to === 'harbor' ? '⚓ הנמל' : h.to === 'island' ? '🏝️ האי' : h.to; $('ct-cdist').textContent = h.dist < 25 ? 'כמעט שם!' : `${h.dist} מ׳`; h = null; }
     $('ct-arrow').hidden = !h;
     if (h){ $('ct-arrow').firstElementChild.style.transform = `rotate(${h.angle}rad)`; $('ct-dist').textContent = `${h.dist} מ׳`; }
   },
