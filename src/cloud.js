@@ -83,7 +83,8 @@ export const Cloud = {
 
   async signIn(){
     const redirectTo = location.origin + location.pathname;
-    const { error } = await this.sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
+    // select_account: גוגל תמיד שואל באיזה חשבון להתחבר (כדי שאפשר יהיה להחליף חשבון)
+    const { error } = await this.sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, queryParams: { prompt: 'select_account' } } });
     return error ? msg(error) : null;
   },
   async signOut(){
