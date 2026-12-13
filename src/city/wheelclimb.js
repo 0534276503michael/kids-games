@@ -49,8 +49,10 @@ export function mountWheel(host, o = {}){
     f.add(new THREE.Mesh(new THREE.CylinderGeometry(.16, .16, .55, 12), M('#ffeb3b', { emissive: '#ffd600', emissiveIntensity: 1 })));
     [-.3, .3].forEach(y => { const c = new THREE.Mesh(new THREE.CylinderGeometry(.19, .19, .08, 12), M('#9e9e9e', { metalness: .8 })); c.position.y = y; f.add(c); });
     const L = new THREE.PointLight('#ffd600', 4, 4, 2); f.add(L); f.userData.got = false; return f; });
-  let fuseN = 0, needMsg = 0;
-  const resetFuses = () => { fuseN = 0; fuses.forEach(f => { f.userData.got = false; f.visible = true; }); };
+  let fuseN = 0, needMsg = 0, airTop = 0; const gotOrder = [];   // airTop: הגובה הכי גבוה מאז שעזבנו קרקע/קרון
+  const resetFuses = () => { fuseN = 0; gotOrder.length = 0; fuses.forEach(f => { f.userData.got = false; f.visible = true; }); };
+  // עטלף: הנתיך האחרון שנאסף חוזר למקום שלו
+  const loseFuse = () => { const f = gotOrder.pop(); if (!f) return false; f.userData.got = false; f.visible = true; fuseN--; return true; };
   // עטלפים
   const bats = [];
   function bat(y, dir){ const g = new THREE.Group(); const bm = M('#212121'); g.add(new THREE.Mesh(new THREE.SphereGeometry(.22, 10, 8), bm));
@@ -83,16 +85,17 @@ export function mountWheel(host, o = {}){
           // הרצפה נוטה: מחליקים לצד הנמוך (צריך ללכת נגד הכיוון כדי להישאר)
           a.x -= Math.sin(on.tilt) * 5.2 * dt;
           a.y = on.y + Math.tan(on.tilt) * (a.x - on.x); } else a.y = on.y; vy = 0; }
-      else { const prevY = a.y; vy -= G * dt; a.y += vy * dt;
+      else { const prevY = a.y; vy -= G * dt; a.y += vy * dt; airTop = Math.max(airTop, a.y);
         if (vy <= 0) for (const p of supports){ if (Math.abs(a.x - p.x) <= p.w + .15){ const isC = cabs.includes(p), top = isC ? p.y + Math.tan(p.tilt) * (a.x - p.x) : p.y, py0 = isC ? p.py : p.y; if (prevY >= Math.min(top, py0) - .25 && a.y <= top){ a.y = top; vy = 0; on = p; o.onLand?.(); break; } } }
-        if (!on && a.y <= 0){ if (prevY > 4){ o.onFall?.(fuseN); resetFuses(); } a.y = 0; vy = 0; } }
+        if (on) airTop = 0;
+        if (!on && a.y <= 0){ if (airTop > .4){ if (fuseN || airTop > 4) o.onFall?.(fuseN); resetFuses(); } airTop = 0; a.y = 0; vy = 0; } }
       maxH = Math.max(maxH, a.y);
       // עטלפים: מופיעים כשכבר עולים, בגובה של הדמות
       if (a.y > 3){ batT -= dt; if (batT <= 0){ batT = Math.max(.9, 2.4 - a.y * .08) + Math.random() * .8; bat(a.y + .75, Math.random() < .5 ? 1 : -1); } }
       for (let i = bats.length - 1; i >= 0; i--){ const b = bats[i]; b.g.position.x += b.dir * b.sp * dt; b.wl.rotation.z = Math.sin(tt * 20) * .6; b.wr.rotation.z = -b.wl.rotation.z;
-        if (Math.abs(b.g.position.x - a.x) < .45 && Math.abs(b.g.position.y - (a.y + .75)) < .45){ on = null; vy = 2.5; a.x += b.dir * .6; o.onBat?.(); scene.remove(b.g); bats.splice(i, 1); continue; }
+        if (Math.abs(b.g.position.x - a.x) < .45 && Math.abs(b.g.position.y - (a.y + .75)) < .45){ on = null; vy = 2.5; a.x += b.dir * .6; o.onBat?.(loseFuse(), fuseN); scene.remove(b.g); bats.splice(i, 1); continue; }
         if (Math.abs(b.g.position.x) > 17){ scene.remove(b.g); bats.splice(i, 1); } }
-      fuses.forEach(f => { if (f.userData.got) return; f.rotation.y = tt * 3; if (Math.hypot(a.x - f.position.x, a.y + .6 - f.position.y) < .6){ f.userData.got = true; f.visible = false; fuseN++; o.onFuse?.(fuseN); } });
+      fuses.forEach(f => { if (f.userData.got) return; f.rotation.y = tt * 3; if (Math.hypot(a.x - f.position.x, a.y + .6 - f.position.y) < .6){ f.userData.got = true; f.visible = false; fuseN++; gotOrder.push(f); o.onFuse?.(fuseN); } });
       if (on === BOOTH){ if (fuseN >= 3){ won = true; booth.userData.lever.rotation.z = -.4; o.onWin?.(); } else if (performance.now() - needMsg > 3000){ needMsg = performance.now(); o.onNeedFuses?.(fuseN); } }
     }
     avatar.rotation.y += ((face > 0 ? Math.PI / 2 : -Math.PI / 2) - avatar.rotation.y) * Math.min(1, dt * 12);
