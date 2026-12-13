@@ -83,6 +83,7 @@ export function mountCity(host, o){
   // ספינת הפיראטים: עוגנת ליד רציף האצבע במפרץ. צריך את המפתחות מהמשימה
   const ship = (() => { const g = buildShip('pirate'); g.position.set(HARBOR_DOCK.boatX, 0, HARBOR_DOCK.boatZ); g.rotation.y = HARBOR_DOCK.boatRy; scene.add(g);
     const c = { g, type: 'pirate', color: '#000', x: HARBOR_DOCK.boatX, z: HARBOR_DOCK.boatZ, ry: HARBOR_DOCK.boatRy, speed: 0, kind: 'boat', T: g.userData.T }; cars.push(c); return c; })();
+  if (o.shipIsland){ ship.x = ISLAND_DOCK.boatX; ship.z = ISLAND_DOCK.boatZ; ship.ry = ISLAND_DOCK.boatRy; ship.g.position.set(ship.x, 0, ship.z); ship.g.rotation.y = ship.ry; }
   let questStep = o.quest?.step || 0;
   // המסוק: חונה על המנחת של הבניין הנמוך
   const heli = (() => { const g = buildHeli('#e53935'); g.position.set(homePad.x, homePad.y, homePad.z); g.rotation.y = .6; scene.add(g);
@@ -502,6 +503,7 @@ export function mountCity(host, o){
   const captain = buildAvatar(defaultLook({ id: 'captain-silver' }), {}, items); captain.scale.setScalar(S * 1.1); captain.position.set(-88.5, .2, -68.8); captain.rotation.y = Math.PI / 2; scene.add(captain);
   { const hat = new THREE.Group(); hat.add(mesh(new THREE.CylinderGeometry(.55, .6, .25, 3), mat('#212121'), V(0, 0, 0))); hat.add(mesh(new THREE.SphereGeometry(.12, 8, 6), mat('#fafafa'), V(0, .05, .35))); hat.position.y = 1.95; hat.rotation.y = Math.PI / 6; captain.add(hat);
     const parrot = new THREE.Group(); parrot.add(mesh(new THREE.SphereGeometry(.18, 10, 8), mat('#43a047'), V(0, 0, 0))); parrot.add(mesh(new THREE.SphereGeometry(.12, 10, 8), mat('#e53935'), V(0, .2, .05))); parrot.add(mesh(new THREE.ConeGeometry(.05, .12, 6), mat('#ffb300'), V(0, .2, .18), [Math.PI / 2, 0, 0])); parrot.position.set(.55, 1.55, 0); captain.add(parrot); captain.userData.parrot = parrot; }
+  const capKey = { root: captain, h: 2.1 };
   const spots = [{ kind: 'captain', x: -86.6, z: -68.8, r: 1.6 }, ...STATIONS.map(st => ({ kind: 'station', n: st.n, x: island.stations[st.n].front.x, z: island.stations[st.n].front.z, r: 1.3 })), { kind: 'dig', x: DIG.x, z: DIG.z, r: 1.4 }];
   let inSpot = null;
   const tallest = TALLEST;
@@ -710,7 +712,7 @@ export function mountCity(host, o){
       const f = .5 / H * 2 * Math.tan(cam.fov * Math.PI / 360) * (.4 + .6 * pop);
       b.s.scale.set(w * f, h * f, 1); b.s.material.opacity = fade; b.s.center.set(.5, 0);
       const car = kid === 'me' ? inCar : ot?.car;
-      b.s.position.set(who.position.x, car ? 2.4 : who.position.y + (kid === 'me' ? 1.75 : typeof kid === 'object' ? 1.6 : 2.3), who.position.z);
+      b.s.position.set(who.position.x, car ? 2.4 : who.position.y + (kid === 'me' ? 1.75 : typeof kid === 'object' ? (kid.h || 1.6) : 2.3), who.position.z);
     }
   }
   function getState(){
@@ -760,6 +762,9 @@ export function mountCity(host, o){
     othersPos(){ return [...others.values()].map(ot => ({ x: ot.root.position.x, z: ot.root.position.z, color: ot.color, name: ot.name })); },
     jobTarget(){ return job ? { x: job.ring.position.x, z: job.ring.position.z } : null; },
     get inCar(){ return !!inCar; }, pads: () => pads.map(p => ({ x: p.x, z: p.z })), heliAt: () => ({ x: heli.x, z: heli.z }), get tilt(){ return tilt; }, get height(){ return avatar.position.y; }, get job(){ return job; },
+    captainSay(text){ say(capKey, text); },
+    nearCaptain(){ return !inCar && Math.hypot(avatar.position.x - captain.position.x, avatar.position.z - captain.position.z) < 6; },
+    shipAtIsland(){ return Math.hypot(ship.x - ISLAND_DOCK.boatX, ship.z - ISLAND_DOCK.boatZ) < 25; },
     where(){ const p = inCar ? inCar.g.position : avatar.position; return { x: r2(p.x), z: r2(p.z), ry: r2(inCar ? inCar.ry : avatar.rotation.y) }; },
     setLook(lk, wn){
       look = lk; worn = wn;

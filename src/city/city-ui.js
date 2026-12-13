@@ -10,6 +10,7 @@ import { PLACES, NB, HALF, ROAD, BLOCK, roadAt, blockCenter } from './models.js'
 import { World } from '../world.js';
 import { isMuted } from '../core/fx.js';
 import { say as speak, hebrewVoice } from '../core/speech.js';
+import { flyCoins } from '../reward.js';
 
 const EMOJI_ONLY = /^[\p{Extended_Pictographic}‍️\s]{1,12}$/u;
 const CAT_NAMES = { hat: '🧢 כובעים', glasses: '🕶️ משקפיים', outfit: '👕 בגדים', back: '🎒 על הגב', shoes: '👟 נעליים', pet: '🐾 חיות', house: '🏠 בית', yard: '🌳 חצר', furni: '🛋️ רהיטים', car: '🚗 רכבים' };
@@ -51,17 +52,18 @@ function bagNotes(s, found){
   if (s >= 3) n.push('🗺️ על המפה כתוב: "המפתחות על הגג של הבניין הכי גבוה בעיר. אין שם סולם..."');
   if (s >= 3) n.push('🗺️ על המפה כתוב: "הספינה עוגנת במפרץ, בפינה הצפון-מערבית. מפליגים צפון-מערב עד האי."');
   if (s >= 5) n.push('🏝️ באי יש ארבע תחנות, ופותרים אותן לפי הסדר: 💀 ← 🪣 ← 🗿 ← ⚓');
-  if (s >= 9) n.push(found ? '🏆 מצאתי את המטמון של הקפטן!' : '❌ על המפה הופיע X. צריך לחפור שם!');
+  if (s >= 9) n.push(found ? '🏆 מצאתי את המטמון של הקפטן!' : '🪏 יש לי את האת של הקפטן! על המפה הופיע X. צריך לחפור שם!');
   return n;
 }
 export function questGoal(q){
   const s = q?.step || 0;
   if (s === 0) return '';
-  if (s === 1) return 'פתרו את החידה של הקפטן בנמל ⚓ (בצפון-מערב העיר)';
+  if (s === 1) return 'תגידו לקפטן בנמל את התשובה לחידה 💬⚓';
   if (s === 2) return 'המפה מחכה בבניין 43 🏢, בקומה העליונה, בסוף המסדרון ליד החלון';
   if (s === 3) return 'המפתחות לספינה: על הגג של הבניין הכי גבוה בעיר 🔑. אבל אין שם סולם... צריך להבין איך עולים לשם...';
   if (s === 4) return 'לכו לספינה השחורה במפרץ ⚓, והפליגו צפון-מערב לאי המטמון 🏝️';
-  if (s < 9) return `באי: פתרו את חידה ${s - 4} מתוך 4, ב${STATION_NAMES[s - 5]}`;
+  if (s === 8) return 'באי: היכנסו לספינה הטרופה ⚓ וטפסו עד האת';
+  if (s < 9) return `באי: פתרו את חידה ${s - 4} מתוך 3, ב${STATION_NAMES[s - 5]}`;
   return q.treasure_at ? '🏆 מצאתם את המטמון! אתם פיראטים אמיתיים' : 'חפרו במקום שמסומן ב-X באי ⛏️';
 }
 
@@ -100,7 +102,7 @@ export const CityUI = {
     const { mountCity } = await import('./city.js'); if (tok !== this.tok) return;
     const me = this.me;
     this.scene = mountCity($('ct-stage'), {
-      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn, startCar: this.spawn ? null : this.startCar, familyColor: me.color,
+      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn, startCar: this.spawn ? null : this.startCar, familyColor: me.color, shipIsland: !!this.shipIsland,
       ownedCars: Cloud.items.filter(i => i.category === 'car' && Cloud.owns(me.id, i.id)).map(i => i.id),
       onPlace: p => this.enter(p), onEnterApt: e => this.enterApt(e), onMsg: t => this.msg(t), onChat: () => this.openChat(),
       onJob: label => this.jobBar(label), onJobDone: kind => this.jobDone(kind), onHud: h => this.hud(h),
@@ -111,6 +113,7 @@ export const CityUI = {
     });
     this.startPresence();
     if (this.resumeJob){ this.scene.startJob(this.resumeJob.kind, this.resumeJob); this.resumeJob = null; }
+    this.shipIsland = false;
     if (window.__kgTestClient) window.__kgCityScene = this.scene;
     this.starsChip(); this.questChip();
   },
@@ -170,34 +173,52 @@ export const CityUI = {
     if (ans === null || ans === undefined || this.quest.step < to) return false;
     fanfare(); this.msg(R.ok); return true;
   },
-  async captain(){
-    const s = this.quest.step || 0;
+  // הקפטן מדבר בבועות, ורק אחרי שאומרים לו משהו (💬). את התשובה לחידה אומרים לו בבועה
+  captain(){
+    const now = Date.now(); if (now - (this.parrotT || 0) < 15000) return; this.parrotT = now;
+    this.scene?.captainSay?.('🦜 קראאא! אהוי! אהוי!'); beep(1300, .05, 'square'); setTimeout(() => beep(1600, .05, 'square'), 120);
+  },
+  capTalk(lines){
+    clearTimeout(this.capT); const seq = [...lines];
+    const next = () => { const t = seq.shift(); if (!t || !this.scene?.captainSay) return; this.scene.captainSay(t);
+      if (!isMuted() && hebrewVoice()) speak(t.replace(/\p{Extended_Pictographic}/gu, ''), .95);
+      this.capT = setTimeout(next, Math.min(9000, 3500 + t.length * 90) + 300); };
+    next();
+  },
+  async captainHear(text){
+    const s = this.quest.step || 0, R = RIDDLES[2];
     if (s === 0){
-      const ok = await ask({ title: '🏴‍☠️ הקפטן זקן-כסף', text: 'אהוי, מלח צעיר! לפני הרבה שנים קברתי אוצר של 1000 מטבעות באי רחוק, בים הצפון-מערבי. את מפת המטמון החבאתי באחד מבנייני העיר... אבל רק מי שפותר חידות יכול למצוא אותה. מוכנים להרפתקה?', ok: '🏴‍☠️ אני מוכן!' });
-      if (!ok) return;
-      await this.advance(1); return this.riddle(2);
+      await this.advance(1); this.capWrong = 0;
+      return this.capTalk(['🏴‍☠️ אהוי, מלח צעיר! אני הקפטן זקן-כסף.', 'לפני הרבה שנים קברתי אוצר של 1000 מטבעות באי רחוק, בים הצפון-מערבי! 💰', 'את מפת המטמון החבאתי באחד מבנייני העיר...', 'רק מי שפותר את החידה שלי יגלה איפה. 🤔', R.q, 'נו? תגיד לי את התשובה! 💬']);
     }
-    if (s === 1) return this.riddle(2);
-    const say = { 2: 'לכו לבניין 43! המפה בקומה העליונה, בסוף המסדרון ליד החלון. תסתכלו על המספרים מעל הדלתות של הבניינים.', 3: 'מצאתם את המפה? יופי! המפתחות של הספינה שלי... השארתי אותם על הגג של הבניין הכי גבוה בעיר. אבל אין שם סולם... תצטרכו להבין איך עולים לשם...', 4: 'יש לכם את המפתחות! הספינה השחורה שלי עוגנת ליד הרציף הצפוני. הפליגו צפון-מערב עד שתראו אי עם דקלים.' }[s]
-      || (s < 9 ? 'באי יש ארבע חידות, לפי הסדר. כל חידה פותחת את הבאה. בהצלחה, מלח!' : this.quest.treasure_at ? 'מצאת את האוצר שלי! אתה פיראט אמיתי 🏆' : 'פתרתם הכול! חפרו ב-X שעל המפה, באי!');
-    await ask({ title: '🏴‍☠️ הקפטן זקן-כסף', text: say, ok: 'אהוי! ⚓' });
+    if (s === 1){
+      if (!/\d/.test(text)) return this.capTalk(['🏴‍☠️ החידה שלי, מלח:', R.q, 'תגיד לי מספר! 💬']);
+      const r = await this.advance(2, text.replace(/[^\d]/g, ''));
+      if (r?.ok){ fanfare(); return this.capTalk(['🏴‍☠️ אהההוי! נכון מאוד! 🎉', 'המפה בבניין 43, בקומה העליונה, בסוף המסדרון ליד החלון.', 'מספר הבניין כתוב מעל הדלת שלו. 🏢']); }
+      this.capWrong = (this.capWrong || 0) + 1; beep(160, .25, 'square');
+      return this.capTalk(this.capWrong >= 2 ? ['🏴‍☠️ לא נכון, מלח...', R.hint] : ['🏴‍☠️ חה! לא נכון. נסה שוב! 🦜']);
+    }
+    const say = { 2: ['🏴‍☠️ לכו לבניין 43!', 'המפה בקומה העליונה, בסוף המסדרון ליד החלון.'], 3: ['🏴‍☠️ מצאתם את המפה? יופי!', 'את המפתחות של הספינה השארתי על הגג של הבניין הכי גבוה בעיר...', 'אבל אין שם סולם... תצטרכו להבין איך עולים לשם... 🤔'], 4: ['🏴‍☠️ יש לכם את המפתחות! 🔑', 'הספינה השחורה שלי עוגנת ליד הרציף הצפוני.', 'הפליגו צפון-מערב עד שתראו אי עם דקלים! 🏝️'] }[s]
+      || (s < 8 ? ['🏴‍☠️ באי יש חידות, לפי הסדר. כל חידה פותחת את הבאה.', 'בהצלחה, מלח! ⚓'] : s === 8 ? ['🏴‍☠️ הספינה הטרופה! היכנסו לתוכה...', 'האת שלי מחכה למעלה, על הסיפון. אבל זהירות מהקרשים הרקובים! 🪵'] : this.quest.treasure_at ? ['🏴‍☠️ מצאת את האוצר שלי!', 'אתה פיראט אמיתי! 🏆'] : ['🏴‍☠️ יש לכם את האת!', 'עכשיו חפרו ב-X שעל המפה, באי! ⛏️']);
+    this.capTalk(say);
   },
   async station(n){
     const s = this.quest.step || 0, to = 5 + n;
     if (s < 5){ this.msg('🗿 על האבן חרוטה חידה... אבל קודם צריך להגיע לאי עם מפת המטמון'); return; }
-    if (s >= to){ this.msg(`✅ החידה של ${STATION_NAMES[n - 1]} כבר נפתרה`); return; }
+    if (n === 4 && s === 8) return this.enterWreck();
+    if (s >= to){ this.msg(n === 4 ? '⚓ את האת כבר לקחתם מהספינה הטרופה 🪏' : `✅ החידה של ${STATION_NAMES[n - 1]} כבר נפתרה`); return; }
     if (s < to - 1){ this.msg(`🔒 קודם צריך לפתור את חידה ${s - 4}, ב${STATION_NAMES[s - 5]}`); return; }
     await this.riddle(to);
   },
   async dig(){
-    if ((this.quest.step || 0) < 9){ this.msg('⛏️ אין פה שום סימן... קודם צריך לפתור את כל החידות של המפה'); return; }
-    const ok = await ask({ title: '⛏️ לחפור כאן?', text: 'זה המקום שמסומן ב-X!', ok: '⛏️ לחפור!' }); if (!ok) return;
+    if ((this.quest.step || 0) < 9){ this.msg('⛏️ אין פה שום סימן... ואין לכם גם במה לחפור'); return; }
+    const ok = await ask({ title: '🪏 לחפור כאן?', text: 'זה המקום שמסומן ב-X! יש לכם את האת של הקפטן.', ok: '🪏 לחפור!' }); if (!ok) return;
     beep(300, .2, 'square'); setTimeout(() => beep(260, .2, 'square'), 300); setTimeout(() => beep(220, .2, 'square'), 600);
     const r = await Cloud.claimTreasure(this.me);
     if (r.error){ this.msg(r.error); return; }
     this.scene?.openChest?.(r.paid);
     setTimeout(() => {
-      if (r.paid > 0){ fanfare(); setTimeout(fanfare, 600); this.quest.treasure_at = new Date().toISOString(); this.render(); this.msg('🏆 מצאתם את המטמון של הקפטן! 🪙 +1000 מטבעות!'); }
+      if (r.paid > 0){ fanfare(); setTimeout(fanfare, 600); flyCoins(r.paid); this.quest.treasure_at = new Date().toISOString(); this.render(); this.msg('🏆 מצאתם את המטמון של הקפטן! 🪙 +1000 מטבעות!'); }
       else this.msg(`📦 התיבה ריקה... את המטמון כבר מצאתם${r.found_at ? ' ב-' + new Date(r.found_at).toLocaleDateString('he-IL') : ''}. 😉`);
     }, 1900);
   },
@@ -262,8 +283,29 @@ export const CityUI = {
     // שושנת רוחות והוראות
     x.font = '30px "Apple Color Emoji","Segoe UI Emoji",sans-serif'; x.fillText('🧭', W - 44, H - 40);
     x.font = 'bold 15px Rubik, Arial, sans-serif'; x.fillStyle = '#4e342e';
-    const lines = ['🔑 המפתחות: על הגג הכי גבוה (אין סולם...)', '⚓ הספינה: במפרץ, בפינה הצפון-מערבית', '🏝️ מפליגים צפון-מערב עד האי', '1→2→3→4: פותרים לפי הסדר, ואז X'];
+    const lines = ['🔑 המפתחות: על הגג הכי גבוה (אין סולם...)', '⚓ הספינה: במפרץ, בפינה הצפון-מערבית', '🏝️ מפליגים צפון-מערב עד האי', '1→2→3: חידות לפי הסדר. 4: נכנסים לספינה ⚓'];
     lines.forEach((l, i) => x.fillText(l, W / 2, H - 92 + i * 20));
+  },
+
+  // ---------- בתוך הספינה הטרופה: מטפסים על קרשים נופלים עד האת ----------
+  async enterWreck(){
+    const me = this.me;
+    beep(500); this.spawn = this.scene?.where(); if (this.spawn){ const dx = -190 - this.spawn.x, dz = -190 - this.spawn.z, d = Math.hypot(dx, dz) || 1; this.spawn.x += dx / d * 2.4; this.spawn.z += dz / d * 2.4; } this.shipIsland = this.scene?.shipAtIsland?.() ?? true; this.stopPresence(); this.closeChat(); this.toggleMap(false);
+    this.scene?.dispose(); this.scene = null; this.inside = true; this.render(); $('ct-floor').textContent = '⚓ 0%';
+    $('ct-hint').textContent = this.touch ? 'העיגול: ימינה ושמאלה הולכים, למעלה קופצים. הכפתור הצהוב: לקפוץ. יוצאים מהדלת למטה משמאל' : 'ימינה ושמאלה הולכים. רווח או למעלה: לקפוץ. יוצאים מהדלת למטה משמאל';
+    const tok = this.tok = {};
+    const { mountWreck } = await import('./wreck.js'); if (tok !== this.tok) return;
+    const back = () => { if (!this.inside) return; beep(600); this.inside = false; this.shipIsland = true; this.scene?.dispose(); this.scene = null; this.render(); this.mount(); };
+    this.scene = mountWreck($('ct-stage'), {
+      look: lookOf(me), worn: wornOf(me), items: Cloud.items,
+      onJump: () => beep(620, .06), onLand: () => beep(220, .04, 'triangle'), onCreak: () => { beep(140, .15, 'sawtooth'); }, onBreak: () => beep(90, .25, 'square'),
+      onFall: () => this.msg('💦 אופס! נפלתם... הקרשים חוזרים, נסו שוב!'),
+      onHud: h => { $('ct-floor').textContent = `⚓ ${Math.max(0, Math.min(100, h.h))}%`; },
+      onExit: back,
+      onShovel: async () => { const r = await this.advance(9); fanfare(); this.msg(r?.ok ? '🪏 מצאתם את האת של הקפטן! עכשיו לחפור ב-X!' : (r?.error || 'משהו השתבש')); setTimeout(back, 2600); }
+    });
+    if (window.__kgTestClient) window.__kgCityScene = this.scene;
+    this.msg(this.touch ? '⚓ בתוך הספינה! ימינה ושמאלה הולכים, הכפתור הצהוב קופץ. האת למעלה!' : '⚓ בתוך הספינה! ימינה ושמאלה הולכים, רווח או למעלה קופצים. האת למעלה!');
   },
 
   // ---------- המשימה של בִּיפּ ----------
@@ -330,7 +372,7 @@ export const CityUI = {
     this.mission.done_at = this.mission.done_at || new Date().toISOString();
     this.scene?.launchPod?.();
     [0, 400, 800, 1200, 1600].forEach((t, i) => setTimeout(() => beep(300 + i * 150, .15, 'sawtooth'), t));
-    setTimeout(() => { fanfare(); setTimeout(fanfare, 700); this.render(); this.questChip();
+    setTimeout(() => { fanfare(); setTimeout(fanfare, 700); this.render(); this.questChip(); if (r.paid > 0) flyCoins(r.paid);
       this.msg(r.paid > 0 ? '🚀 בִּיפּ חזר הביתה! "תודה, חבר!" 🪙 +500 מטבעות!' : '🚀 בִּיפּ כבר חזר הביתה... הוא שולח לכם שלום מהחלל 👋'); }, 2200);
     this.scene?.setMission?.(this.mission.step, this.mission.done_at);
   },
@@ -391,7 +433,7 @@ export const CityUI = {
   async jobDone(kind){
     const me = this.me, r = await Cloud.jobDone(me, kind);
     if (r.error){ this.msg(r.error); return; }
-    if (r.paid > 0){ fanfare(); this.msg(`🎉 כל הכבוד! 🪙 +${r.paid} מטבעות`); this.render(); }
+    if (r.paid > 0){ fanfare(); this.msg(`🎉 כל הכבוד! 🪙 +${r.paid} מטבעות`); this.render(); flyCoins(r.paid); }
     else this.msg(r.why === 'cap' ? '🎉 כל הכבוד! היום כבר הרווחתם את כל המטבעות מעבודות. מחר אפשר עוד' : '🎉 כל הכבוד! (קצת מהר מדי, הפעם בלי מטבעות)');
   },
 
@@ -517,6 +559,7 @@ export const CityUI = {
     const now = Date.now(); if (now - (this.mySay || 0) < 700) return; this.mySay = now;
     beep(700); this.scene.say('me', text); Cloud.city.send({ k: this.me.id, say: text });
     $('ct-chat-in').value = ''; this.closeChat();
+    if (!this.inside && this.scene?.nearCaptain?.()) setTimeout(() => this.captainHear(text), 900);
   },
 
   leave(){

@@ -491,3 +491,10 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
 .ct-det.hot{border-color:#ff1744;box-shadow:0 0 16px #ff1744aa;animation:pulse .4s ease-in-out infinite alternate}
 .ct-bagsec{margin:10px 0 4px;font-weight:800;color:#00838f}
 .ct-bagit .dg{margin-inline-start:auto;background:#263238;color:#00e5ff;border-radius:6px;padding:0 6px;font-family:monospace;font-size:1.1em}
+
+.coin-fly,.coin-star{position:fixed;left:0;top:0;margin:-14px 0 0 -14px;font-size:28px;line-height:1;z-index:9999;pointer-events:none;will-change:transform}
+.coin-star{font-size:18px;margin:-9px 0 0 -9px;color:#ffd54f;text-shadow:0 0 8px #fff59d}
+.coin-plus{position:fixed;transform:translate(-50%,-50%);z-index:9999;pointer-events:none;font-weight:900;font-size:2.2em;color:#ffd54f;text-shadow:0 3px 0 #b26a00,0 0 18px #fff59d;animation:coinplus 1.6s ease-out forwards}
+@keyframes coinplus{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}20%{opacity:1;transform:translate(-50%,-80%) scale(1.15)}70%{opacity:1;transform:translate(-50%,-120%) scale(1)}100%{opacity:0;transform:translate(-50%,-160%) scale(.9)}}
+.coin-pop{animation:coinpop .35s ease-out}
+@keyframes coinpop{0%{transform:scale(1)}40%{transform:scale(1.35);filter:drop-shadow(0 0 10px #ffd54f)}100%{transform:scale(1)}}
