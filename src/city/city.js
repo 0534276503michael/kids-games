@@ -143,6 +143,9 @@ export function mountCity(host, o){
   const cam = new THREE.PerspectiveCamera(45, W / H, .5, 520);
   const target = V(sp.x, 0, sp.z);
   let camH = 24, camD = 15, tilt = 0, wantTilt = 0, clearAt0 = 0, occT = 0;
+  // באי: מבט מאחורי הגב (כמו בתוך בניין), ושליטת "טנק". chaseK עובר בהדרגה בין המבטים
+  let chaseK = 0; const chasePos = V(), chaseLook = V(), _cp = V(), _cl = V();
+  const inChase = () => !inCar && Math.hypot(avatar.position.x - ISLAND.x, avatar.position.z - ISLAND.z) < ISLAND.r + 15;
   // tilt: 0 = המבט הרגיל באלכסון, 1 = כמעט ישר מלמעלה (כשבניין מסתיר). הכיוונים במסך לא משתנים אף פעם
   const camAt = tl => [camH * (1 - tl * .1), camD * (1 - tl) + .6 * tl];
   function placeCam(dt = 1){
@@ -154,7 +157,16 @@ export function mountCity(host, o){
     tilt += (wantTilt - tilt) * Math.min(1, dt * 2.2);
     const [ch, cd] = camAt(tilt);
     const narrow = W / H < 1 ? 1.15 : 1;
-    cam.position.set(target.x, target.y + ch * narrow, target.z + cd * narrow); cam.lookAt(target); cam.aspect = W / H; cam.updateProjectionMatrix();
+    cam.position.set(target.x, target.y + ch * narrow, target.z + cd * narrow);
+    chaseK += ((inChase() ? 1 : 0) - chaseK) * Math.min(1, dt * 2.2);
+    if (chaseK > .01){
+      const a = avatar.position, ry = avatar.rotation.y, back = W / H < 1 ? 6.4 : 5.2;
+      _cp.set(a.x - Math.sin(ry) * back, a.y + 2.7, a.z - Math.cos(ry) * back); _cl.set(a.x + Math.sin(ry) * 2.5, a.y + 1.1, a.z + Math.cos(ry) * 2.5);
+      if (chaseK < .05 || chasePos.lengthSq() === 0){ chasePos.copy(_cp); chaseLook.copy(_cl); }
+      chasePos.lerp(_cp, Math.min(1, dt * 4)); chaseLook.lerp(_cl, Math.min(1, dt * 5));
+      cam.position.lerp(chasePos, chaseK); _cl.copy(target).lerp(chaseLook, chaseK); cam.lookAt(_cl);
+    } else cam.lookAt(target);
+    cam.aspect = W / H; cam.updateProjectionMatrix();
     sun.position.set(target.x - 14, 30, target.z + 12); sun.target.position.copy(target);
   }
   placeCam();
@@ -182,6 +194,7 @@ export function mountCity(host, o){
   }
   function checkView(now){
     if (now - occT < 200) return; occT = now;
+    if (chaseK > .5){ wantTilt = 0; return; }
     // מוסתר? המצלמה עולה ומסתכלת יותר מלמעלה, עד שרואים. פנוי 2 שניות במבט הרגיל? חוזרת
     if (!hidden(0)){ if (!clearAt0) clearAt0 = now; if (wantTilt && now - clearAt0 > 2000) wantTilt = 0; return; }
     clearAt0 = 0;
@@ -215,6 +228,7 @@ export function mountCity(host, o){
 
   // רווח / ✋: נכנסים לרכב הקרוב או יוצאים ממנו
   function action(){
+    if (dig){ digStroke(); return; }
     if (frozen){ o.onSkip?.(); return; }
     if (inCar){ exitCar(); return; }
     const best = nearCar();
@@ -223,7 +237,7 @@ export function mountCity(host, o){
   }
   // מה יעשה ✋ / רווח עכשיו: לצאת מהרכב, להיכנס לרכב, או לקפוץ
   function nearCar(){ let best = null, bd = 2.6; for (const c of cars){ if (c.kind === 'npc' || c.taken || Math.abs((c.y || 0) - avatar.position.y) > .5 || climb || vy) continue; const d = Math.hypot(c.x - avatar.position.x, c.z - avatar.position.z) - (c.T.boat ? 3 : c.T.len / 2); if (d < bd){ bd = d; best = c; } } return best; }
-  function actionKind(){ return inCar ? (inCar.T.heli && inCar.y > (inCar.pad?.y ?? 0) + .2 ? 'land' : 'exit') : nearCar() ? (nearCar().T.heli ? 'heli' : 'car') : 'jump'; }
+  function actionKind(){ return dig ? 'dig' : inCar ? (inCar.T.heli && inCar.y > (inCar.pad?.y ?? 0) + .2 ? 'land' : 'exit') : nearCar() ? (nearCar().T.heli ? 'heli' : 'car') : 'jump'; }
   function enterCar(c){
     if (c.T.boat && questStep < 4){ msg('🔒 הספינה נעולה. צריך את המפתחות שלה 🔑'); o.onShipLocked?.(); return; }
     if (c.T.heli){ inCar = c; c.speed = 0; c.target = CRUISE; c.landing = null; avatar.visible = false; o.onHeli?.(); msg('🚁 ממריאים! אפשר לנחות רק במנחתי מסוקים (H) על הגגות. ✋ / רווח מעל מנחת כדי לנחות'); return; }
@@ -266,7 +280,7 @@ export function mountCity(host, o){
   let vy = 0, climb = null, para = false, onRoof = null;
   const grounded = () => !climb && vy === 0;
   function jump(){ if (!grounded()) return; vy = 7.2; o.onJump?.(); }
-  function walk(dt, t, v){
+  function walk(dt, t, v, face = true){
     if (climb) return;
     const mag = Math.min(1, Math.hypot(v.x, v.y)), dir = V(v.x, 0, -v.y).normalize(), step = (para ? 2.4 : 4.6) * mag * dt, y = avatar.position.y;
     // סולם: למטה, הולכים אל הקיר. למעלה, על הגג ליד הסולם, הולכים לכיוון הרחוב
@@ -278,7 +292,7 @@ export function mountCity(host, o){
     const free = (x, z) => (stuckNow ? !blocked(x, z, 0, y) : !blocked(x, z, .25, y)) && (y > .6 || !cars.some(c => c !== inCar && !c.T.heli && inCarBox(c, x, z, .15)));
     if (free(nx, avatar.position.z)) avatar.position.x = nx;
     if (free(avatar.position.x, nz)) avatar.position.z = nz;
-    const ang = Math.atan2(dir.x, dir.z); avatar.rotation.y += angDiff(ang, avatar.rotation.y) * Math.min(1, dt * 14);
+    if (face){ const ang = Math.atan2(dir.x, dir.z); avatar.rotation.y += angDiff(ang, avatar.rotation.y) * Math.min(1, dt * 14); }
     if (para || vy) return;
     U.legs.forEach((l, i) => l.rotation.x = Math.sin(t * 13 + i * Math.PI) * .75 * mag);
     U.arms.forEach((a, i) => { a.rotation.x = Math.sin(t * 13 + i * Math.PI) * .6 * mag; a.rotation.z = (i ? 1 : -1) * .3; });
@@ -575,6 +589,42 @@ export function mountCity(host, o){
     }
   }
   let chestAnim = null;
+  // ---------- חופרים באמת: לוחצים שוב ושוב, כל לחיצה = מכת את. אדמה עפה, הבור מעמיק ותלולית גדלה ----------
+  let dig = null; const DIG_N = 8;
+  const digShovel = (() => { const g = new THREE.Group(); g.add(mesh(new THREE.CylinderGeometry(.04, .04, 1.1, 8), mat('#8d6e63'), V(0, .55, 0))); g.add(mesh(new THREE.BoxGeometry(.28, .07, .05), mat('#8d6e63'), V(0, 1.1, 0))); g.add(mesh(new THREE.BoxGeometry(.36, .42, .04), mat('#b0bec5', { m: .8, r: .3 }), V(0, -.15, 0))); g.visible = false; scene.add(g); return g; })();
+  const hole = mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshStandardMaterial({ color: '#3e2723', roughness: 1 })); hole.rotation.x = -Math.PI / 2; hole.position.set(DIG.x, .03, DIG.z); hole.scale.setScalar(.01); hole.castShadow = false; hole.receiveShadow = true; scene.add(hole);
+  const mound = mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#795548', { r: 1 })); mound.position.set(DIG.x + 1.5, 0, DIG.z + .4); mound.scale.set(.01, .01, .01); scene.add(mound);
+  const clods = [];
+  function startDig(onDone){
+    if (dig) return; const a = avatar.position, ry = avatar.rotation.y;
+    // עומדים קצת לפני ה-X ומסתכלים עליו, כדי שהבור והתיבה יהיו מולנו
+    a.x = DIG.x - Math.sin(ry) * 1.5; a.z = DIG.z - Math.cos(ry) * 1.5; target.set(a.x, 0, a.z);
+    dig = { n: 0, stroke: 0, onDone }; digShovel.visible = true;
+  }
+  function digStroke(){
+    if (!dig || dig.n >= DIG_N) return;
+    if (dig.stroke > 0){ dig.queued = true; return; }
+    dig.stroke = .001; o.onDigStroke?.(dig.n + 1, DIG_N);
+  }
+  function stepDig(dt, now){
+    const a = avatar.position, ry = avatar.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry);
+    let k = 0;
+    if (dig.stroke > 0){ dig.stroke += dt / .55; k = Math.sin(Math.min(1, dig.stroke) * Math.PI);
+      if (dig.stroke >= .5 && !dig.flung){ dig.flung = true; dig.n++;
+        for (let i = 0; i < 7; i++){ const c = mesh(new THREE.DodecahedronGeometry(.09 + Math.random() * .08, 0), mat('#6d4c41', { r: 1 }), V(DIG.x + (Math.random() - .5) * .5, .2, DIG.z + (Math.random() - .5) * .5)); scene.add(c);
+          clods.push({ c, v: V(1.6 + Math.random() * 1.5, 3 + Math.random() * 2.5, (Math.random() - .5) * 1.8), t: 0 }); }
+        const d = dig.n / DIG_N; hole.scale.setScalar(.35 + d * .75); mound.scale.set(.25 + d * .7, .15 + d * .45, .25 + d * .6); }
+      if (dig.stroke >= 1){ dig.stroke = 0; dig.flung = false; if (dig.queued && dig.n < DIG_N){ dig.queued = false; digStroke(); } if (dig.n >= DIG_N){ const cb = dig.onDone; setTimeout(() => { digShovel.visible = false; }, 400); dig = null; cb?.(); return; } } }
+    // הידיים מחזיקות את האת: למעלה ולמטה עם כל מכה
+    U.arms.forEach((r, i) => { r.rotation.x = -1.1 + k * 1.6; r.rotation.z = (i ? 1 : -1) * .25; });
+    U.body.rotation && (U.body.rotation.x = k * .35);
+    digShovel.position.set(a.x + fx * (.55 + k * .25), a.y + .5 - k * .55, a.z + fz * (.55 + k * .25)); digShovel.rotation.set(-.6 + k * 1.3, ry, 0, 'YXZ');
+  }
+  function stepClods(dt){
+    for (let i = clods.length - 1; i >= 0; i--){ const d = clods[i]; d.t += dt; d.v.y -= 14 * dt; d.c.position.addScaledVector(d.v, dt); d.c.rotation.x += dt * 6;
+      if (d.c.position.y < .05 || d.t > 2){ scene.remove(d.c); d.c.geometry.dispose(); clods.splice(i, 1); } }
+  }
+
   function openChest(paid){ island.chest.visible = true; island.gold.visible = paid > 0; chestAnim = { t0: performance.now() }; }
   function stepQuest(t, now){
     harbor.userData.beam.rotation.y = t * .8;
@@ -746,14 +796,23 @@ export function mountCity(host, o){
     raf = requestAnimationFrame(loop);
     if (!host.isConnected || host.offsetParent === null) return;
     const dt = Math.min(.05, (now - last) / 1000), t = (now - t0) / 1000; last = now;
-    const mv = moveVec();
+    let mv = moveVec();
+    if (dig){ mv = { x: 0, y: 0 }; stepDig(dt, now); }
+    else if (inChase() && !climb){
+      // באי: למעלה/למטה הולכים קדימה/אחורה, ימינה/שמאלה מסתובבים
+      const turn = Math.abs(mv.x) > .25 ? mv.x : 0, f = Math.abs(mv.y) > .2 ? mv.y : 0;
+      avatar.rotation.y -= turn * 2.4 * dt;
+      if (f){ const ry = avatar.rotation.y, sp = f > 0 ? 1 : .55; walk(dt, t, { x: Math.sin(ry) * f * sp, y: -Math.cos(ry) * f * sp }, false); }
+      else if (turn){ U.legs.forEach((l, i) => l.rotation.x = Math.sin(t * 9 + i * Math.PI) * .3); }
+      mv = { x: 0, y: 0 };
+    }
     if (inCar?.T.heli) fly(dt, mv);
     else if (inCar) drive(dt, mv);
     else if (Math.hypot(mv.x, mv.y) > .08) walk(dt, t, mv);
     else if (climb || vy) {}
     else { U.legs.forEach(l => l.rotation.x *= .8); U.arms.forEach((a, i) => { a.rotation.x *= .8; a.rotation.z = (i ? 1 : -1) * (.32 + Math.sin(t * 2.2) * .03); }); U.body.position.y = Math.sin(t * 2.2) * .02; }
     if (t > blinkAt){ const k = (t - blinkAt) / .14; U.eyes.scale.y = k < 1 ? 1 - Math.sin(k * Math.PI) * .9 : 1; if (k >= 1) blinkAt = t + 2 + Math.random() * 3; }
-    stepQuest(t, now); stepMission(t, now, dt); stepVertical(dt, t); stepNpcs(dt); stepPeds(dt, t, now); stepStars(t); stepOthers(now, dt); stepBubbles(now); stepJob(t); if (avatar.position.y < .3) checkDoors();
+    stepQuest(t, now); stepClods(dt); stepMission(t, now, dt); stepVertical(dt, t); stepNpcs(dt); stepPeds(dt, t, now); stepStars(t); stepOthers(now, dt); stepBubbles(now); stepJob(t); if (avatar.position.y < .3) checkDoors();
     doors.forEach(d => d.ring.userData.ring.rotation.z = t * .6);
     // המצלמה הולכת אחרי הדמות, וברכב מסתכלת קצת קדימה
     const p = inCar ? inCar.g.position : avatar.position, look = inCar ? inCar.speed * .35 : 0;
@@ -774,6 +833,7 @@ export function mountCity(host, o){
     jobTarget(){ return job ? { x: job.ring.position.x, z: job.ring.position.z } : null; },
     get inCar(){ return !!inCar; }, pads: () => pads.map(p => ({ x: p.x, z: p.z })), heliAt: () => ({ x: heli.x, z: heli.z }), get tilt(){ return tilt; }, get height(){ return avatar.position.y; }, get job(){ return job; },
     captainSay(text){ say(capKey, text); },
+    startDig, get digging(){ return !!dig; }, get chase(){ return chaseK > .5; },
     freeze(on){ frozen = !!on; if (on) target.copy(avatar.position); },
     nearCaptain(){ return !inCar && Math.hypot(avatar.position.x - captain.position.x, avatar.position.z - captain.position.z) < 6; },
     shipAtIsland(){ return Math.hypot(ship.x - ISLAND_DOCK.boatX, ship.z - ISLAND_DOCK.boatZ) < 25; },

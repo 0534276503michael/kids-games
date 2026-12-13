@@ -108,6 +108,7 @@ export const CityUI = {
       ownedCars: Cloud.items.filter(i => i.category === 'car' && Cloud.owns(me.id, i.id)).map(i => i.id),
       onPlace: p => this.enter(p), onEnterApt: e => this.enterApt(e), onMsg: t => this.msg(t), onChat: () => this.openChat(),
       onJob: label => this.jobBar(label), onJobDone: kind => this.jobDone(kind), onHud: h => this.hud(h),
+      onDigStroke: (n, N) => { beep(180 + n * 25, .12, 'square'); setTimeout(() => beep(120, .08, 'triangle'), 120); this.msg(n < N ? `🪏 חופרים... ${n}/${N}` + (n === N - 2 ? ' עוד קצת!' : '') : '💥 בום! פגעתם במשהו קשה!'); },
       onBump: () => beep(140, .08, 'square'), onHorn: () => { beep(440, .18, 'square'); setTimeout(() => beep(440, .18, 'square'), 220); },
       onJump: () => beep(620, .06), onPara: () => this.once('para', '☂️ המטרייה נפתחה! אפשר לרחף ולכוון'), onRoof: () => this.once('roof', '🏙️ על הגג! אפשר לקפוץ ולרחף למטה עם מטרייה'),
       stars: { seed: this.today(), got: this.starsGot() }, onStar: id => this.star(id),
@@ -225,7 +226,9 @@ export const CityUI = {
   async dig(){
     if ((this.quest.step || 0) < 9){ this.msg('⛏️ אין פה שום סימן... ואין לכם גם במה לחפור'); return; }
     const ok = await ask({ title: '🪏 לחפור כאן?', text: 'זה המקום שמסומן ב-X! יש לכם את האת של הקפטן.', ok: '🪏 לחפור!' }); if (!ok) return;
-    beep(300, .2, 'square'); setTimeout(() => beep(260, .2, 'square'), 300); setTimeout(() => beep(220, .2, 'square'), 600);
+    this.msg(this.joyOn ? '🪏 לחצו על הכפתור הצהוב שוב ושוב כדי לחפור!' : '🪏 לחצו על רווח שוב ושוב כדי לחפור!');
+    await new Promise(res => this.scene?.startDig ? this.scene.startDig(res) : res());
+    beep(300, .2, 'square'); setTimeout(() => beep(200, .3, 'square'), 200);
     const r = await Cloud.claimTreasure(this.me);
     if (r.error){ this.msg(r.error); return; }
     this.scene?.openChest?.(r.paid);
@@ -437,10 +440,11 @@ export const CityUI = {
     $('ct-horn').hidden = !this.scene?.inCar;
     // הכפתור מראה מה הוא יעשה: 🚗 להיכנס לרכב, 🚶 לצאת, 🦘 לקפוץ
     const k = this.scene?.actionKind();
-    if (k && k !== this.actK){ this.actK = k; $('ct-act').textContent = { car: '🚗', heli: '🚁', land: '🛬', exit: '🚶', jump: '🦘' }[k]; $('ct-act').setAttribute('aria-label', { car: 'להיכנס לרכב', heli: 'לעלות למסוק', land: 'לנחות', exit: 'לצאת', jump: 'לקפוץ' }[k]);
+    if (k && k !== this.actK){ this.actK = k; $('ct-act').textContent = { car: '🚗', heli: '🚁', land: '🛬', exit: '🚶', jump: '🦘', dig: '🪏' }[k]; $('ct-act').setAttribute('aria-label', { car: 'להיכנס לרכב', heli: 'לעלות למסוק', land: 'לנחות', exit: 'לצאת', jump: 'לקפוץ' }[k]);
       if (k === 'heli') this.once('heli', this.touch ? '🚁 מסוק! לחצו על הכפתור כדי לעלות' : '🚁 מסוק! רווח כדי לעלות');
       if (k === 'car') this.once('car', this.touch ? '🚗 לחצו על הכפתור כדי להיכנס לרכב' : '🚗 רווח: להיכנס לרכב'); }
     this.detector();
+    if (this.scene?.chase) this.once('island-cam', this.joyOn ? '🏝️ באי המצלמה מאחוריכם: העיגול למעלה = קדימה, לצדדים = מסתובבים' : '🏝️ באי המצלמה מאחוריכם: למעלה = קדימה, ימינה ושמאלה = מסתובבים');
     let cp = h?.compass;
     if (cp && !Cloud.owns(this.me?.id, 'compass')){ cp = false; h = null; this.once('compass-tip', '🧭 טיפ: בסוכנות הרכב אפשר לקנות מצפן שמראה את הדרך בים'); }
     $('ct-compass').hidden = !cp;
