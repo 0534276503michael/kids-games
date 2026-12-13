@@ -90,7 +90,8 @@ export function mountWreck(host, o = {}){
   const onBlur = () => keys.clear(); window.addEventListener('blur', onBlur);
   let joyUp = false;
   // ימין במסך = x חיובי (המצלמה מסתכלת מקדימה)
-  const inputX = () => keys.size ? (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0) : (Math.abs(joy.x) > .2 ? joy.x : 0);
+  const uiBlocked = () => ['modal', 'ct-shop', 'ct-qbox', 'ct-tmap'].some(id => { const e = document.getElementById(id); return e && !e.hidden; });
+  const inputX = () => uiBlocked() ? (keys.clear(), joy.x = joy.y = 0, 0) : keys.size ? (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0) : (Math.abs(joy.x) > .2 ? joy.x : 0);
 
   // ---- מצלמה מהצד ----
   const camPos = V(-3, 4, 10), look = V(-3, 2, 0);

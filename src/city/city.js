@@ -202,8 +202,11 @@ export function mountCity(host, o){
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
   const onBlur = () => keys.clear(); window.addEventListener('blur', onBlur);
   let frozen = false;
+  // חלון פתוח (חידה, חנות, תיק, מפה): הדמות עוצרת, ומשחררים מקשים שנשארו לחוצים
+  const uiBlocked = () => ['modal', 'ct-shop', 'ct-qbox', 'ct-tmap'].some(id => { const e = document.getElementById(id); return e && !e.hidden; });
   function moveVec(){
     if (frozen) return { x: 0, y: 0 };
+    if (uiBlocked()){ keys.clear(); joy.x = joy.y = 0; return { x: 0, y: 0 }; }
     let x = joy.x, y = joy.y;
     if (keys.size){ x = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); const l = Math.hypot(x, y); if (l){ x /= l; y /= l; } }
     return { x, y };

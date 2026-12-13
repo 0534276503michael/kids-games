@@ -498,7 +498,9 @@ export function mountInterior(host, o){
   };
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
   const onBlur = () => keys.clear(); window.addEventListener('blur', onBlur);
+  const uiBlocked = () => ['modal', 'ct-shop', 'ct-qbox', 'ct-tmap'].some(id => { const e = document.getElementById(id); return e && !e.hidden; });
   function input(){
+    if (uiBlocked()){ keys.clear(); joy.x = joy.y = 0; return { turn: 0, fwd: 0 }; }
     if (keys.size) return { turn: (keys.has('l') ? 1 : 0) - (keys.has('r') ? 1 : 0), fwd: (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0) };
     return { turn: -joy.x * (Math.abs(joy.x) > .25 ? 1 : 0), fwd: joy.y * (Math.abs(joy.y) > .2 ? 1 : 0) };
   }
