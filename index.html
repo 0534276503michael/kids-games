@@ -86,7 +86,7 @@
   <div class="kids" id="home-kids"></div>
   <p id="home-empty" style="opacity:.8"></p>
   <div class="row">
-    <button id="btn-together">🎮 משחק משותף</button>
+    <button id="btn-together">🎮 משחקים</button>
     <button class="ghost" id="btn-parents">🔒 הורים</button>
     <button class="ghost" id="btn-env" hidden></button>
   </div>
@@ -224,13 +224,14 @@
 <!-- חנות -->
 <div class="screen" id="s-shop">
   <div class="spread">
-    <h2>🛒 החנות</h2>
+    <h2>👕 הארון שלי</h2>
     <button class="ghost" id="shop-back" data-back>חזרה</button>
   </div>
   <div id="shop-stage" class="stage stage-sm"></div>
-  <div class="row shop-top"><div class="coin" id="shop-coins" style="font-size:1.5em"></div><div id="shop-try"></div><button class="ghost xbtn" id="shop-build">🎨 לבנות את הדמות</button></div>
+  <div class="row shop-top"><div class="coin" id="shop-coins" style="font-size:1.5em"></div><div id="shop-try"></div></div>
   <div class="row" id="shop-tabs"></div>
   <p id="shop-note" style="opacity:.8;margin:0"></p>
+  <div id="shop-parts" class="bd-parts" hidden></div>
   <div class="items" id="shop-items"></div>
 </div>
 
@@ -284,6 +285,7 @@
 <div class="screen" id="s-place">
   <button class="ghost" id="pl-back" data-back>חזרה</button>
   <div class="spread pl-head"><h2 id="pl-title"></h2><div class="coin" id="pl-coins"></div></div>
+  <div class="row pl-nav" id="pl-nav" hidden><button id="pl-wardrobe">👕 הארון שלי</button><button id="pl-games">🎮 משחקים</button><button class="ghost" id="pl-me">👤 הדף שלי</button></div>
   <div class="row pl-areas" id="pl-areas"></div>
   <div class="pl-stagewrap">
     <div id="pl-stage" class="pl-stage"></div>
@@ -316,15 +318,6 @@
   </div>
 </div>
 
-<!-- בונים דמות -->
-<div class="screen" id="s-builder">
-  <div class="spread"><h2>🎨 בונים דמות</h2><button class="ghost" id="bd-back" data-back>חזרה</button></div>
-  <div id="bd-stage" class="stage stage-sm"></div>
-  <p style="opacity:.8;margin:0">גררו את הדמות כדי לסובב אותה, ולחצו עליה כדי שתנפנף 👋 · הכול כאן בחינם · <span id="bd-saved"></span></p>
-  <div id="bd-parts" class="bd-parts"></div>
-  <button id="bd-shop">🛒 לחנות: כובעים, משקפיים, בגדים ועוד</button>
-</div>
-
 <!-- היסטוריה -->
 <div class="screen" id="s-history">
   <div class="spread">
@@ -355,6 +348,7 @@
     <h1>🌍 עולם המשחקים</h1>
     <div class="party" id="party"></div>
   </div>
+  <button class="ghost" id="btn-world-add" hidden>➕ להוסיף ילד למשחק משותף</button>
   <div class="games world-games" id="games"></div>
   <div class="soon-row" id="games-soon"></div>
   <p id="world-note" style="opacity:.75"></p>

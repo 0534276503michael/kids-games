@@ -1,6 +1,6 @@
 // לובי העולם: מי משחק, כמה נקודות ומטבעות יש לכל אחד, ואילו משחקים אפשר לפתוח.
 // כאן גם נמצא ה"חוזה" בין העולם למשחקים (ctx). ראו docs/ARCHITECTURE.md
-import { $, show, el, setGameExit } from './core/ui.js';
+import { $, show, el, setGameExit, MAXP } from './core/ui.js';
 import { store } from './core/store.js';
 import { beep } from './core/fx.js';
 import { Cloud } from './cloud.js';
@@ -11,10 +11,11 @@ import { say, hebrewVoice } from './core/speech.js';
 
 export const World = {
   players: [], cloud: false, game: null, unmount: null,
-  onBack: null,
+  onBack: null, backLabel: null,
+  onAdd: null,          // "להוסיף ילד": מחזיר לבחירת ילדים עם מי שכבר משחק (נקבע ב-FamilyUI)
 
-  open(players, { cloud, onBack }){
-    this.returnTo = null; this.players = players; this.cloud = cloud; this.onBack = onBack;
+  open(players, { cloud, onBack, backLabel = null }){
+    this.returnTo = null; this.players = players; this.cloud = cloud; this.onBack = onBack; this.backLabel = backLabel;
     this.render(); show('s-world');
   },
   refresh(){ if ($('s-world').classList.contains('active')) this.render(); },
@@ -52,7 +53,11 @@ export const World = {
     const soon = group ? [] : GAMES.filter(g => g.soon);
     $('games-soon').replaceChildren(...(soon.length ? [el('span', {}, '🔜 בקרוב: '), ...soon.map(g => el('span', { class: 'soon-pill' }, `${g.icon} ${g.title}`))] : []));
     $('world-note').textContent = (group ? `🎮 משחק משותף של ${this.players.length} ילדים: מוצגים רק משחקים לכמה ילדים. ` : '') + (this.cloud ? 'כל 10 נקודות = מטבע 🪙 (עד 100 מטבעות ביום בכל משחק)' : 'במשחק בלי חשבון המטבעות לא נשמרים. התחברו עם Google כדי לצבור אותם.');
-    $('btn-world-back').textContent = this.cloud ? '👨‍👩‍👧 לאזור המשפחה' : '🚪 יציאה';
+    $('btn-world-back').textContent = this.backLabel || (this.cloud ? '🏠 מי משחק' : '🚪 יציאה');
+    // משחק משותף: במכשיר המשפחתי אפשר לצרף עוד אחים
+    const canAdd = this.cloud && !Cloud.isKidDevice && this.onAdd && this.players.length < MAXP && Cloud.kids.length > this.players.length;
+    $('btn-world-add').hidden = !canAdd;
+    $('btn-world-add').onclick = () => { beep(600); this.onAdd(this.players.map(p => p.id)); };
     $('btn-world-back').onclick = () => { beep(500); this.onBack?.(); };
   },
 

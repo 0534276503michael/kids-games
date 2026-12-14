@@ -17,6 +17,7 @@ const SHOP = [['house', '🏠 בית'], ['yard', '🌳 חצר'], ['furni', '🛋
 
 export const PlaceUI = {
   kidId: null, visitor: null, area: 'yard', mode: 'play', layout: null, scene: null, saveT: null, shopCat: 'yard', back: null,
+  nav: null,            // כפתורי העולם שלי: { wardrobe, games, me } (נקבע ב-FamilyUI)
 
   // owner = של מי העולם, visitor = מי מבקר (null = הבעלים עצמו)
   async open(ownerId, visitorId = null, back = null, fromKid = null, hub = false){
@@ -64,11 +65,13 @@ export const PlaceUI = {
     const k = this.owner; if (!k) return;
     if (this.hub){
       $('pl-title').textContent = '🌉 כפר הביקורים'; $('pl-coins').textContent = ''; $('pl-areas').replaceChildren();
-      ['pl-modes', 'pl-shopbtn', 'pl-visit', 'pl-tools', 'pl-store', 'pl-shop'].forEach(id => { if ($(id)) $(id).hidden = true; });
+      ['pl-nav', 'pl-modes', 'pl-shopbtn', 'pl-visit', 'pl-tools', 'pl-store', 'pl-shop'].forEach(id => { if ($(id)) $(id).hidden = true; });
       if (!this.scene && !this.holdMount) this.mount();
       return;
     }
     $('pl-store').hidden = false;
+    // בעולם שלי: 👕 הארון, 🎮 משחקים, 👤 הדף שלי
+    $('pl-nav').hidden = !(this.own && this.nav);
     $('pl-title').textContent = this.own ? `🏡 העולם של ${k.name}` : `👋 ביקור אצל ${k.name}` + (this.foreign ? ` (משפחת ${Cloud.familyName(k.family_id)})` : '');
     $('pl-coins').textContent = this.own ? `🪙 ${k.coins || 0}` : '';
     // לשוניות: חצר וחדרים
@@ -419,6 +422,11 @@ export const PlaceUI = {
     $('pl-del').onclick = () => { beep(500); this.scene?.remove(); };
     $('pl-shopbtn').onclick = () => { beep(600); this.shopOpen = !this.shopOpen; this.shopCat = this.area === 'yard' ? (this.owned().has('house') ? 'yard' : 'house') : 'furni'; this.renderShop(); if (this.shopOpen) $('pl-shop').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     $('pl-visit').onclick = () => { beep(600); this.setCode(); };
+    // יוצאים מהעולם לארון, למשחקים או לדף שלי (ומשם חוזרים לחצר)
+    const leaveTo = key => () => { beep(600); this.exitFull?.(); this.closeChat?.(); this.scene?.dispose(); this.scene = null; this.stopPresence(); this.nav?.[key]?.(); };
+    $('pl-wardrobe').onclick = leaveTo('wardrobe');
+    $('pl-games').onclick = leaveTo('games');
+    $('pl-me').onclick = leaveTo('me');
     $('pl-back').onclick = () => {
       beep(500); this.exitFull?.();
       if (this.area !== 'yard'){ this.go('yard'); return; }       // מחדר: חוזרים לחצר

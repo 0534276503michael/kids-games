@@ -14,7 +14,10 @@ import { taskCard, taskGames } from './tasks.js';
 
 const MODE_LABEL = { build: '🔨 בנה מבוך', solve: '🏃 פתר מבוך שבנו לו', ready: '🗺️ מבוך מוכן', bonus: '⚡ בונוס מהירות', play: '🎮 שיחק', adjust: '✏️ עריכת הורים' };
 const COIN_LABEL = { purchase: '🛒 קנה', parent: '✏️ עריכת מטבעות', daily: '🎁 מתנה יומית' };
-const CATS = [['hat', '🎩 כובעים'], ['glasses', '👓 משקפיים'], ['outfit', '👕 בגדים'], ['back', '🎒 על הגב'], ['shoes', '👟 נעליים'], ['pet', '🐾 חיות'], ['bg', '🖼️ רקעים']];
+// הארון: הדמות (בחינם), מה שלובשים, ומה שקונים לעולם (נשמר במחסן או בחניה)
+const CATS = [['look', '🎨 הדמות שלי'], ['hat', '🎩 כובעים'], ['glasses', '👓 משקפיים'], ['outfit', '👕 בגדים'], ['back', '🎒 על הגב'], ['shoes', '👟 נעליים'], ['pet', '🐾 חיות'], ['bg', '🖼️ רקעים'],
+  ['house', '🏠 בית'], ['yard', '🌳 חצר'], ['furni', '🛋️ רהיטים'], ['car', '🚗 רכבים']];
+const WEAR = ['hat', 'glasses', 'outfit', 'back', 'shoes', 'pet', 'bg'];
 const GNAME = { maze: '🧩 מבוכים', reading: '📖 קריאה', skyroads: '🚀 כבישי החלל', memory: '🃏 זיכרון' };
 const isPin = v => /^[0-9]{4,8}$/.test(v);
 // מה מצב הזמן, במילים
@@ -35,7 +38,7 @@ export const FamilyUI = {
 
   // ---------- כניסה ----------
   ready(fresh){
-    if (Cloud.isKidDevice) return this.showKid(Cloud.member.kid_id);
+    if (Cloud.isKidDevice) return this.openWorld(Cloud.member.kid_id);
     if (!Cloud.member.has_parent_pin){ this.showParent(); this.firstPin(); return; }
     if (fresh) this.showParent(); else this.showHome();
   },
@@ -44,7 +47,6 @@ export const FamilyUI = {
     else if (this.current === 'parent') this.renderParent();
     else if (this.current === 'kid') this.renderKid();
     else if (this.current === 'shop') this.renderShop();
-    else if (this.current === 'builder') this.renderBuilder();
     else if (this.current === 'place') PlaceUI.render();
     else if (this.current === 'pkid') this.renderPKid(false);
     World.refresh();
@@ -67,7 +69,7 @@ export const FamilyUI = {
     if (Cloud.isAdmin){ const test = isTestEnv(); env.textContent = test ? '🏠 לאתר הראשי' : '🧪 לגרסת הבדיקה'; env.onclick = () => { beep(600); location.href = test ? PROD_URL : TEST_URL; }; }
     const box = $('home-kids'); box.innerHTML = '';
     const tog = this.together;
-    $('home-sub').textContent = tog ? 'מי משחק ביחד? כל ילד לוחץ על התמונה שלו ומקליד את הסיסמה שלו, ואז "לעולם"' : 'מי משחק? לחצו על התמונה שלכם';
+    $('home-sub').textContent = tog ? 'מי משחק? בוחרים ילד אחד או כמה (כל ילד עם הסיסמה שלו), ואז "למשחקים"' : 'מי משחק? לחצו על התמונה שלכם';
     Cloud.kids.forEach(k => {
       const sel = tog && tog.has(k.id);
       const t = el('button', { class: 'kidtile' + (sel ? ' sel' : '') + (tog && !sel ? ' dim' : '') },
@@ -78,7 +80,7 @@ export const FamilyUI = {
       box.appendChild(t);
     });
     $('home-empty').textContent = Cloud.kids.length ? '' : 'עוד אין ילדים. ההורים מוסיפים ילדים באזור ההורים 🔒';
-    $('btn-together').textContent = tog ? (tog.size ? `🌍 לעולם (${tog.size})` : 'ביטול') : '🎮 משחק משותף';
+    $('btn-together').textContent = tog ? (tog.size ? `🎮 למשחקים (${tog.size})` : 'ביטול') : '🎮 משחקים';
   },
   async toggleTogether(k){
     if (this.together.has(k.id)){ this.together.delete(k.id); beep(500); return this.renderHome(); }
@@ -95,13 +97,15 @@ export const FamilyUI = {
     if (!this.together) return;
     this.together.add(k.id); beep(800); this.renderHome();
   },
+  // מהעולם או מהמשחקים: "להוסיף ילד" פותח את הבחירה עם מי שכבר משחק
+  addPlayers(ids){ this.current = 'home'; this.together = new Set(ids); this.renderHome(); show('s-home'); },
   togetherBtn(){
     beep(600);
     if (!this.together){ this.together = new Set(); return this.renderHome(); }
     if (!this.together.size){ this.together = null; return this.renderHome(); }
     const players = Cloud.kids.filter(k => this.together.has(k.id)).map(k => ({ id: k.id, name: k.name, color: k.color, score: 0 }));
     this.together = null; this.current = 'world';
-    World.open(players, { cloud: true, onBack: () => this.showHome() });
+    World.open(players, { cloud: true, onBack: () => this.showHome(), backLabel: '🏠 מי משחק' });
   },
   async enterKid(k){
     beep(600);
@@ -110,7 +114,35 @@ export const FamilyUI = {
         validate: v => Cloud.checkKidPassword(k, v) });
       if (ok === null) return;
     }
-    this.showKid(k.id);
+    this.openWorld(k.id);
+  },
+
+  // ---------- העולם: הבית של הילד ----------
+  // אחרי הסיסמה נכנסים ישר לחצר. משם: 👕 הארון, 🎮 משחקים, 👤 הדף שלי
+  async openWorld(id){
+    const k = Cloud.kid(id); if (!k) return;
+    this.kidId = id;
+    // ההגבלה של ההורים חלה גם על שוטטות בעולם
+    const stop = await PlayTime.blocked([id]);
+    if (stop) return showTimeout(k, stop.status, () => this.outOfWorld(id));
+    this.current = 'place';
+    PlayTime.enterWorld(id, (kid, st) => { PlaceUI.shutdown(); showTimeout(kid, st, () => this.outOfWorld(id)); });
+    PlaceUI.nav = {
+      wardrobe: () => { PlayTime.leaveWorld(); this.showShop('look'); },
+      games: () => { PlayTime.leaveWorld(); this.openGames(id); },
+      me: () => { PlayTime.leaveWorld(); this.showKid(id); }
+    };
+    PlaceUI.open(id, null, () => { PlayTime.leaveWorld(); this.outOfWorld(id); });
+  },
+  // יציאה מהעולם: במכשיר המשפחתי חוזרים לבחירת ילד, במכשיר של ילד לדף שלו
+  outOfWorld(id){ if (Cloud.isKidDevice) this.showKid(id); else this.showHome(); },
+  // המשחקים של ילד אחד; משם אפשר להוסיף אחים למשחק משותף
+  async openGames(id){
+    const k = Cloud.kid(id); if (!k) return;
+    const stop = await PlayTime.blocked([k.id]);
+    if (stop) return showTimeout(k, stop.status, () => this.outOfWorld(id));
+    this.current = 'world';
+    World.open([{ id: k.id, name: k.name, color: k.color, score: 0 }], { cloud: true, onBack: () => this.openWorld(id), backLabel: '🌍 חזרה לעולם' });
   },
   async toParent(){
     beep(500);
@@ -132,25 +164,12 @@ export const FamilyUI = {
       el('span', { class: 'stat' + (dy.daily_done ? ' ok' : '') }, dy.daily_done ? '🎯 אתגר היום הושלם! +5 🪙' : `🎯 אתגר היום: לשחק ב-2 משחקים שונים (${Math.min(dy.games_today, 2)}/2) · +5 🪙`)] : []));
     $('kid-name').textContent = k.name; $('kid-name').style.color = k.color;
     $('kid-stats').replaceChildren(el('span', { class: 'stat' }, `⭐ ${k.total} נקודות`), el('span', { class: 'stat coin' }, `🪙 ${k.coins || 0} מטבעות`));
-    const card = (icon, title, desc, fn) => el('button', { class: 'game', onclick: () => { beep(700); fn(); } },
+    const card = (icon, title, desc, fn, cls = '') => el('button', { class: 'game' + cls, onclick: () => { beep(700); fn(); } },
       el('div', { class: 'gi' }, icon), el('div', { class: 'gt' }, title), el('div', { class: 'gd' }, desc));
     $('kid-menu').replaceChildren(
-      card('🌍', 'לשחק', 'כל המשחקים בעולם. כל 10 נקודות = מטבע.', async () => {
-        const stop = await PlayTime.blocked([k.id]);
-        if (stop) return showTimeout(k, stop.status, () => this.showKid(k.id));
-        this.current = 'world';
-        World.open([{ id: k.id, name: k.name, color: k.color, score: 0 }], { cloud: true, onBack: () => this.showKid(k.id) });
-      }),
-      card('🏡', 'העולם שלי', 'בית, חצר, מתקנים ורהיטים. בונים, מסדרים ומשחקים!', async () => {
-        // ההגבלה של ההורים חלה גם על שוטטות בעולם
-        const stop = await PlayTime.blocked([k.id]);
-        if (stop) return showTimeout(k, stop.status, () => this.showKid(k.id));
-        this.current = 'place';
-        PlayTime.enterWorld(k.id, (kid, st) => { PlaceUI.shutdown(); showTimeout(kid, st, () => this.showKid(k.id)); });
-        PlaceUI.open(k.id, null, () => { PlayTime.leaveWorld(); this.showKid(k.id); });
-      }),
-      card('🎨', 'בונים דמות', 'צבע עור, שיער, עיניים ובגדים. בחינם!', () => this.showBuilder()),
-      card('🛒', 'החנות', 'כובעים, משקפיים, בגדים, כנפיים וחיות לדמות שלך.', () => this.showShop('hat')),
+      card('🌍', 'לעולם', 'החצר, הבית, הכפר והעיר.', () => this.openWorld(k.id), ' main'),
+      card('👕', 'הארון שלי', 'הדמות, בגדים, חיות ודברים לעולם.', () => this.showShop('look')),
+      card('🎮', 'משחקים', 'כל המשחקים, גם ביחד עם אחים. כל 10 נקודות = מטבע.', () => this.openGames(k.id)),
       card('📜', 'מה עשיתי', 'כל המשחקים, הנקודות והקניות שלך.', () => this.history(k.id, () => this.showKid(k.id))));
     // משימות מההורים: קודם הפתוחות
     const tasks = Cloud.tasksOf(k.id).slice().sort((a, b) => a.done - b.done);
@@ -158,10 +177,8 @@ export const FamilyUI = {
     // כמה זמן משחק נשאר
     $('kid-time').textContent = '';
     if (Cloud.hasLimits(k.id)) Cloud.playStatus(k.id).then(st => { if (st && this.kidId === k.id) $('kid-time').textContent = timeText(st, true); });
-    // מכשיר של ילד: זה המסך הראשי, אין "חזרה", יש התנתקות למטה
-    const kb = $('kid-back');
-    if (Cloud.isKidDevice) kb.removeAttribute('data-back'); else kb.setAttribute('data-back', '');
-    kb.onclick = () => { beep(500); this.showHome(); };
+    // "חזרה" מהדף שלי = חזרה לעולם. במכשיר של ילד יש כאן גם התנתקות
+    $('kid-back').onclick = () => { beep(500); this.openWorld(k.id); };
     $('kid-logout').hidden = !Cloud.isKidDevice;
     $('kid-logout').onclick = async () => {
       beep(500);
@@ -173,45 +190,64 @@ export const FamilyUI = {
 
   // ---------- חנות ----------
   shopTab: 'hat', tryOn: null,
-  showShop(tab){ this.shopTab = tab || this.shopTab; this.tryOn = null; this.current = 'shop'; this.renderShop(); show('s-shop'); },
+  showShop(tab){
+    const k = Cloud.kid(this.kidId); if (!k) return;
+    this.shopTab = tab || this.shopTab; this.tryOn = null; this.draft = lookOf(k); this.shopMsg = ''; this.current = 'shop'; this.renderShop(); show('s-shop');
+  },
   renderShop(){
     const k = Cloud.kid(this.kidId); if (!k) return;
+    if (this.shopTab === 'look') return this.renderBuilder();
+    $('shop-parts').hidden = true; $('shop-items').hidden = false;
     // מדידה: הדמות בתלת-ממד לובשת את הפריט לפני שקונים
     const t = this.tryOn && Cloud.items.find(i => i.id === this.tryOn);
     const worn = { ...wornOf(k) }; if (t) worn[t.category] = t.id;
     // פריט על הגב: מסובבים את הדמות כדי שיראו אותו
     avatarStage($('shop-stage'), k, Cloud.items, { look: lookOf(k), worn }, t ? (t.category === 'back' ? Math.PI * .8 : 0) : null);
     $('shop-try').replaceChildren(t ? el('span', { class: 'try-tag' }, `👀 מודדים: ${t.name}`) : '');
-    $('shop-coins').textContent = `🪙 ${k.coins || 0}`;
-    $('shop-tabs').replaceChildren(...CATS.map(([c, label]) => el('button', { class: 'opt tab' + (c === this.shopTab ? ' sel' : ''),
-      onclick: () => { beep(600); this.shopTab = c; this.tryOn = null; this.renderShop(); } }, label)));
+    this.shopHead(k);
     const box = $('shop-items'); box.innerHTML = '';
-    $('shop-note').textContent = 'לחצו על פריט כדי למדוד אותו על הדמות';
-    Cloud.items.filter(i => i.category === this.shopTab && (i.active !== false || Cloud.owns(k.id, i.id))).forEach(i => {
-      const mine = Cloud.owns(k.id, i.id), on = k.avatar?.[i.category] === i.id;
+    const wear = WEAR.includes(this.shopTab);
+    $('shop-note').textContent = this.shopMsg || (wear ? 'לחצו על פריט כדי למדוד אותו על הדמות' : this.shopTab === 'car' ? 'רכב שקונים מחכה בחניה ליד הבית' : 'מה שקונים מחכה במחסן בעולם שלך (🛠️ לסדר)');
+    const o = new Set(Cloud.items.filter(i => Cloud.owns(k.id, i.id)).map(i => i.id));
+    Cloud.items.filter(i => i.category === this.shopTab && (i.active !== false || o.has(i.id))).forEach(i => {
+      const mine = o.has(i.id), on = wear && k.avatar?.[i.category] === i.id;
+      const need = !mine && i.requires && !o.has(i.requires) ? Cloud.items.find(x => x.id === i.requires) : null;
       let btn;
-      if (on) btn = el('button', { class: 'ghost', onclick: e => { e.stopPropagation(); this.equip(k, i.category, null); } }, '✔️ לבוש · להוריד');
+      if (!wear){
+        btn = mine ? el('div', { class: 'pl-own' }, i.category === 'car' ? '✔️ בחניה' : '✔️ שלי')
+          : need ? el('div', { class: 'miss' }, `צריך קודם: ${need.icon} ${need.name}`)
+          : el('button', { disabled: (k.coins || 0) < i.price ? 'disabled' : null, onclick: e => { e.stopPropagation(); this.buy(k, i); } }, `🪙 ${i.price}`);
+      }
+      else if (on) btn = el('button', { class: 'ghost', onclick: e => { e.stopPropagation(); this.equip(k, i.category, null); } }, '✔️ לבוש · להוריד');
       else if (mine) btn = el('button', { onclick: e => { e.stopPropagation(); this.equip(k, i.category, i.id); } }, 'ללבוש');
       else btn = el('button', { disabled: (k.coins || 0) < i.price ? 'disabled' : null, onclick: e => { e.stopPropagation(); this.buy(k, i); } }, `🪙 ${i.price}`);
-      const missing = !mine && (k.coins || 0) < i.price ? i.price - (k.coins || 0) : 0;
-      box.appendChild(el('div', { class: 'item' + (on ? ' on' : '') + (this.tryOn === i.id ? ' trying' : ''),
-          onclick: () => { if (on) return; beep(650); this.tryOn = this.tryOn === i.id ? null : i.id; this.renderShop(); } },
+      const missing = !mine && !need && (k.coins || 0) < i.price ? i.price - (k.coins || 0) : 0;
+      box.appendChild(el('div', { class: 'item' + (on || (!wear && mine) ? ' on' : '') + (this.tryOn === i.id ? ' trying' : ''),
+          onclick: () => { if (on || !wear) return; beep(650); this.tryOn = this.tryOn === i.id ? null : i.id; this.renderShop(); } },
         el('div', { class: 'ii', style: i.style ? { background: i.style } : {} }, i.icon),
         el('div', { class: 'in' }, i.name), btn,
         missing ? el('div', { class: 'miss' }, `חסרים לך ${missing} 🪙`) : null));
     });
   },
 
-  // ---------- בונים דמות (בחינם) ----------
-  draft: null, saveT: null,
-  showBuilder(){
-    const k = Cloud.kid(this.kidId); if (!k) return;
-    this.draft = lookOf(k); this.current = 'builder'; this.renderBuilder(); show('s-builder');
+  // כותרת הארון: מטבעות ולשוניות
+  shopHead(k){
+    $('shop-coins').textContent = `🪙 ${k.coins || 0}`;
+    $('shop-tabs').replaceChildren(...CATS.map(([c, label]) => el('button', { class: 'opt tab' + (c === this.shopTab ? ' sel' : ''),
+      onclick: () => { beep(600); this.shopTab = c; this.tryOn = null; this.shopMsg = ''; this.renderShop(); } }, label)));
   },
+
+  // ---------- הדמות שלי (בחינם): לשונית ראשונה בארון ----------
+  draft: null, saveT: null,
   renderBuilder(){
-    const k = Cloud.kid(this.kidId); if (!k || !this.draft) return;
-    avatarStage($('bd-stage'), k, Cloud.items, { look: this.draft, worn: wornOf(k) });
-    $('bd-parts').replaceChildren(...BUILDER.map(([key, title, kind, opts]) => el('div', { class: 'bd-part' },
+    const k = Cloud.kid(this.kidId); if (!k) return;
+    this.draft ||= lookOf(k);
+    avatarStage($('shop-stage'), k, Cloud.items, { look: this.draft, worn: wornOf(k) });
+    $('shop-try').replaceChildren();
+    this.shopHead(k);
+    $('shop-items').hidden = true; $('shop-parts').hidden = false;
+    $('shop-note').textContent = this.shopMsg || 'גררו את הדמות כדי לסובב אותה, ולחצו עליה כדי שתנפנף 👋 · הכול כאן בחינם';
+    $('shop-parts').replaceChildren(...BUILDER.map(([key, title, kind, opts]) => el('div', { class: 'bd-part' },
       el('div', { class: 'bd-title' }, title),
       el('div', { class: 'bd-opts' }, ...(kind === 'color'
         ? opts.map(c => el('button', { class: 'cdot' + (this.draft[key] === c ? ' sel' : ''), style: { background: c }, 'aria-label': title, onclick: () => this.pick(key, c) }))
@@ -220,11 +256,12 @@ export const FamilyUI = {
   pick(key, v){
     beep(650); this.draft = { ...this.draft, [key]: v }; this.renderBuilder();
     // שומרים לבד, רגע אחרי הבחירה האחרונה
-    clearTimeout(this.saveT); $('bd-saved').textContent = '…';
+    clearTimeout(this.saveT); this.shopMsg = '…'; $('shop-note').textContent = '…';
     const k = Cloud.kid(this.kidId), look = this.draft;
     this.saveT = setTimeout(async () => {
       const err = await Cloud.setLook(k, look);
-      $('bd-saved').textContent = err ? '⚠️ לא נשמר: ' + err : '✔️ נשמר';
+      this.shopMsg = err ? '⚠️ לא נשמר: ' + err : '✔️ נשמר';
+      if (this.current === 'shop' && this.shopTab === 'look') $('shop-note').textContent = this.shopMsg;
     }, 700);
   },
   async buy(k, item){
@@ -234,7 +271,8 @@ export const FamilyUI = {
     const err = await Cloud.buy(k, item);
     if (err){ await ask({ title: 'הקנייה לא הצליחה', text: err }); return; }
     fanfare();
-    await Cloud.equip(k, item.category, item.id);
+    if (WEAR.includes(item.category)) await Cloud.equip(k, item.category, item.id);
+    else this.shopMsg = item.category === 'car' ? `🚗 ה${item.name} מחכה לך בחניה ליד הבית!` : item.category === 'house' ? `${item.icon} ${item.name} מוכן! תראו בעולם` : `📦 ${item.icon} ${item.name} מחכה במחסן בעולם שלך (🛠️ לסדר)`;
     this.renderShop();
   },
   async equip(k, cat, id){
@@ -542,11 +580,10 @@ export const FamilyUI = {
     $('lim-save').onclick = () => this.saveLimits();
     $('lim-gift').onclick = () => this.giftTime();
     $('btn-dev').onclick = () => { beep(600); this.current = 'dev'; DevUI.open(() => this.showParent()); };
-    $('shop-back').onclick = () => { beep(500); this.showKid(this.kidId); };
-    $('bd-back').onclick = () => { beep(500); this.showKid(this.kidId); };
+    // מהארון חוזרים לעולם
+    $('shop-back').onclick = () => { beep(500); this.openWorld(this.kidId); };
+    World.onAdd = ids => this.addPlayers(ids);
     PlaceUI.bind(); CityUI.bind();
-    $('bd-shop').onclick = () => { beep(600); this.showShop('hat'); };
-    $('shop-build').onclick = () => { beep(600); this.showBuilder(); };
     $('btn-logout').onclick = async () => {
       const ok = await ask({ title: 'להתנתק?', text: `מחוברים עכשיו עם ${Cloud.user?.email || 'חשבון Google'}.\n\nכל הנתונים שמורים. אחרי ההתנתקות לוחצים "התחברות עם Google" ובוחרים חשבון אחר (או את אותו חשבון).`, ok: '🔄 התנתקות' });
       if (ok){ await Cloud.signOut(); show('s-login'); }

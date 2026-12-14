@@ -530,3 +530,10 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
 
 .acct-email{opacity:.8;font-size:.9rem;margin:6px 0 2px;direction:ltr}
 .ct-job:not([hidden]) ~ .ct-hwy{top:150px}
+
+/* ניווט: כפתורי העולם שלי, הדף שלי, הארון */
+.pl-nav{width:100%;justify-content:center;gap:8px}
+.pl-nav[hidden],#shop-parts[hidden],#shop-items[hidden],#btn-world-add[hidden]{display:none}
+.pl-nav button{padding:8px 14px;font-size:1em}
+#kid-menu .game.main{grid-column:1/-1;background:linear-gradient(135deg,#2e7d32,#1565c0)}
+#kid-menu .game.main .gi{font-size:4em}
