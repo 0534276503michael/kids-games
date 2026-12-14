@@ -369,6 +369,8 @@ export const PlaceUI = {
       };
     }
   },
+  // נגמר זמן המשחק: סוגרים את העולם (וגם את העיר, אם היינו שם)
+  shutdown(){ CityUI.shutdown?.(); this.exitFull?.(); this.scene?.dispose(); this.scene = null; this.stopPresence(); },
   stopPresence(){ clearInterval(this.presT); clearInterval(this.resT); this.presT = null; if (this.me) Cloud.live.send({ k: this.me.id, gone: true }); },
 
   // ---------- ג'ויסטיק ומסך מלא ----------

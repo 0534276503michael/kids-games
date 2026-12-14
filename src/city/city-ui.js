@@ -943,6 +943,12 @@ export const CityUI = {
     if (!this.inside && this.scene?.nearCaptain?.()) setTimeout(() => this.captainHear(text), 900);
   },
 
+  shutdown(){
+    if (!this.scene && !this.inside && !this.oldScene) return;
+    this.closeShop(); this.closeChat(); this.toggleMap(false); this.exitFull?.(); this.stopPresence();
+    this.inside = false; this.oldScene?.dispose(); this.oldCanvas?.remove(); this.oldScene = this.oldCanvas = null;
+    this.scene?.dispose(); this.scene = null;
+  },
   leave(){
     beep(500); this.closeShop(); this.closeChat(); this.toggleMap(false); this.exitFull?.();
     this.stopPresence(); this.scene?.dispose(); this.scene = null;

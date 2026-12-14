@@ -141,7 +141,14 @@ export const FamilyUI = {
         this.current = 'world';
         World.open([{ id: k.id, name: k.name, color: k.color, score: 0 }], { cloud: true, onBack: () => this.showKid(k.id) });
       }),
-      card('🏡', 'העולם שלי', 'בית, חצר, מתקנים ורהיטים. בונים, מסדרים ומשחקים!', () => { this.current = 'place'; PlaceUI.open(k.id, null, () => this.showKid(k.id)); }),
+      card('🏡', 'העולם שלי', 'בית, חצר, מתקנים ורהיטים. בונים, מסדרים ומשחקים!', async () => {
+        // ההגבלה של ההורים חלה גם על שוטטות בעולם
+        const stop = await PlayTime.blocked([k.id]);
+        if (stop) return showTimeout(k, stop.status, () => this.showKid(k.id));
+        this.current = 'place';
+        PlayTime.enterWorld(k.id, (kid, st) => { PlaceUI.shutdown(); showTimeout(kid, st, () => this.showKid(k.id)); });
+        PlaceUI.open(k.id, null, () => { PlayTime.leaveWorld(); this.showKid(k.id); });
+      }),
       card('🎨', 'בונים דמות', 'צבע עור, שיער, עיניים ובגדים. בחינם!', () => this.showBuilder()),
       card('🛒', 'החנות', 'כובעים, משקפיים, בגדים, כנפיים וחיות לדמות שלך.', () => this.showShop('hat')),
       card('📜', 'מה עשיתי', 'כל המשחקים, הנקודות והקניות שלך.', () => this.history(k.id, () => this.showKid(k.id))));

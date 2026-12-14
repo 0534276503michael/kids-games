@@ -9,7 +9,12 @@ const tfmt = new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digi
 export const fmtLeft = s => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} שעות` : m === 1 ? 'דקה' : m ? `${m} דקות` : `${s} שניות`; };
 
 export const PlayTime = {
-  ids: [], timer: null, last: 0, warned: {}, onBlock: null,
+  ids: [], timer: null, last: 0, warned: {}, onBlock: null, mode: null,
+  bg: null,   // שוטטות בעולם (חצר, כפר, עיר, בניינים): נספרת ברקע, ומשחק שנפתח מתוך העולם "מחליף" אותה עד שנגמר
+
+  // נכנסים לעולם: הזמן נספר כמו במשחק, ואם נגמר הזמן onBlock סוגר את העולם
+  enterWorld(id, onBlock){ this.bg = { ids: [id], onBlock }; if (!this.timer) this.start([id], null, 'world'); },
+  leaveWorld(){ const was = this.bg; this.bg = null; if (was && this.mode === 'world') this.stop(); },
 
   // מי מהילדים חסום עכשיו (הראשון), או null
   async blocked(ids){
@@ -19,11 +24,11 @@ export const PlayTime = {
     }
     return null;
   },
-  start(ids, onBlock){
-    this.stop(false);
+  start(ids, onBlock, mode = 'game'){
+    this.stop(true, true);   // הזמן של מה שרץ קודם (למשל שוטטות בעולם) נספר עד הרגע הזה
     this.ids = ids;   // זמן נספר לכל ילד (לסיכום השבועי), וחוסמים רק מי שיש לו הגבלה
     if (!this.ids.length) return;
-    this.onBlock = onBlock; this.last = Date.now(); this.warned = {};
+    this.onBlock = onBlock; this.mode = mode; this.last = Date.now(); this.warned = {};
     this.timer = setInterval(() => this.tick(), EVERY);
     document.addEventListener('visibilitychange', this.onVis);
   },
@@ -39,21 +44,24 @@ export const PlayTime = {
       const st = await Cloud.playTick(id, secs);
       if (!st || !this.timer) continue;
       const k = Cloud.kid(id);
-      if (st.blocked){ const cb = this.onBlock; this.stop(false); cb?.(k, st); return; }
+      if (st.blocked){ const cb = this.onBlock, bg = this.bg; this.bg = null; this.stop(false, true); cb?.(k, st); bg?.onBlock?.(k, st); return; }
       const left = Math.min(...[st.daily_left, st.session_left].filter(x => x !== null && x !== undefined));
       if (left <= 120 && !this.warned[id] && k){ this.warned[id] = true; toast(`⏳ ${k.name}, נשארו לך ${fmtLeft(left)} משחק${st.session_left === left ? ' לפני הפסקה' : ' להיום'}`); }
       // כשנשאר פחות מהזמן עד הדיווח הבא, בודקים בדיוק כשנגמר
       if (left > 0 && left * 1000 < EVERY) setTimeout(() => this.tick(), left * 1000 + 500);
     }
   },
-  stop(final = true){
+  stop(final = true, noResume = false){
     document.removeEventListener('visibilitychange', this.onVis);
+    const wasGame = this.mode === 'game'; this.mode = null;
     if (!this.timer){ this.ids = []; return; }
     clearInterval(this.timer); this.timer = null;
     // הזמן מאז הדיווח האחרון נספר גם הוא
     const secs = Math.round((Date.now() - this.last) / 1000);
     if (final && secs > 0 && !document.hidden) this.ids.forEach(id => Cloud.playTick(id, secs));
     this.ids = [];
+    // משחק שנפתח מתוך העולם נגמר: ממשיכים לספור את השוטטות
+    if (!noResume && wasGame && this.bg) this.start(this.bg.ids, null, 'world');
   }
 };
 
