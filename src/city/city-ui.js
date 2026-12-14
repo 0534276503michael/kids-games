@@ -13,6 +13,8 @@ import { say as speak, hebrewVoice } from '../core/speech.js';
 import { flyCoins } from '../reward.js';
 import { FutUI, futGoals, futItems, futNotes, futSum } from './futquest-ui.js';
 
+// הבניין עם המרתף הסודי (אותו מספר בשתי הערים)
+const SECRET_BUILDING = 'בניין 52';
 const EMOJI_ONLY = /^[\p{Extended_Pictographic}‍️\s]{1,12}$/u;
 const CAT_NAMES = { hat: '🧢 כובעים', glasses: '🕶️ משקפיים', outfit: '👕 בגדים', back: '🎒 על הגב', shoes: '👟 נעליים', pet: '🐾 חיות', house: '🏠 בית', yard: '🌳 חצר', furni: '🛋️ רהיטים', car: '🚗 רכבים', tool: '🧭 ציוד' };
 
@@ -160,6 +162,7 @@ export const CityUI = {
       quest: this.quest, onQuest: k => this.questEvent(k), mission: this.mission, onMission: id => this.missionPart(id), heist: this.heist, onTrail: (k, i) => this.trailEvent(k, i), luna: this.luna, onLuna: (k, i) => this.lunaEvent(k, i), fut: this.fut ? { m: this.fut.m, wait4: this.futWait() } : null, onFut: (k, i) => this.futEvent(k, i),
       hints: () => this.hints(), onSkip: () => this.capSkip?.()
     });
+    if (this.arriveAt){ const en = this.scene.entranceOf?.(this.arriveAt); this.arriveAt = null; if (en) this.scene.placeAt?.(en.x, en.z + .9, 0); }
     this.startPresence();
     if (this.resumeJob){ this.scene.startJob(this.resumeJob.kind, this.resumeJob); this.resumeJob = null; }
     this.shipIsland = false; this.spawnCar = null; this.hwState = null; this.held = null;
@@ -191,6 +194,10 @@ export const CityUI = {
       seed: e.seed, name: e.name, look: lookOf(me), worn: wornOf(me), items: Cloud.items,
       treasure: e.name === 'בניין 43' ? { step: this.quest.step || 0 } : null, onChest: cb => this.mapChest(cb),
       mission: this.mission.done_at ? null : { step: this.mission.step || 0 }, onPart: (id, cb) => this.missionPart(id, cb), onElevator: cb => this.elevator(cb),
+      secret: e.name === SECRET_BUILDING, onTalk: cb => this.clerkTalk(e, cb),
+      onCellar: down => setTimeout(() => this.msg(down ? '🕯️ מרתף ישן וחשוך... יש פה ארון עץ גדול' : '🏢 חזרתם ללובי'), 400),
+      onWardrobe: () => { beep(300, .3, 'sawtooth'); setTimeout(() => beep(200, .4, 'sawtooth'), 300); this.msg('😮 הארון נפתח... ומאחוריו יש מערה!'); },
+      onSecret: () => this.secretPassage(),
       onLab: inLab => setTimeout(() => this.msg(inLab ? '🔬 המעבדה הסודית! כדי לחזור: המעלית הירוקה מאחוריכם 🛗' : '🛗 חזרתם ללובי. היציאה לעיר בדלת הראשית 🚪'), 700),
       onExit: () => { beep(600); this.inside = false; this.scene?.dispose(); this.scene = null; this.render(); this.mount(); },
       onHud: h => this.insideHud(h), onNote: f => beep(f, .35, 'triangle'),
@@ -199,10 +206,36 @@ export const CityUI = {
     if (window.__kgTestClient) window.__kgCityScene = this.scene;
     this.once('inside', '🏢 נכנסת לבניין! למעלה/למטה הולכים, ימינה/שמאלה מסתובבים. המדרגות בצד ימין של הלובי');
   },
+  // שואלים את הפקידה שאלה. רק בבניין אחד בכל עיר, שאלה עם המילה "מרתף" חושפת את הדלת
+  async clerkTalk(e, cb){
+    const q = await ask({ title: '💁 הפקידה', text: 'שלום! במה אפשר לעזור? אפשר לשאול אותי כל שאלה 😊', input: '', ok: '💬 לשאול' });
+    if (!q){ cb(false); return; }
+    const secret = e.name === SECRET_BUILDING, cellar = /מרתף/.test(q);
+    let ans;
+    if (cellar && secret) ans = '🤫 ששש... איך ידעתם על המרתף? הדלת שם, בקיר ליד המדרגות. רק אל תספרו לאף אחד!';
+    else if (cellar) ans = '🤔 מרתף? בבניין הזה אין מרתף...';
+    else if (/מעלית/.test(q)) ans = '🛗 המעלית בצד, ליד תיבות הדואר.';
+    else if (/מדרגות|קומה/.test(q)) ans = '🪜 המדרגות בצד ימין של הלובי. יש פה 2 קומות.';
+    else if (/שלום|היי|מה נשמע|מה שלומך/.test(q)) ans = '😊 שלום גם לך! הכול טוב, תודה ששאלת.';
+    else ans = ['😊 שאלה טובה! אני לא בטוחה...', '☕ אני כאן כל יום מהבוקר. אין לי מושג!', '🤷‍♀️ את זה כדאי לשאול את השכנים למעלה.'][Math.floor(Math.random() * 3)];
+    await ask({ title: '💁 הפקידה', text: ans, ok: '👍' });
+    if (cellar && secret){ beep(400, .2); setTimeout(() => beep(260, .3), 200); }
+    cb(cellar && secret);
+  },
+  // סוף המערה: עוברים לעולם השני, ויוצאים מהדלת של אותו בניין שם
+  secretPassage(){
+    if (!this.inside) return;
+    beep(500, .2); setTimeout(() => beep(900, .2), 150); setTimeout(() => beep(1400, .4), 300);
+    const to = this.world === 'future' ? 'main' : 'future';
+    this.inside = false; this.scene?.dispose(); this.scene = null; this.resumeJob = null;
+    this.world = to; Cloud.city.world = to; this.spawn = null; this.arriveAt = SECRET_BUILDING; this.hwState = null; this.spawnCar = null;
+    this.render(); this.mount();
+    setTimeout(() => this.msg(to === 'future' ? '🌀 ווווש... יצאתם בעיר העתיד! 🚀' : '🌀 ווווש... חזרתם לעיר הישנה! 🏙️'), 900);
+  },
   insideHud(h){
-    const icons = { part: '✋', elevator: '🛗', chest: '🧰', stand: '🧍', sit: '🪑', sleep: '🛏️', play: '🎮', bathe: '🛁', tv: '📺', lamp: '💡', jump: '🦘' };
+    const icons = { talk: '💬', knock: '✊', cellar: '🚪', part: '✋', elevator: '🛗', chest: '🧰', stand: '🧍', sit: '🪑', sleep: '🛏️', play: '🎮', bathe: '🛁', tv: '📺', lamp: '💡', jump: '🦘' };
     if (h.act !== this.actK){ this.actK = h.act; $('ct-act').textContent = icons[h.act] || '✋'; }
-    $('ct-floor').textContent = h.lab ? '🔬 מעבדה' : h.floor ? `🏢 קומה ${h.floor}` : '🏢 לובי';
+    $('ct-floor').textContent = h.cellar ? '🕯️ מרתף' : h.lab ? '🔬 מעבדה' : h.floor ? `🏢 קומה ${h.floor}` : '🏢 לובי';
   },
 
   // ---------- משימת אי המטמון ----------

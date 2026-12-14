@@ -429,6 +429,76 @@ export function mountInterior(host, o){
       seats.push({ pos: V(LABX + 2.5, 1.2, 1.3), ry: 0, kind: 'part', id: 'fuel', obj: p, radius: 1.6 }); }
   }
 
+  // ---------- הפקידה: אפשר לשאול אותה שאלה (בכל בניין) ----------
+  seats.push({ pos: V(-4.6, .5, .3), ry: Math.PI, kind: 'talk', id: 'clerk', obj: clerk, radius: 1.5 });
+  // ---------- מעבר סודי (רק בבניין אחד בכל עיר): דלת למרתף שמופיעה רק אחרי שאלה על המרתף, ארון, ומאחוריו מערה לעולם השני ----------
+  const CELX = 100, cellar = { door: null, wardrobe: null, knocks: [], open: 0, done: false };
+  if (o.secret){
+    // הדלת בקיר המזרחי של הלובי (מוסתרת עד ששואלים)
+    const dg = new THREE.Group(); dg.position.set(HW - .1, 0, 1.9); dg.rotation.y = -Math.PI / 2; dg.visible = false; add(dg);
+    dg.add(mesh(box(1.1, 2.15, .08), mat('#5d4037', { r: .8 }), V(0, 1.08, 0)));
+    [.45, 1.1, 1.75].forEach(y => dg.add(mesh(box(1.12, .06, .1), mat('#3e2723'), V(0, y, .02))));
+    dg.add(mesh(new THREE.SphereGeometry(.05, 10, 8), mat('#ffca28', { m: .8, r: .3 }), V(.4, 1.05, .07)));
+    { const lt = mesh(new THREE.PlaneGeometry(.8, .3), new THREE.MeshBasicMaterial({ map: labelTex('⬇️ מרתף', '#3e2723', '#ffe0b2', 256, 96, 46) })); lt.position.set(0, 2.4, .06); dg.add(lt); }
+    cellar.door = dg;
+    // המרתף: חדר אבן קטן ואפלולי, קופסאות ישנות, נורה מתנדנדת, וארון עץ גדול בקיר הצפוני
+    const stone = tmat(ctex('cellarstone', 128, 128, (x, w, h) => { x.fillStyle = '#5d5550'; x.fillRect(0, 0, w, h); for (let r2 = 0; r2 < 8; r2++) for (let c = 0; c < 4; c++){ x.fillStyle = `hsl(25,8%,${30 + Math.random() * 14}%)`; x.fillRect(c * 32 + (r2 % 2) * 16 + 2, r2 * 16 + 2, 28, 12); } }, [3, 2]), { r: .95 });
+    floorRect(CELX - 5, CELX + 5, -5, 5, 0, stone);
+    wallBox(CELX - 5, CELX + 5, -5, 5, FH, FH + .2, mat('#3e3a36'), false);
+    wall('x', 5, CELX - 5, CELX + 5, 0, FH, stone, [], false); wall('z', CELX - 5, -5, 5, 0, FH, stone, [], false); wall('z', CELX + 5, -5, 5, 0, FH, stone, [], false);
+    wall('x', -5, CELX - 5, CELX + 5, 0, FH, stone, [[CELX, 1.6]], false);
+    // מדרגות חזרה ללובי (בקיר הדרומי)
+    for (let i = 0; i < 5; i++) add(mesh(box(1.6, .2, .4), mat('#8d6e63', { r: .9 }), V(CELX + 3, .1 + i * .2 + (i ? 0 : 0), 4.6 - i * .01 - 0)).translateY(0));
+    { const lt = mesh(new THREE.PlaneGeometry(1.1, .4), new THREE.MeshBasicMaterial({ map: labelTex('⬆️ ללובי', '#3e2723', '#ffe0b2', 256, 96, 46) })); lt.position.set(CELX + 3, 2.3, 4.88); lt.rotation.y = Math.PI; add(lt); }
+    seats.push({ pos: V(CELX + 3, .5, 3.9), ry: Math.PI, kind: 'elevator', id: 'cellar-up', obj: null, radius: 1.3 });
+    [[-3.6, 3.4], [-3.9, 2.3], [-2.8, 3.8], [3.8, -3.5]].forEach(([x, z], i) => { const c = mesh(box(.8, .6 + (i % 2) * .2, .7), mat(['#a1887f', '#8d6e63', '#bcaaa4', '#795548'][i], { r: .9 }), V(CELX + x, .3 + (i % 2) * .1, z), [0, i * .4, 0]); add(c); walls.push({ x0: CELX + x - .45, x1: CELX + x + .45, z0: z - .4, z1: z + .4, y0: 0, y1: .8, furni: true }); });
+    const bulb = new THREE.Group(); bulb.position.set(CELX, FH - .05, 0); add(bulb);
+    bulb.add(mesh(cyl(.01, .01, .7, 4), mat('#212121'), V(0, -.35, 0))); bulb.add(mesh(new THREE.SphereGeometry(.1, 10, 8), mat('#fff8e1', { e: '#ffe082', ei: 2 }), V(0, -.75, 0)));
+    const bl = new THREE.PointLight('#ffcc80', 6, 10, 1.5); bl.position.set(0, -.9, 0); bulb.add(bl); cellar.bulb = bulb;
+    // הארון: שתי דלתות שנפתחות לצדדים
+    const wd = new THREE.Group(); wd.position.set(CELX, 0, -4.7); add(wd);
+    const wood = mat('#6d4c41', { r: .7 }), dark = mat('#4e342e', { r: .8 });
+    wd.add(mesh(box(2, 2.6, .12), dark, V(0, 1.3, -.2)));   // הגב (נעלם כשנפתח)
+    wd.children[0].userData.back = true;
+    wd.add(mesh(box(2.1, .15, .7), wood, V(0, 2.65, 0))); wd.add(mesh(box(2.1, .1, .7), wood, V(0, .05, 0)));
+    [-1.02, 1.02].forEach(x => wd.add(mesh(box(.08, 2.6, .7), wood, V(x, 1.3, 0))));
+    const doors = [-1, 1].map(sx => { const h2 = new THREE.Group(); h2.position.set(sx * 1, 0, .33); wd.add(h2);
+      h2.add(mesh(box(1, 2.45, .06), wood, V(-sx * .5, 1.3, 0))); h2.add(mesh(box(.7, 1.6, .02), dark, V(-sx * .5, 1.4, .04)));
+      h2.add(mesh(new THREE.SphereGeometry(.05, 8, 6), mat('#ffca28', { m: .8 }), V(-sx * .9, 1.3, .07))); return h2; });
+    cellar.wardrobe = wd; cellar.doors = doors;
+    walls.push(cellar.wWall = { x0: CELX - 1.1, x1: CELX + 1.1, z0: -5, z1: -4.35, y0: 0, y1: 2.7 });
+    seats.push({ pos: V(CELX, .5, -3.6), ry: Math.PI, kind: 'knock', id: 'wardrobe', obj: wd, radius: 1.4 });
+    // המערה מאחורי הארון: מנהרה מתפתלת קצת, סלעים, גבישים זוהרים, והאור הופך לסגול. בסוף: שער אור
+    const caveM = mat('#4a3f4f', { r: 1 }), N = 14, L0 = -5, LEN = 40;
+    const cx = z => CELX + Math.sin((z - L0) * .12) * .6;
+    floorRect(CELX - 4, CELX + 4, L0 - LEN - 2, L0, 0, mat('#3b3340', { r: 1 }));
+    // מעטפת חשוכה (קירות ותקרה רציפים), כדי שלא יראו את השמיים מבעד לסלעים
+    const shellM = mat('#231d27', { r: 1, side: THREE.DoubleSide });
+    [-1, 1].forEach(sd => add(mesh(box(.3, 4.5, LEN + 2), shellM, V(CELX + sd * 3.6, 2.2, L0 - LEN / 2 - 1))));
+    add(mesh(box(7.6, .3, LEN + 2), shellM, V(CELX, 3.35, L0 - LEN / 2 - 1)));
+    add(mesh(box(7.6, 4.5, .3), shellM, V(CELX, 2.2, L0 - LEN - 2.4)));
+    for (let i = 0; i < N; i++){
+      const z = L0 - (i + .5) * LEN / N, k = i / (N - 1), c = cx(z);
+      [-1, 1].forEach(sd => { const r = 1 + Math.random() * .6, rock = mesh(new THREE.DodecahedronGeometry(r, 0), caveM, V(c + sd * (1.9 + r * .6), r * .6, z), [Math.random(), Math.random(), 0]); add(rock);
+        walls.push({ x0: c + sd * 1.75 - (sd > 0 ? 0 : 3), x1: c + sd * 1.75 + (sd > 0 ? 3 : 0), z0: z - LEN / N / 2 - .05, z1: z + LEN / N / 2 + .05, y0: 0, y1: 4 }); });
+      add(mesh(box(5.2, .4, LEN / N + .1), caveM, V(c, 2.9 + Math.random() * .3, z)));
+      // גבישים: מצהוב (ליד הבית) לסגול וטורקיז (ליד העולם השני)
+      const col = new THREE.Color().setHSL(.12 + k * .65, .9, .55);
+      for (let j = 0; j < 2; j++){ const sd = j ? 1 : -1, cr = mesh(new THREE.OctahedronGeometry(.18 + Math.random() * .15, 0), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.5 }), V(c + sd * 1.65, .3 + Math.random() * 1.6, z + Math.random()), [Math.random(), Math.random(), Math.random()]); cr.scale.y = 2; add(cr); }
+      if (i % 3 === 1){ const L = new THREE.PointLight(col, 5, 7, 1.6); L.position.set(c, 1.8, z); add(L); }
+    }
+    // טיפות מים ועטלפים (מונפשים בלולאה)
+    cellar.drips = Array.from({ length: 6 }, (_, i) => { const d = mesh(new THREE.SphereGeometry(.04, 6, 4), mat('#b3e5fc', { e: '#81d4fa', ei: .6 }), V(cx(L0 - 4 - i * 6) + (i % 2 ? .6 : -.5), 2.7, L0 - 4 - i * 6)); add(d); return { d, y0: 2.7, ph: i * .7 }; });
+    cellar.bats = Array.from({ length: 3 }, (_, i) => { const g = new THREE.Group(); add(g); g.add(mesh(new THREE.SphereGeometry(.09, 8, 6), mat('#212121'))); const wl = [-1, 1].map(sd => { const w = mesh(new THREE.CircleGeometry(.18, 3), mat('#263238', { side: THREE.DoubleSide }), V(sd * .14, 0, 0), [Math.PI / 2, 0, 0]); g.add(w); return w; }); return { g, wl, z: L0 - 10 - i * 9, ph: i * 2 }; });
+    const endZ = L0 - LEN;
+    const portal = new THREE.Group(); portal.position.set(cx(endZ), 0, endZ); add(portal);
+    portal.add(mesh(new THREE.TorusGeometry(1.25, .12, 10, 40), mat('#d500f9', { e: '#d500f9', ei: 1.6 }), V(0, 1.35, 0)));
+    const disc = mesh(new THREE.CircleGeometry(1.15, 36), new THREE.MeshBasicMaterial({ color: '#b388ff', transparent: true, opacity: .55, side: THREE.DoubleSide })); disc.position.y = 1.35; portal.add(disc);
+    { const L = new THREE.PointLight('#e040fb', 10, 10, 1.4); L.position.set(0, 1.5, 1); portal.add(L); }
+    walls.push({ x0: CELX - 4, x1: CELX + 4, z0: endZ - 3, z1: endZ - .6, y0: 0, y1: 4 });
+    cellar.portal = portal; cellar.disc = disc; cellar.endZ = endZ;
+  }
+
   // ---------- אני ----------
   let avatar = buildAvatar(o.look, { ...o.worn, pet: undefined, bg: undefined }, items); avatar.scale.setScalar(S); add(avatar);
   let U = avatar.userData;
@@ -512,8 +582,17 @@ export function mountInterior(host, o){
     if (sit){ standUp(); return; }
     const s = nearSeat();
     if (!s){ if (vy === 0) vy = 5.2; o.onAct?.('jump'); return; }
+    if (s.kind === 'talk'){ o.onTalk?.(open => { if (open && cellar.door && !cellar.door.visible){ cellar.door.visible = true; seats.push({ pos: V(HW - .9, .5, 1.9), ry: Math.PI / 2, kind: 'cellar', id: 'cellar', obj: cellar.door, radius: 1.2 }); } }); return; }
+    if (s.kind === 'cellar'){ avatar.position.set(CELX + 3, 0, 3.2); avatar.rotation.set(0, Math.PI, 0); camPos.set(CELX + 3, 2.2, 5.2); o.onAct?.('elevator'); o.onCellar?.(true); return; }
+    if (s.kind === 'knock'){
+      if (cellar.open) return;
+      const now = performance.now(); cellar.knocks = cellar.knocks.filter(k => now - k < 2500); cellar.knocks.push(now); o.onAct?.('knock');
+      cellar.wardrobe.position.x = CELX + .04; setTimeout(() => { if (cellar.wardrobe) cellar.wardrobe.position.x = CELX; }, 90);
+      if (cellar.knocks.length >= 3){ cellar.open = now; walls.splice(walls.indexOf(cellar.wWall), 1); seats.splice(seats.indexOf(s), 1); o.onWardrobe?.(); }
+      return; }
     if (s.kind === 'part'){ o.onPart?.(s.id, ok => { if (ok){ s.obj.visible = false; seats.splice(seats.indexOf(s), 1); } }); return; }
     if (s.kind === 'elevator'){
+      if (s.id === 'cellar-up'){ avatar.position.set(HW - 1.4, 0, 1.9); avatar.rotation.set(0, -Math.PI / 2, 0); camPos.set(HW - 3.4, 2.2, 1.9); o.onAct?.('elevator'); o.onCellar?.(false); return; }
       if (s.id === 'back'){ avatar.position.set(2.6, 0, -5.2); avatar.rotation.set(0, 0, 0); camPos.set(2.6, 2.2, -7.4); o.onAct?.('elevator'); o.onLab?.(false); return; }
       o.onElevator?.(ok => { if (ok){ avatar.position.set(LABX - 4.6, 0, 0); avatar.rotation.set(0, Math.PI / 2, 0); camPos.set(LABX - 7, 2, 0); o.onAct?.('elevator'); o.onLab?.(true); } }); return; }
     if (s.kind === 'chest'){ o.onChest?.(ok => { if (ok && mapChest && !mapChest.open){ mapChest.open = true; mapChest.scroll.visible = true; mapChest.t0 = performance.now(); } }); return; }
@@ -570,6 +649,8 @@ export function mountInterior(host, o){
       a.z = Math.min(a.z, HW - .2);
       // גובה: מדרגות וקומות, קפיצה וכובד
       const fl = a.x > LABX - 10 ? 0 : floorAt(a.x, a.z, a.y);
+      // סוף המערה: נכנסים לשער האור, ועוברים לעולם השני
+      if (cellar.portal && !cellar.done && a.z < cellar.endZ + .9){ cellar.done = true; o.onSecret?.(); }
       if (vy !== 0 || a.y > fl + .02){ vy -= 18 * dt; a.y += vy * dt; if (a.y <= fl){ a.y = fl; vy = 0; } const ceil = Math.floor((fl + .2) / FH) * FH + FH - 1.25; if (a.y > ceil){ a.y = ceil; vy = Math.min(vy, 0); } }
       else a.y = fl;
       const mv = Math.abs(inp.fwd) > .05 || Math.abs(inp.turn) > .05;
@@ -588,9 +669,16 @@ export function mountInterior(host, o){
     // טלוויזיות דולקות מהבהבות בצבעים
     for (const [obj, on] of tvOn) if (on) obj.userData.screen.material.emissive.setHSL((t * .15) % 1, .85, .5);
     if (mapChest?.t0){ const k = Math.min(1, (now - mapChest.t0) / 900); mapChest.lid.rotation.x = -1.8 * k; mapChest.scroll.position.y = .55 + k * .5; mapChest.scroll.rotation.y = t * 2; if (k >= 1 && now - mapChest.t0 > 2500){ mapChest.scroll.visible = false; mapChest.t0 = 0; } }
+    if (cellar.wardrobe){
+      if (cellar.open){ const k = Math.min(1, (now - cellar.open) / 900); cellar.doors.forEach((d, i) => d.rotation.y = (i ? -1 : 1) * 1.9 * k); cellar.wardrobe.children.forEach(c => { if (c.userData.back) c.visible = k < .5; }); }
+      cellar.bulb.rotation.z = Math.sin(t * 1.3) * .12;
+      cellar.drips.forEach(d => { const k = ((t + d.ph) % 2.2) / 2.2; d.d.position.y = d.y0 - k * k * 2.7; });
+      cellar.bats.forEach(b => { b.g.position.set(CELX + Math.sin(t * 1.4 + b.ph) * 1.1, 2.2 + Math.sin(t * 3 + b.ph) * .2, b.z + Math.sin(t * .7 + b.ph) * 2); b.wl.forEach((w, i) => w.rotation.y = (i ? 1 : -1) * Math.sin(t * 22) * .8); });
+      cellar.portal.children[0].rotation.z = t; cellar.disc.material.opacity = .45 + Math.sin(t * 4) * .15;
+    }
     parts.forEach(p => { if (p.visible){ p.userData.core.rotation.y = t * 2; p.userData.core.position.y = 1 + Math.sin(t * 3) * .12; } });
     stepBubbles(now); placeCam(dt);
-    if (now - (loop.hud || 0) > 150){ loop.hud = now; o.onHud?.({ act: actionKind(), floor: Math.floor((a.y + .5) / FH), lab: a.x > LABX - 10 }); }
+    if (now - (loop.hud || 0) > 150){ loop.hud = now; o.onHud?.({ act: actionKind(), floor: Math.floor((a.y + .5) / FH), lab: a.x > LABX - 10 && a.x < CELX - 20, cellar: a.x > CELX - 20 }); }
     renderer.render(scene, cam);
   }
   raf = requestAnimationFrame(loop);

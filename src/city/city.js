@@ -1104,6 +1104,9 @@ export function mountCity(host, o){
       n.position.copy(avatar.position); n.rotation.copy(avatar.rotation); n.visible = avatar.visible; scene.remove(avatar); avatar = n; U = n.userData; scene.add(n);
     },
     addOwnedCar,
+    // יוצאים מדלת של בניין (למשל אחרי המעבר הסודי)
+    entranceOf: name => entrances.find(e => e.name === name) || null,
+    placeAt(x, z, ry = 0){ avatar.position.set(x, 0, z); avatar.rotation.y = ry; target.set(x, 0, z); const en = entrances.find(e => Math.hypot(x - e.x, z - e.z) < 2); if (en) inApt = en; },
     dispose(){ window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
     starsInfo(){ return { total: stars.length, got: stars.filter(st => !st.m.visible).length }; },
     _debug: { cam, hwCars, tickets, TICKETS, luna, paws, dana, partSpots, bip, heli, pads, TALLEST, ship, keyObj, spots, entrances, solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
