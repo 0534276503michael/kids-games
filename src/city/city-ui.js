@@ -146,7 +146,7 @@ export const CityUI = {
     const me = this.me;
     const keep = !!this.oldScene;
     this.scene = mountCity($('ct-stage'), {
-      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn, startCar: this.spawn ? null : this.startCar, familyColor: me.color, shipIsland: !!this.shipIsland, world: this.world, spawnCar: this.spawnCar || null, hwState: this.hwState || null, keep, held: this.held || null, onHighway: (k, info) => this.highwayEvent(k, info), onPortal: () => { beep(400, .1); setTimeout(() => beep(1200, .15), 100); this.msg('🌀 ווווש! שער טלפורטציה'); }, onPad: () => { beep(500, .05); setTimeout(() => beep(1000, .1), 60); },
+      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn, startCar: this.spawn ? null : this.startCar, familyColor: me.color, shipIsland: !!this.shipIsland, world: this.world, spawnCar: this.spawnCar || null, hwState: this.hwState || null, keep, held: this.oldScene?.held?.() || this.held || null, onHighway: (k, info) => this.highwayEvent(k, info), onPortal: () => { beep(400, .1); setTimeout(() => beep(1200, .15), 100); this.msg('🌀 ווווש! שער טלפורטציה'); }, onPad: () => { beep(500, .05); setTimeout(() => beep(1000, .1), 60); },
       ownedCars: Cloud.items.filter(i => i.category === 'car' && Cloud.owns(me.id, i.id)).map(i => i.id),
       onPlace: p => this.enter(p), onEnterApt: e => this.enterApt(e), onMsg: t => this.msg(t), onChat: () => this.openChat(),
       onJob: label => this.jobBar(label), onJobDone: kind => this.jobDone(kind), onHud: h => this.hud(h),

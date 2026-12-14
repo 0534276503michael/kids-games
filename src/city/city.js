@@ -725,7 +725,7 @@ export function mountCity(host, o){
   const SKY_A = new THREE.Color('#9fd8ff'), SKY_B = new THREE.Color('#c9b6ff'), FOG_B = new THREE.Color('#d9c9ff'), _sc = new THREE.Color(), _fc = new THREE.Color();
   spots.push({ kind: 'highway', x: 0, z: future ? E - 2.4 : -E + 2.4, r: 2 });
   // התנועה: שורות של מכוניות שבאות מולכם (תמיד נוסעות ל-+z). בכל שורה נשאר נתיב פנוי. ככל שמתקדמים: יותר מכוניות, מהר יותר
-  let hwNext = 0;
+  let hwNext = 0, hwFrozen = false; const hwGrace = o.hwState ? performance.now() + 1500 : 0;   // רגע חסד אחרי המעבר
   const HW_LANES = [-3.4, 0, 3.4], hwCars = []; let hwSeed = 5 + ((Date.now() / 1000) | 0) % 97, hwCrash = 0;
   const arriving = !!o.hwState && o.hwState.dir > 0, returning = !!o.hwState && o.hwState.dir < 0;
   let hwTraffic = future ? arriving : !returning;   // בעיר העתיד: רק כשמגיעים; בעיר הישנה: לא בדרך חזרה (עד שנכנסים לעיר)
@@ -763,7 +763,7 @@ export function mountCity(host, o){
     }
     if (returning && !future && hwTraffic === false && u <= 0){ hwTraffic = true; hwFill(); o.onHighway?.('home'); }
     // התנגשות: חוזרים לתחילת הכביש (בעיר הישנה)
-    if (hwTraffic && onBridge && !hwCrash && !window.__kgNoCrash) for (const c of hwCars){ if (c.g.visible && Math.abs(c.g.position.x - p.x) < 1.95 && Math.abs(c.z - p.z) < 3.1){
+    if (hwTraffic && onBridge && !hwCrash && now > hwGrace && !window.__kgNoCrash) for (const c of hwCars){ if (c.g.visible && Math.abs(c.g.position.x - p.x) < 1.95 && Math.abs(c.z - p.z) < 3.1){
       hwCrash = now; o.onHighway?.('crash', { far: future, car: inCar && !inCar.T.heli && !inCar.T.boat ? { type: inCar.type, color: inCar.color, speed: 0 } : null }); if (inCar) inCar.speed = 0; break; } }
     if (hwCrash && now - hwCrash > 900 && !future){ hwCrash = 0;
       if (inCar){ inCar.x = 0; inCar.z = -E - 3; inCar.ry = Math.PI; inCar.speed = 0; inCar.g.position.set(0, 0, inCar.z); inCar.g.rotation.y = Math.PI; target.set(0, 0, inCar.z); }
@@ -776,7 +776,7 @@ export function mountCity(host, o){
     // נקודת המעבר: ממשיכים בעולם השני בדיוק מאותו מקום
     if (stepHighway.done || hwCrash) return;
     const car = inCar && !inCar.T.heli && !inCar.T.boat ? inCar : null;
-    const pass = (dir, uNew) => { stepHighway.done = true;
+    const pass = (dir, uNew) => { stepHighway.done = true; hwFrozen = true;
       o.onHighway?.('end', { dir, u: uNew, x: p.x, ry: car ? car.ry : avatar.rotation.y, car: car ? { type: car.type, color: car.color, speed: car.speed } : null, cam: [camH, camD], ...hwState(dir, dir > 0) }); };
     if (!future && u > HWS + 3) pass(1, u);
     if (future && u < HWS - 3) pass(-1, u);
@@ -1017,6 +1017,7 @@ export function mountCity(host, o){
     raf = requestAnimationFrame(loop);
     if (!host.isConnected || host.offsetParent === null) return;
     const dt = Math.min(.05, (now - last) / 1000), t = (now - t0) / 1000; last = now;
+    if (hwFrozen) return;   // עברנו לעולם השני: התמונה נעצרת בדיוק ברגע המעבר, והעולם החדש ממשיך ממנו
     let mv = moveVec();
     if (dig){ mv = { x: 0, y: 0 }; stepDig(dt, now); }
     else if (inChase() && !climb){
