@@ -457,7 +457,7 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
 .ct-horn[hidden]{display:none}
 @media (pointer:fine){.ct-horn{right:96px;bottom:18px}}
 .ct-floor{top:10px;color:#fff}
-.ct-hwy{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#1a237eD9;color:#fff;font-weight:800;padding:6px 14px;border-radius:999px;z-index:4;pointer-events:none;min-width:150px;text-align:center;box-shadow:0 0 0 2px #00e5ff}
+.ct-hwy{position:absolute;top:112px;left:10px;background:#1a237eD9;color:#fff;font-weight:800;padding:5px 10px;border-radius:14px;z-index:4;pointer-events:none;min-width:96px;font-size:15px;text-align:center;box-shadow:0 0 0 2px #00e5ff}
 .ct-hwy[hidden]{display:none}
 .ct-hwy i{display:block;height:6px;border-radius:3px;margin-top:4px;background:linear-gradient(90deg,#00e5ff var(--p),#ffffff33 var(--p))}
 .ct-floor[hidden],#ct-map[hidden],.ct-stars[hidden],#ct-chatbtn[hidden]{display:none}
@@ -529,3 +529,4 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
 .ct-simon-x{position:absolute;top:8px;left:10px;background:none;border:none;color:#cfd8dc;font-size:1.3rem;cursor:pointer}
 
 .acct-email{opacity:.8;font-size:.9rem;margin:6px 0 2px;direction:ltr}
+.ct-job:not([hidden]) ~ .ct-hwy{top:150px}

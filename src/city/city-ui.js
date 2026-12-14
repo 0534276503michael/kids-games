@@ -392,7 +392,7 @@ export const CityUI = {
   },
   highwayEvent(k, info){
     const chip = $('ct-hwy');
-    if (k === 'prog'){ const p = info.pct; chip.hidden = p < 0; if (p >= 0){ chip.innerHTML = `🛣️ לעיר העתיד ${p}%<i style="--p:${p}%"></i>`; } return; }
+    if (k === 'prog'){ const p = info.pct; chip.hidden = p < 0; if (p >= 0){ chip.innerHTML = `🛣️ ${p}%<i style="--p:${p}%"></i>`; } return; }
     if (k === 'arrived'){ chip.hidden = true; fanfare(); this.msg('🚀 הגעתם לעיר העתיד! שערים זוהרים, משטחי קפיצה... תחקרו! (בקרוב גם משימות)'); return; }
     if (k === 'home'){ this.msg('🏙️ חזרתם לעיר הישנה'); return; }
     if (k === 'crash'){ beep(120, .5, 'sawtooth'); setTimeout(() => beep(90, .4, 'square'), 150); this.msg('💥 בום! חוזרים לתחילת הכביש');
