@@ -130,6 +130,7 @@ export function mountCity(host, o){
   });
 
   // ---------- מצב ----------
+  let warp = null; const _wo = new THREE.Vector3(), _wl = new THREE.Vector3(), _wt = new THREE.Vector3();   // warp: אנימציית השער (זום אאוט לכל העיר ואז זום אין ליציאה)
   let inCar = null, joy = { x: o.held?.joy?.x || 0, y: o.held?.joy?.y || 0 }, keys = new Set(o.held?.keys || []), job = null, inRing = null, bumpT = 0;
   const others = new Map();
   function carCorners(c, x = c.x, z = c.z, ry = c.ry){
@@ -178,6 +179,14 @@ export function mountCity(host, o){
       chasePos.lerp(_cp, Math.min(1, dt * 4)); chaseLook.lerp(_cl, Math.min(1, dt * 5));
       cam.position.lerp(chasePos, chaseK); _cl.copy(target).lerp(chaseLook, chaseK); cam.lookAt(_cl);
     } else cam.lookAt(target);
+    if (warp){ // שער: המצלמה עולה ורואים את כל העיר, ואז יורדת אל השער שיוצאים ממנו
+      const e = (performance.now() - warp.t0) / 1000, sm = x => x * x * (3 - 2 * x);
+      const k = window.__kgWarpHold ? 1 : e < .9 ? sm(e / .9) : e < 1.4 ? 1 : e < 2.4 ? 1 - sm((e - 1.4) / 1) : 0;
+      _wo.set(0, 215 * (W / H < 1 ? 1.35 : 1), 100); _wl.set(0, 0, 0);
+      cam.position.lerp(_wo, k); _wt.copy(target).lerp(_wl, k); cam.lookAt(_wt);
+      scene.fog.far = Math.max(scene.fog.far, 140 + 560 * k); scene.fog.near = scene.fog.far * .6;
+      warp.beams?.forEach(b => { b.material.opacity = .55 * k; });
+      if (e >= 2.4 && !window.__kgWarpHold){ warp.beams?.forEach(b => { scene.remove(b); b.geometry.dispose(); b.material.dispose(); }); warp = null; } }
     cam.aspect = W / H; cam.updateProjectionMatrix();
     sun.position.set(target.x - 14, 30, target.z + 12); sun.target.position.copy(target);
   }
@@ -232,6 +241,7 @@ export function mountCity(host, o){
   function moveVec(){
     if (frozen) return { x: 0, y: 0 };
     if (uiBlocked()){ keys.clear(); joy.x = joy.y = 0; return { x: 0, y: 0 }; }
+    if (warp) return { x: 0, y: 0 };
     let x = joy.x, y = joy.y;
     if (keys.size){ x = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); const l = Math.hypot(x, y); if (l){ x /= l; y /= l; } }
     return { x, y };
@@ -790,7 +800,7 @@ export function mountCity(host, o){
   // ---------- אלמנטים של עתיד (רק בעיר העתיד): שערי טלפורטציה ומשטחי קפיצה ----------
   const portals = [], jpads = [];
   if (future){
-    [[{ x: -HALF, z: 0, rot: Math.PI / 2 }, { x: HALF, z: 0, rot: Math.PI / 2 }, '#00e5ff'], [{ x: 0, z: HALF, rot: 0 }, { x: -HALF + 24, z: -HALF, rot: 0 }, '#ff4081']].forEach(([a, b, col]) => {
+    [[{ x: -HALF, z: 0, rot: Math.PI / 2 }, { x: HALF, z: 0, rot: Math.PI / 2 }, '#00e5ff'], [{ x: HALF - 24, z: HALF, rot: 0 }, { x: -HALF + 24, z: -HALF, rot: 0 }, '#ff4081']].forEach(([a, b, col]) => {
       const A = buildPortal(col), B = buildPortal(col); A.position.set(a.x, 0, a.z); A.rotation.y = a.rot; B.position.set(b.x, 0, b.z); B.rotation.y = b.rot; scene.add(A, B);
       portals.push({ g: A, to: B }, { g: B, to: A }); });
     for (let i = 0; i < 8; i++){ const bx = i % 4 + 1, bz = Math.floor(i / 4) * 3 + 1; const c2 = blockCenter(Math.min(NB - 1, bx), Math.min(NB - 1, bz)); const pd = buildJumpPad(); pd.position.set(c2.x + 10.6, 0, c2.z + (i % 2 ? 4 : -4)); scene.add(pd); jpads.push(pd); }
@@ -803,8 +813,15 @@ export function mountCity(host, o){
     if (now > portalCD) for (const pt of portals){ if (Math.hypot(p.x - pt.g.position.x, p.z - pt.g.position.z) < 2.4 && p.y < 4){
       // יוצאים מהשער השני, קצת פנימה לכיוון מרכז העיר
       const q = pt.to.position, d = Math.hypot(q.x, q.z) || 1, nx = q.x - q.x / d * 4.5, nz = q.z - q.z / d * 4.5;
-      if (inCar){ inCar.x = nx; inCar.z = nz; inCar.g.position.set(nx, inCar.g.position.y, nz); } else avatar.position.set(nx, avatar.position.y, nz);
-      target.set(nx, 0, nz); portalCD = now + 1500; o.onPortal?.(); break; } }
+      if (inCar) inCar.speed = 0;
+      // עמודי אור מעל שני השערים: כשהמצלמה למעלה רואים מאיפה נכנסים ולאן יוצאים
+      const col = pt.g.userData.ring?.material?.color || new THREE.Color('#00e5ff');
+      const beams = [pt.g.position, q].map(at => { const b = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 70, 20, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); b.position.set(at.x, 35, at.z); scene.add(b); return b; });
+      warp = { t0: now, nx, nz, moved: false, beams }; portalCD = now + 4000; o.onPortal?.(); break; } }
+    // באמצע האנימציה (כשרואים את כל העיר) עוברים לשער השני
+    if (warp && !warp.moved && now - warp.t0 > 1100){ const { nx, nz } = warp; warp.moved = true;
+      if (inCar){ inCar.x = nx; inCar.z = nz; inCar.speed = 0; inCar.g.position.set(nx, inCar.g.position.y, nz); } else avatar.position.set(nx, avatar.position.y, nz);
+      target.set(nx, 0, nz); }
     if (!inCar && vy === 0 && !climb) for (const pd of jpads){ if (Math.hypot(avatar.position.x - pd.position.x, avatar.position.z - pd.position.z) < 1 && avatar.position.y < .3){ vy = 15; avatar.position.y += .05; o.onPad?.(); break; } }
   }
 
@@ -1074,6 +1091,6 @@ export function mountCity(host, o){
     addOwnedCar,
     dispose(){ window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
     starsInfo(){ return { total: stars.length, got: stars.filter(st => !st.m.visible).length }; },
-    _debug: { hwCars, tickets, TICKETS, luna, paws, dana, partSpots, bip, heli, pads, TALLEST, ship, keyObj, spots, entrances, solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
+    _debug: { cam, hwCars, tickets, TICKETS, luna, paws, dana, partSpots, bip, heli, pads, TALLEST, ship, keyObj, spots, entrances, solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
   };
 }
