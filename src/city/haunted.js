@@ -60,7 +60,7 @@ export function mountHaunted(host, o = {}){
   avatar.position.copy(start); avatar.rotation.y = Math.PI / 2;
   const torch = new THREE.SpotLight('#fff3c4', 80, 14, .75, .5, 1.2); torch.castShadow = true; add(torch); add(torch.target);
   const glow = new THREE.PointLight('#ffe0b2', 4, 5, 1.6); add(glow);
-  let have = 0, gotList = [], boo = 0, won = false, tt = 0, safeUntil = 0, life = 0, lifeUsed = false;   // life: לב אחד לכל היותר. כל מפתח שאוספים נותן לב
+  let have = 0, gotList = [], boo = 0, won = false, tt = 0, safeUntil = 0, life = 0, lifeGiven = false, lifeUsed = false;   // life: מי שאסף את כל המפתחות מקבל חיים אחד (פעם אחת בסיבוב)
   const sparks = [];   // safeUntil: אחרי בּוּ יש כמה שניות שרוחות לא תופסות
   const free = (x, z) => ![[.25, .25], [-.25, .25], [.25, -.25], [-.25, -.25]].some(([dx, dz]) => wall(x + dx, z + dz));
   const camPos = V(start.x, 10.5, start.z + 3.2);
@@ -76,7 +76,7 @@ export function mountHaunted(host, o = {}){
       // מפתחות
       keys.forEach(kk => { if (kk.got) return; kk.g.rotation.y = t * 2; kk.g.position.y = 1 + Math.sin(t * 3 + kk.i) * .12;
         if (Math.hypot(a.x - kk.g.position.x, a.z - kk.g.position.z) < .7){ kk.got = true; kk.g.visible = false; have++; gotList.push(kk); o.onKey?.(have);
-          if (!life){ life = 1; o.onLife?.(); } } });   // כל מפתח נותן לב, אבל לא יותר מלב אחד
+          if (have >= KEYS && !lifeGiven){ lifeGiven = true; life = 1; o.onLife?.(); } } });
       // יציאה
       if (have >= KEYS && Math.hypot(a.x - start.x, a.z - start.z) < .8){ won = true; o.onWin?.(); }
       // רוחות
