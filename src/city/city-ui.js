@@ -27,6 +27,41 @@ const RIDDLES = {
 const STATION_NAMES = ['סלע הגולגולת 💀', 'הבאר העתיקה 🪣', 'הטוטם 🗿', 'הספינה הטרופה ⚓'];
 
 // מה כתוב בפתקים שבתיק (רק מה שכבר גילו)
+// המשימה הרביעית: הלונה פארק
+const VOICE = '📢 קול מהרמקולים';
+const LUNA_ORDER = { shoot: 7, coaster: 8, haunted: 9, wheel: 10 };
+const LUNA_NAMES = { shoot: '🎯 דוכן הקליעה', coaster: '🎢 רכבת ההרים', haunted: '👻 בית הרפאים', wheel: '🎡 הגלגל הענק' };
+export function lunaGoal(l){
+  const s = l?.step || 0; if (!s || l.done_at) return '';
+  if (s <= 5) return `למצוא כרטיס מוזהב ${s} מתוך 5 🎫 (המצפן יודע איפה)`;
+  if (s === 6) return 'להביא את 5 הכרטיסים לשער של הלונה פארק 🎡';
+  if (s <= 10) return `לעבור את ${Object.keys(LUNA_ORDER).map(k => LUNA_NAMES[k])[s - 7]}`;
+  return 'ללכת לקרוסלה. מישהו מחכה שם... 🎠';
+}
+function lunaNotes(s, done){
+  if (done) return ['🤡 פיפו: "הלונה פארק פתוח שוב, בזכותך! כל המתקנים שלך, מתי שתרצה 🎪"'];
+  const n = [];
+  if (s >= 1) n.push('📜 פתק על השער: "מי שרוצה להיכנס, יביא 5 כרטיסים מוזהבים. הרוח פיזרה אותם בעיר: על גג רחוק, גבוה מעל טרמפולינה, על הגג הכי גבוה, באי, ובקצה הרציף."');
+  if (s >= 7) n.push(`${VOICE}: "ברוכים הבאים! 4 אתגרים, לפי הסדר: קליעה, רכבת הרים, בית רפאים והגלגל הענק. רק מי שיעבור את כולם יפגוש אותי..."`);
+  return n;
+}
+
+// המשימה השלישית: הכתר
+const DANA = '👮 השוטרת דנה';
+export function heistGoal(h){
+  const s = h?.step || 0; if (!s || h.done_at) return '';
+  return { 1: 'לעקוב אחרי העקבות הסגולות לפני שהן נעלמות 🐾', 2: 'להיכנס למחסן 7 ולעבור את הלייזרים 🚨', 3: 'לתפוס את הגנב על הגגות! (בדלת של מחסן 7) 🏃', 4: 'לפתוח את הכספת מתחת למגלשה בגן השעשועים 🔐', 5: 'להחזיר את הכתר לשוטרת דנה בכיכר 👑' }[s] || '';
+}
+function heistNotes(s, done){
+  const n = [];
+  if (done) return [`${DANA}: "הכתר חזר למקום! אתם הבלשים הכי טובים בעיר 🏅"`, `${DANA}: "בתיק של ראקי היה כרטיס ישן ללונה פארק הנטוש, בקצה המזרחי של העיר. אומרים שבלילות נדלקים שם אורות... 🎡 המצפן יראה לכם את הדרך."`];
+  if (s >= 1) n.push(`${DANA}: "מישהו גנב את הכתר של העיר מהכיכר! הוא השאיר עקבות סגולות... אבל הן נעלמות מהר!"`);
+  if (s >= 2) n.push('🐾 העקבות הובילו למחסן 7, בצד המערבי של העיר.');
+  if (s >= 3) n.push('📝 הפתק בשולחן: "חה חה! לא תתפסו אותי! 🦝 — ראקי". הוא ברח על הגגות!');
+  if (s >= 4) n.push('🦝 ראקי: "בסדר, בסדר! הכתר בכספת שמתחת למגלשה בגן השעשועים. הכספת מנגנת שיר: תזכרו את הצבעים!"');
+  return n;
+}
+
 // המשימה של בִּיפּ: מה עושים עכשיו, ומה בִּיפּ אמר
 const BIP = '🤖 בִּיפּ';
 const PART_LIST = [['📡', 'חיישן', 7, 3, 'החיישן'], ['🔦', 'לייזר', 3, 4, 'הלייזר'], ['🎛️', 'לוח בקרה', 9, 5, 'לוח הבקרה'], ['💎', 'יהלום כוח', 1, 6, 'יהלום הכוח'], ['🔋', 'תא דלק', null, 8, 'תא הדלק']];
@@ -79,13 +114,19 @@ export const CityUI = {
     this.quest = this.quest?.kid === kidId ? this.quest : { kid: kidId, step: 0 };
     Cloud.questGet({ id: kidId }).then(q => { this.quest = { ...q, kid: kidId }; this.scene?.setQuest?.(q.step || 0); this.questChip(); });
     this.mission = this.mission?.kid === kidId ? this.mission : { kid: kidId, step: 0 };
+    this.heist = this.heist?.kid === kidId ? this.heist : { kid: kidId, step: 0 };
+    this.luna = this.luna?.kid === kidId ? this.luna : { kid: kidId, step: 0 };
+    Cloud.lunaGet({ id: kidId }).then(l => { this.luna = { ...l, kid: kidId }; this.scene?.setLuna?.(l.step || 0, l.done_at); this.cTgL = undefined; this.questChip(); });
+    Cloud.heistGet({ id: kidId }).then(h => { this.heist = { ...h, kid: kidId }; this.scene?.setHeist?.(h.step || 0, h.done_at); this.questChip(); });
     Cloud.missionGet({ id: kidId }).then(m => { this.mission = { ...m, kid: kidId }; this.scene?.setMission?.(m.step || 0, m.done_at); this.questChip(); });
+    this.world = opts.world || 'main'; Cloud.city.world = this.world;
     this.inside = false; this.kidId = kidId; this.back = back; this.spawn = null; this.startCar = opts.car || null; this.resumeJob = null; this.actK = null;
     if (window.__kgTestClient) window.__kgCity = this;
     show('s-city'); this.render(); this.mount();
   },
   render(){
     const k = this.me; if (!k) return;
+    $('ct-title').textContent = this.world === 'future' ? '🚀 עיר העתיד' : '🏙️ העיר';
     // בתוך בניין: בלי מפה, כוכבים, צופר ודיבור; רואים באיזו קומה
     ['ct-map', 'ct-stars', 'ct-chatbtn'].forEach(id => $(id).hidden = !!this.inside); $('ct-floor').hidden = !this.inside; this.questChip?.();
     if (this.inside){ $('ct-horn').hidden = true; $('ct-job').hidden = true; $('ct-arrow').hidden = true; }
@@ -104,7 +145,7 @@ export const CityUI = {
     const { mountCity } = await import('./city.js'); if (tok !== this.tok) return;
     const me = this.me;
     this.scene = mountCity($('ct-stage'), {
-      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn, startCar: this.spawn ? null : this.startCar, familyColor: me.color, shipIsland: !!this.shipIsland,
+      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn, startCar: this.spawn ? null : this.startCar, familyColor: me.color, shipIsland: !!this.shipIsland, world: this.world, spawnCar: this.spawnCar || null, onHighway: (k, info) => this.highwayEvent(k, info), onPortal: () => { beep(400, .1); setTimeout(() => beep(1200, .15), 100); this.msg('🌀 ווווש! שער טלפורטציה'); }, onPad: () => { beep(500, .05); setTimeout(() => beep(1000, .1), 60); },
       ownedCars: Cloud.items.filter(i => i.category === 'car' && Cloud.owns(me.id, i.id)).map(i => i.id),
       onPlace: p => this.enter(p), onEnterApt: e => this.enterApt(e), onMsg: t => this.msg(t), onChat: () => this.openChat(),
       onJob: label => this.jobBar(label), onJobDone: kind => this.jobDone(kind), onHud: h => this.hud(h),
@@ -112,12 +153,12 @@ export const CityUI = {
       onBump: () => beep(140, .08, 'square'), onHorn: () => { beep(440, .18, 'square'); setTimeout(() => beep(440, .18, 'square'), 220); },
       onJump: () => beep(620, .06), onPara: () => this.once('para', '☂️ המטרייה נפתחה! אפשר לרחף ולכוון'), onRoof: () => this.once('roof', '🏙️ על הגג! אפשר לקפוץ ולרחף למטה עם מטרייה'),
       stars: { seed: this.today(), got: this.starsGot() }, onStar: id => this.star(id),
-      quest: this.quest, onQuest: k => this.questEvent(k), mission: this.mission, onMission: id => this.missionPart(id),
+      quest: this.quest, onQuest: k => this.questEvent(k), mission: this.mission, onMission: id => this.missionPart(id), heist: this.heist, onTrail: (k, i) => this.trailEvent(k, i), luna: this.luna, onLuna: (k, i) => this.lunaEvent(k, i),
       hints: () => this.hints(), onSkip: () => this.capSkip?.()
     });
     this.startPresence();
     if (this.resumeJob){ this.scene.startJob(this.resumeJob.kind, this.resumeJob); this.resumeJob = null; }
-    this.shipIsland = false;
+    this.shipIsland = false; this.spawnCar = null;
     if (window.__kgTestClient) window.__kgCityScene = this.scene;
     this.starsChip(); this.questChip();
   },
@@ -162,7 +203,7 @@ export const CityUI = {
   // ---------- משימת אי המטמון ----------
   // 🎒 התיק: תמיד בפינה. מהבהב כשנכנס אליו משהו חדש
   questChip(){
-    const s = (this.quest?.step || 0) + (this.mission?.step || 0) * 100, seen = +(localStorage.getItem('kgBag_' + this.kidId) || 0);
+    const s = (this.quest?.step || 0) + (this.mission?.step || 0) * 100 + (this.heist?.step || 0) * 10000 + (this.luna?.step || 0) * 1e6, seen = +(localStorage.getItem('kgBag_' + this.kidId) || 0);
     $('ct-quest').hidden = false; $('ct-quest').classList.toggle('new', s > seen);
   },
   async advance(to, answer){
@@ -185,8 +226,10 @@ export const CityUI = {
   },
   // רמזים מהולכי רגל: רק למשימה שעוד לא התחילה, וכשאין משימה אחרת באמצע
   hints(){
-    const q = this.quest?.step || 0, m = this.mission?.step || 0, qOn = q > 0 && !this.quest?.treasure_at, mOn = m > 0 && !this.mission?.done_at;
-    return { pirate: q === 0 && !mOn, bip: m === 0 && !qOn };
+    if (this.world === 'future') return {};
+    const q = this.quest?.step || 0, m = this.mission?.step || 0, h = this.heist?.step || 0, qOn = q > 0 && !this.quest?.treasure_at, mOn = m > 0 && !this.mission?.done_at, hOn = h > 0 && !this.heist?.done_at;
+    const l = this.luna?.step || 0, lOn = l > 0 && !this.luna?.done_at;
+    return { pirate: q === 0 && !mOn && !hOn && !lOn, bip: m === 0 && !qOn && !hOn && !lOn, crown: h === 0 && !qOn && !mOn && !lOn, luna: !!this.heist?.done_at && l === 0 && !qOn && !mOn };
   },
   // הקפטן מדבר: הדמות לא זזה עד שהוא מסיים. הכפתור הצהוב / רווח מדלגים לבועה הבאה
   capTalk(lines){
@@ -255,8 +298,9 @@ export const CityUI = {
     beep(650);
     const s = this.quest.step || 0, found = !!this.quest.treasure_at;
     const ms = this.mission?.step || 0, mDone = !!this.mission?.done_at;
-    try{ localStorage.setItem('kgBag_' + this.kidId, String(s + ms * 100)); }catch(e){} this.questChip();
-    const goals = [questGoal(this.quest), missionGoal(this.mission)].filter(Boolean);
+    const hs = this.heist?.step || 0, hDone = !!this.heist?.done_at, ls = this.luna?.step || 0, lDone = !!this.luna?.done_at;
+    try{ localStorage.setItem('kgBag_' + this.kidId, String(s + ms * 100 + hs * 10000 + ls * 1e6)); }catch(e){} this.questChip();
+    const goals = [questGoal(this.quest), missionGoal(this.mission), heistGoal(this.heist), lunaGoal(this.luna)].filter(Boolean);
     $('ct-qtext').replaceChildren(...goals.map(g => el('div', {}, `🎯 ${g}`)));
     // החפצים שבתיק
     const st = this.scene?.starsInfo?.();
@@ -264,15 +308,20 @@ export const CityUI = {
       s >= 3 && { icon: '🗺️', name: 'מפת המטמון', fn: () => this.showMap() },
       s >= 4 && { icon: '🔑', name: 'מפתחות הספינה' },
       found && { icon: '🏆', name: 'מטבע זהב מהאוצר' },
-      Cloud.owns(this.me?.id, 'compass') && { icon: '🧭', name: 'מצפן לספינה' },
+      Cloud.owns(this.me?.id, 'compass') && { icon: '🧭', name: 'מצפן' },
       ms >= 1 && !mDone && { icon: '📡', name: 'הגלאי של בִּיפּ' },
       ...(mDone ? [] : PART_LIST.filter(p => ms >= p[3]).map(p => ({ icon: p[0], name: p[1], digit: p[2] }))),
       mDone && { icon: '🛸', name: 'מזכרת מכוכב ציפציף' },
+      hs >= 3 && !hDone && { icon: '📝', name: 'הפתק של הגנב' },
+      hs >= 5 && !hDone && { icon: '👑', name: 'הכתר של העיר' },
+      hDone && { icon: '🏅', name: 'מדליית בלש מהמשטרה' },
+      ls >= 2 && !lDone && { icon: '🎫', name: `כרטיסים מוזהבים: ${Math.min(5, ls - 1)}/5` },
+      lDone && { icon: '🎪', name: 'כרטיס VIP ללונה פארק' },
       st && { icon: '⭐', name: `כוכבי היום ${st.got}/${st.total}` },
       { icon: '🪙', name: `${this.me?.coins || 0} מטבעות` }
     ].filter(Boolean);
     $('ct-bag').replaceChildren(...items.map(it => el(it.fn ? 'button' : 'div', { class: 'ct-bagit' + (it.fn ? ' click' : ''), ...(it.fn ? { onclick: () => { beep(700); it.fn(); } } : {}) }, el('span', { class: 'ic' }, it.icon), el('span', {}, it.name), ...(it.digit != null ? [el('span', { class: 'dg' }, String(it.digit))] : []))));
-    const notes = [...bagNotes(s, found), ...(mDone ? [`${BIP}: "תודה, חבר! לעולם לא אשכח אותך! 🚀"`] : missionNotes(ms))];
+    const notes = [...bagNotes(s, found), ...heistNotes(hs, hDone), ...lunaNotes(ls, lDone), ...(mDone ? [`${BIP}: "תודה, חבר! לעולם לא אשכח אותך! 🚀"`] : missionNotes(ms))];
     $('ct-notes').replaceChildren(...(notes.length ? [el('b', {}, '📝 פתקים'), ...notes.map(t => el('p', {}, t))] : [el('p', { class: 'muted' }, 'עוד אין כאן פתקים... אולי כדאי לדבר עם אנשים בעיר 👀')]));
     $('ct-qbox').hidden = false;
   },
@@ -306,6 +355,7 @@ export const CityUI = {
   // ---------- בתוך הספינה הטרופה: מטפסים על קרשים נופלים עד האת ----------
   async enterWreck(){
     const me = this.me;
+    ['ct-compass', 'ct-trail', 'ct-det'].forEach(id => $(id).hidden = true);
     beep(500); this.spawn = this.scene?.where(); if (this.spawn){ const dx = -190 - this.spawn.x, dz = -190 - this.spawn.z, d = Math.hypot(dx, dz) || 1; this.spawn.x += dx / d * 2.4; this.spawn.z += dz / d * 2.4; } this.shipIsland = this.scene?.shipAtIsland?.() ?? true; this.stopPresence(); this.closeChat(); this.toggleMap(false);
     this.scene?.dispose(); this.scene = null; this.inside = true; this.render(); $('ct-floor').textContent = '⚓ 0%';
     $('ct-hint').textContent = this.touch ? 'העיגול: ימינה ושמאלה הולכים, למעלה קופצים. הכפתור הצהוב: לקפוץ. יוצאים מהדלת למטה משמאל' : 'ימינה ושמאלה הולכים. רווח או למעלה: לקפוץ. יוצאים מהדלת למטה משמאל';
@@ -323,6 +373,292 @@ export const CityUI = {
     });
     if (window.__kgTestClient) window.__kgCityScene = this.scene;
     this.msg(this.touch ? '⚓ בתוך הספינה! ימינה ושמאלה הולכים, הכפתור הצהוב קופץ. האת למעלה!' : '⚓ בתוך הספינה! ימינה ושמאלה הולכים, רווח או למעלה קופצים. האת למעלה!');
+  },
+
+  // ---------- הכביש המהיר לעיר העתיד ----------
+  allDone(){ return !!(this.quest?.treasure_at && this.mission?.done_at && this.heist?.done_at && this.luna?.done_at); },
+  async highwayGate(){
+    if (this.world === 'future'){ this.once('hw-back', '🛣️ נוסעים צפונה על הגשר, עד הסוף, כדי לחזור לעיר הישנה'); return; }
+    const list = [['🏴‍☠️ אי המטמון', !!this.quest?.treasure_at], ['🚀 החללית של בִּיפּ', !!this.mission?.done_at], ['👑 הכתר של העיר', !!this.heist?.done_at], ['🎡 הלונה פארק', !!this.luna?.done_at]];
+    if (list.some(([, d]) => !d)){
+      beep(200, .3, 'square');
+      await ask({ title: '🚧 הכביש המהיר סגור', text: 'המחסום נפתח רק למי שהשלים את כל המשימות של העיר:\n\n' + list.map(([n, d]) => `${d ? '✅' : '⬜'} ${n}`).join('\n'), ok: '👍 הבנתי' });
+      return;
+    }
+    const now = Date.now(); if (now - (this.hwMsgT || 0) < 20000) return; this.hwMsgT = now;
+    this.msg('🛣️ המחסום פתוח! נוסעים צפונה על הגשר לעיר העתיד. זהירות: כל המכוניות באות מולכם, וכל התנגשות מחזירה להתחלה!');
+  },
+  highwayEvent(k, info){
+    if (k === 'crash'){ beep(120, .5, 'sawtooth'); setTimeout(() => beep(90, .4, 'square'), 150); this.msg('💥 בום! חוזרים לתחילת הכביש'); return; }
+    if (k !== 'end' || this.inside) return;
+    const go = this.world !== 'future', E = this.scene?.E ?? 79.5, L = this.scene?.HWL ?? 420;
+    fanfare();
+    this.stopPresence(); this.closeChat(); this.toggleMap(false);
+    this.scene?.dispose(); this.scene = null;
+    this.world = go ? 'future' : 'main'; Cloud.city.world = this.world;
+    this.spawn = { x: 0, z: -E - L + 16, ry: 0 };
+    this.spawnCar = info?.type ? { type: info.type, color: this.me?.color || '#e53935' } : null;
+    this.render(); this.mount();
+    setTimeout(() => this.msg(go ? '🚀 ברוכים הבאים לעיר העתיד! שערים זוהרים, משטחי קפיצה... תחקרו! (בקרוב גם משימות)' : '🏙️ חזרתם לעיר הישנה'), 900);
+  },
+  async enterHighway(go){
+    if (this.inside) return;
+    const me = this.me; beep(500);
+    this.stopPresence(); this.closeChat(); this.toggleMap(false);
+    ['ct-compass', 'ct-trail', 'ct-det'].forEach(id => $(id).hidden = true);
+    this.scene?.dispose(); this.scene = null; this.inside = true; this.render(); $('ct-act').hidden = true;
+    $('ct-floor').textContent = '🛣️ 0%';
+    $('ct-hint').textContent = go ? (this.joyOn ? 'העיגול לצדדים = עוברים נתיב. לא להתנגש!' : 'ימינה/שמאלה = עוברים נתיב. לא להתנגש!') : 'נוסעים הביתה... 🏙️';
+    const tok = this.tok = {};
+    const { mountHighway } = await import('./highway.js'); if (tok !== this.tok) return;
+    const arrive = () => { if (!this.inside) return; this.inside = false; this.scene?.dispose(); this.scene = null;
+      this.world = go ? 'future' : 'main'; Cloud.city.world = this.world; this.spawn = { x: 0, z: -(72 + 4.5 + 3) + 5, ry: 0 }; this.startCar = null;
+      this.render(); this.mount(); setTimeout(() => this.msg(go ? '🚀 ברוכים הבאים לעיר העתיד! (בקרוב יהיו פה משימות חדשות...)' : '🏙️ חזרתם לעיר הישנה'), 900); };
+    const car = Cloud.items.filter(i => i.category === 'car' && Cloud.owns(me.id, i.id)).map(i => i.id)[0] || 'sedan';
+    this.scene = mountHighway($('ct-stage'), { look: lookOf(me), worn: wornOf(me), items: Cloud.items, calm: !go, car, color: me.color || '#e53935',
+      onLane: () => beep(500, .03),
+      onCrash: n => { beep(120, .5, 'sawtooth'); setTimeout(() => beep(90, .4, 'square'), 150); this.msg(`💥 בום! חוזרים לתחילת הכביש (ניסיון ${n})`); },
+      onRestart: () => this.msg('🚗 שוב! תסתכלו רחוק קדימה...'),
+      onHud: h => { $('ct-floor').textContent = `🛣️ ${h.pct}%`; },
+      onArrive: () => { fanfare(); this.msg(go ? '🌆 הגעתם!' : '🏙️ הגעתם'); setTimeout(arrive, go ? 1800 : 600); } });
+    if (window.__kgTestClient) window.__kgCityScene = this.scene;
+    if (go) this.msg('🚗 יוצאים לכביש המהיר!');
+  },
+
+  // ---------- המשימה הרביעית: הלונה פארק ----------
+  async ladvance(to){
+    const r = await Cloud.lunaStep(this.me, to);
+    if (r?.ok){ this.luna.step = r.step; this.scene?.setLuna?.(r.step, this.luna.done_at); this.cTgL = undefined; this.questChip(); }
+    return r;
+  },
+  lunaTarget(){
+    if (this.world === 'future') return null;
+    const P = this.scene?.lunaPos?.(), s = this.luna?.step || 0, gate = this.scene?.lunaGate;
+    if (!P || this.luna?.done_at){ return null; }
+    if (!this.heist?.done_at) return null;
+    if (s === 0 || s === 6) return { ...gate, label: '🎡 השער' };
+    if (s <= 5){ const t = P.tickets[s - 1]; return { x: t.x, z: t.z, label: `🎫 ${s}/5` }; }
+    const k = Object.keys(LUNA_ORDER).find(k2 => LUNA_ORDER[k2] === s);
+    if (k) return { x: P[k].x, z: P[k].z, label: LUNA_NAMES[k] };
+    return { x: P.carousel.x, z: P.carousel.z, label: '🎠 הקרוסלה' };
+  },
+  async lunaGateTalk(){
+    const s = this.luna.step || 0;
+    if (!this.heist?.done_at){ this.msg('🎡 שער ישן וחלוד. השלט אומר: לונה פארק. סגור.'); return; }
+    if (this.luna.done_at || s >= 7) return;
+    if (s === 0){
+      const ok = await ask({ title: '📜 פתק על השער', text: 'מישהו תלה פה פתק, בכתב יד מסולסל:\n\n"מי שרוצה להיכנס ללונה פארק שלי, יוכיח שהוא אמיץ ועקשן. הרוח פיזרה 5 כרטיסים מוזהבים בעיר: 🎫 על גג רחוק, 🎫 גבוה מעל טרמפולינה, 🎫 על הגג הכי גבוה, 🎫 בצד הרחוק של אי המטמון, 🎫 ובקצה הרציף. מצאו את כולם, לפי הסדר, והשער ייפתח. — ?"', ok: '🎫 אני אמצא אותם!' });
+      if (!ok) return;
+      await this.ladvance(1); beep(800); this.msg('🧭 המצפן מראה איפה הכרטיס הראשון!'); return;
+    }
+    if (s < 6){ this.msg(`🔒 השער נעול. יש לכם ${s - 1} מתוך 5 כרטיסים 🎫`); return; }
+    beep(500, .2); setTimeout(() => beep(700, .2), 300); setTimeout(() => beep(1000, .4), 600);
+    await this.ladvance(7); fanfare();
+    this.msg('🔓 קליק... קליק... השרשראות נופלות והשער נפתח!');
+    setTimeout(() => ask({ title: VOICE, text: '"קריייייק... בדיקה, בדיקה... 🎤 ברוכים הבאים ללונה פארק שלי! אף אחד לא ביקר כאן כבר שנים... אם אתם רוצים לפגוש אותי, תצטרכו לעבור 4 אתגרים, לפי הסדר: 🎯 דוכן הקליעה, 🎢 רכבת ההרים, 👻 בית הרפאים, ו-🎡 הגלגל הענק. בהצלחה... חה חה חה!"', ok: '😮 יאללה!' }), 1800);
+  },
+  lunaEvent(k, i){
+    if (k === 'ticket'){ const s = this.luna.step || 0; if (s !== i + 1) return;
+      this.ladvance(s + 1).then(r => { if (!r?.ok) return; fanfare(); this.msg(s + 1 >= 6 ? '🎫 כרטיס 5 מתוך 5! מהר, לשער של הלונה פארק! 🎡' : `🎫 מצאתם כרטיס מוזהב! ${s} מתוך 5. המצפן כבר מראה את הבא`); }); }
+  },
+  async attraction(kind){
+    const s = this.luna.step || 0, done = !!this.luna.done_at;
+    if (kind === 'carousel'){
+      if (done){ this.msg('🎠 הקרוסלה מסתובבת, והמוזיקה מתנגנת. 🤡 פיפו מנופף לכם!'); return; }
+      if (s < 11){ this.msg('🎠 הקרוסלה עומדת. נראה שמישהו מפעיל אותה רק בלילות...'); return; }
+      return this.lunaFinish();
+    }
+    const need = LUNA_ORDER[kind];
+    if (!done && s < need){ this.msg(`🔒 ${LUNA_NAMES[kind]} עוד סגור. קודם: ${LUNA_NAMES[Object.keys(LUNA_ORDER).find(k2 => LUNA_ORDER[k2] === s)] || 'השער'}`); return; }
+    const replay = done || s > need;
+    const cm = kind === 'coaster' ? await import('./coaster.js') : null;
+    const info = { shoot: `יש 60 שניות. לוחצים על המטרות (או מכוונים בחיצים ויורים ברווח): ברווז 1, דוב 2, בלון 3, ברווז זהב 8. לא לפגוע בפצצות! צריך ${'100'} נקודות.`, coaster: `שני סיבובים מהירים! ימינה ושמאלה עוברים נתיב, למטה מתכופפים מתחת לקורות. צריך לאסוף ${cm?.GOAL} כוכבים (מתוך ${cm?.STARS}). פגיעה = מינוס 3.`, haunted: 'מבוך חשוך עם פנס. מצאו 3 מפתחות וחזרו לדלת. אם רוח נוגעת בכם, המפתח האחרון חוזר למקום שלו!', wheel: 'עולים על קרון. הקרונות מתנדנדים, אז הולכים נגד הכיוון כדי לא להחליק! אוספים 3 נתיכים ⚡ שמרחפים ליד המסלול (קופצים אליהם מהקרון ונוחתים בחזרה), קופצים מעל עטלפים, ובסוף קופצים לחדר הבקרה למעלה מימין. עטלף שפוגע לוקח נתיך אחד, ומי שנופל לרצפה מאבד את כל הנתיכים!' }[kind];
+    const ok = await ask({ title: LUNA_NAMES[kind], text: (replay ? '🔁 כבר עברתם את זה! רוצים עוד סיבוב, בשביל הכיף?\n\n' : '') + info, ok: '▶️ מתחילים!' });
+    if (ok) this.enterMini(kind);
+  },
+  async lunaWin(kind){
+    const need = LUNA_ORDER[kind], s = this.luna.step || 0;
+    if (this.luna.done_at || s !== need){ fanfare(); return '🏆 כל הכבוד! עברתם שוב!'; }
+    await this.ladvance(need + 1); fanfare(); setTimeout(fanfare, 600);
+    return need + 1 >= 11 ? '🎉 עברתם את כל 4 האתגרים! 🎠 הקרוסלה... מישהו מחכה שם' : `🎉 עברתם! הבא בתור: ${LUNA_NAMES[Object.keys(LUNA_ORDER).find(k2 => LUNA_ORDER[k2] === need + 1)]}`;
+  },
+  async lunaFinish(){
+    await ask({ title: '🤡 פיפו', text: 'הו-הו-הו! 🎈 הנה אתם! אני פיפו, הליצן שבנה את הלונה פארק הזה לפני הרבה שנים. כשסגרו אותו, התחבאתי פה והפעלתי את המתקנים רק בלילות... חיכיתי למישהו אמיץ מספיק לעבור את כל האתגרים שלי. ועכשיו... הלונה פארק נפתח מחדש! בשבילכם! 🎪', ok: '🎉 יששש!' });
+    const r = await Cloud.lunaClaim(this.me);
+    if (r.error){ this.msg(r.error); return; }
+    this.luna.done_at = this.luna.done_at || new Date().toISOString(); this.cTgL = undefined;
+    this.scene?.setLuna?.(this.luna.step, this.luna.done_at);
+    const P = this.scene?.lunaPos?.(); if (P) this.scene?.celebrate?.(P.carousel, 18);
+    fanfare(); setTimeout(fanfare, 700); setTimeout(fanfare, 1400);
+    setTimeout(() => { this.render(); this.questChip(); if (r.paid > 0) flyCoins(r.paid);
+      this.msg(r.paid > 0 ? '🎪 הלונה פארק פתוח! 🤡 פיפו: "תודה, חבר!" 🪙 +700 מטבעות!' : '🎪 הלונה פארק פתוח! 🤡'); }, 1000);
+  },
+
+  // ---------- המשימה השלישית: הכתר ----------
+  async hadvance(to){
+    const r = await Cloud.heistStep(this.me, to);
+    if (r?.ok){ this.heist.step = r.step; this.scene?.setHeist?.(r.step, this.heist.done_at); this.questChip(); }
+    return r;
+  },
+  async dana(){
+    const s = this.heist.step || 0;
+    if (this.heist.done_at){ this.msg(`${DANA}: "שלום, בלש! הכתר שמור עכשיו היטב 👑"`); return; }
+    beep(900, .05);
+    if (s === 0){
+      const ok = await ask({ title: DANA, text: '🚨 אוי, טוב שבאת! מישהו גנב בלילה את הכתר של העיר! 👑 שבר את התיבה וברח. הוא השאיר עקבות סגולות זוהרות... אבל הן נעלמות מהר מאוד! תעזור לי לתפוס אותו?', ok: '🕵️ אני בפנים!' });
+      if (!ok) return;
+      await this.hadvance(1);
+    }
+    if (s <= 1){
+      await ask({ title: DANA, text: 'מהר! עקוב אחרי העקבות לפני שהן נעלמות. יש לך 50 שניות! ⏱️ אפשר גם ברכב 🚗', ok: '🐾 יוצאים!' });
+      this.scene?.startTrail?.(); beep(700); setTimeout(() => beep(1000), 120); return;
+    }
+    if (s === 5) return this.heistFinish();
+    await ask({ title: DANA, text: { 2: 'העקבות הובילו למחסן 7, בצד המערבי של העיר. היזהר, שמעתי שיש שם מערכת אזעקה! 🚨', 3: 'הגנב ברח על הגגות! חזור לדלת של מחסן 7 ורדוף אחריו! 🏃', 4: 'הוא אמר שהכתר בכספת מתחת למגלשה בגן השעשועים? רוץ לשם! 🔐' }[s], ok: '👍 בדרך!' });
+  },
+  trailEvent(k, i){
+    if (k === 'paw'){ beep(900 + i * 60, .06); return; }
+    if (k === 'fail'){ beep(200, .4, 'sawtooth'); this.msg('💨 העקבות נעלמו... חזרו לשוטרת דנה בכיכר ונסו שוב!'); return; }
+    if (k === 'done'){ this.hadvance(2).then(() => { fanfare(); this.msg('🐾 העקבות מובילות למחסן 7! היכנסו בזהירות... 🚨'); }); }
+  },
+  trailHud(){
+    const ti = this.scene?.trailInfo?.(), el2 = $('ct-trail');
+    if (!ti){ el2.hidden = true; return; }
+    el2.hidden = false; $('ct-trail-n').textContent = `${ti.got}/${ti.n}`; $('ct-trail-t').textContent = ti.left; el2.classList.toggle('hurry', ti.left <= 10);
+    if (ti.left <= 10 && ti.left !== this.tickL){ this.tickL = ti.left; beep(1200, .03); }
+  },
+  warehouse(){
+    const s = this.heist.step || 0;
+    if (s < 2 || this.heist.done_at){ this.msg('🏚️ מחסן 7. הדלת נעולה... ושקט פה. מוזר.'); return; }
+    if (s === 2) return this.enterMini('heist');
+    if (s === 3) return this.enterMini('runner');
+    this.msg('🏚️ המחסן ריק. הגנב כבר נתפס! 🦝');
+  },
+  // נכנסים למשחקון פעולה (פריצה / מרדף), וחוזרים לעיר ליד המחסן
+  async enterMini(kind){
+    if (this.inside) return;
+    const me = this.me; beep(500);
+    if (this.scene?.where){ this.spawn = this.scene.where(); if (LUNA_ORDER[kind]) this.spawn.z += 2.6; else this.spawn.x += 2.4; }   // חוזרים קצת רחוק מהדלת, כדי לא להיכנס שוב מיד
+    this.stopPresence(); this.closeChat(); this.toggleMap(false);
+    this.scene?.dispose(); this.scene = null; this.inside = true; this.render(); $('ct-floor').textContent = kind === 'heist' ? '🚨 0%' : '🦝 …';
+    if (LUNA_ORDER[kind]) return this.enterLunaMini(kind);
+    $('ct-hint').textContent = kind === 'heist'
+      ? (this.joyOn ? 'העיגול: ימינה ושמאלה הולכים, למעלה קופצים. אל תיגעו בלייזרים האדומים!' : 'ימינה ושמאלה הולכים. רווח או למעלה: לקפוץ. אל תיגעו בלייזרים האדומים!')
+      : (this.joyOn ? 'רצים לבד! העיגול לצדדים = מחליפים נתיב, למעלה או הכפתור הצהוב = קפיצה' : 'רצים לבד! ימינה/שמאלה = מחליפים נתיב, רווח או למעלה = קפיצה');
+    const tok = this.tok = {};
+    ['ct-compass', 'ct-trail', 'ct-det'].forEach(id => $(id).hidden = true);
+    const back = (after) => { if (!this.inside) return; this.inside = false; this.scene?.dispose(); this.scene = null; this.render(); this.mount(); if (after) setTimeout(after, 600); };
+    const common = { look: lookOf(me), worn: wornOf(me), items: Cloud.items, onJump: () => beep(620, .05), onLand: () => beep(220, .04, 'triangle') };
+    if (kind === 'heist'){
+      const { mountHeist } = await import('./heist.js'); if (tok !== this.tok) return;
+      this.scene = mountHeist($('ct-stage'), { ...common,
+        onHud: h => { $('ct-floor').textContent = `🚨 ${h.pct}%`; },
+        onAlarm: n => { [0, 180, 360].forEach(t => setTimeout(() => beep(n % 2 ? 900 : 700, .15, 'square'), t)); this.msg(n < 3 ? '🚨 אזעקה! חוזרים לדגל האחרון...' : '🚨 אזעקה! תסתכלו מתי הלייזר כבה ⏱️'); },
+        onFlag: () => { beep(1000, .08); setTimeout(() => beep(1300, .1), 100); this.msg('🚩 נקודת שמירה!'); },
+        onWin: async () => { fanfare(); await this.hadvance(3); this.msg('📝 מצאתם פתק: "חה חה! לא תתפסו אותי! 🦝 — ראקי"');
+          setTimeout(() => back(async () => { const go = await ask({ title: '🦝 הנה הוא!', text: 'דביבון עם מסכה ותיק סגול קפץ מהחלון של המחסן ורץ על הגגות! הכתר בתיק שלו! 👑', ok: '🏃 לרדוף אחריו!' }); if (go) this.enterMini('runner'); }), 2200); }
+      });
+      this.msg('🚨 שששש... נכנסנו למחסן. אל תיגעו בלייזרים!');
+    } else {
+      const { mountRunner } = await import('./runner.js'); if (tok !== this.tok) return;
+      this.scene = mountRunner($('ct-stage'), { ...common,
+        onLane: () => beep(500, .03), onJump: () => beep(700, .05),
+        onHud: h => { $('ct-floor').textContent = `🦝 ${h.gap} מ׳`; $('ct-floor').style.color = h.gap > h.lose - 12 ? '#ff8a80' : ''; },
+        onHit: kind2 => { beep(140, .25, 'square'); this.msg(kind2 === 'chimney' ? '💥 בום! ארובה! הוא מתרחק...' : '💥 אאוץ׳! מזגן! קופצים מעליהם'); },
+        onFall: () => { beep(110, .4, 'sawtooth'); this.msg('😵 נפלתם בין הגגות! קופצים כשמגיעים לקצה'); },
+        onWin: async () => { fanfare(); await this.hadvance(4); this.msg('🎉 תפסתם אותו!');
+          setTimeout(() => back(() => ask({ title: '🦝 ראקי נתפס!', text: '"בסדר, בסדר! מודה! 😩 אין לי את הכתר... החבאתי אותו בכספת מתחת למגלשה בגן השעשועים. אבל הקוד? הכספת מנגנת שיר של צבעים, ואני תמיד שוכח אותו!"', ok: '🔐 לגן השעשועים!' })), 2400); },
+        onLose: () => { beep(200, .5, 'sawtooth'); this.msg('💨 הוא ברח! חזרו לדלת של מחסן 7 ונסו שוב'); setTimeout(() => back(), 2600); }
+      });
+      this.msg('🏃 תפסו אותו! מחליפים נתיב מול ארובות, קופצים מעל מזגנים ורווחים!');
+    }
+    if (window.__kgTestClient) window.__kgCityScene = this.scene;
+  },
+  async enterLunaMini(kind){
+    const me = this.me, tok = this.tok = {};
+    ['ct-compass', 'ct-trail', 'ct-det'].forEach(id => $(id).hidden = true);
+    if (kind === 'haunted' || kind === 'coaster') $('ct-act').hidden = true;
+    $('ct-floor').style.color = '';
+    $('ct-hint').textContent = { shoot: this.joyOn ? 'נוגעים במטרות כדי לירות. לא בפצצות!' : 'לוחצים על המטרות עם העכבר (או חיצים + רווח). לא בפצצות!', coaster: this.joyOn ? 'העיגול: לצדדים = נתיב, למטה = להתכופף' : 'ימינה/שמאלה = נתיב. חץ למטה = להתכופף', haunted: this.joyOn ? 'העיגול = הולכים. מוצאים 3 מפתחות וחוזרים לדלת' : 'חיצים = הולכים. מוצאים 3 מפתחות וחוזרים לדלת', wheel: this.joyOn ? 'העיגול: ימינה ושמאלה, למעלה או הכפתור הצהוב = קפיצה' : 'ימינה ושמאלה הולכים. רווח או למעלה = קפיצה' }[kind];
+    const back = (after) => { if (!this.inside) return; this.inside = false; this.scene?.dispose(); this.scene = null; $('ct-floor').style.color = ''; this.render(); this.mount(); if (after) setTimeout(after, 700); };
+    const common = { look: lookOf(me), worn: wornOf(me), items: Cloud.items, onJump: () => beep(620, .05), onLand: () => beep(220, .04, 'triangle') };
+    const lose = text => { beep(200, .5, 'sawtooth'); this.msg(text); setTimeout(() => back(), 2800); };
+    const win = async () => { const m = await this.lunaWin(kind); this.msg(m); setTimeout(() => back(() => this.msg(m)), 2600); };
+    let mod;
+    if (kind === 'shoot'){ mod = await import('./shooting.js'); if (tok !== this.tok) return;
+      this.scene = mod.mountShooting($('ct-stage'), { ...common, onShot: () => beep(900, .03, 'square'),
+        onHit: (k, pts, sc) => { beep(pts > 0 ? 1200 + pts * 60 : 120, pts > 0 ? .06 : .3, pts > 0 ? 'triangle' : 'sawtooth'); if (k === 'gold') this.msg('✨ ברווז זהב! +8'); if (k === 'bomb') this.msg('💣 בום! מינוס 5'); },
+        onHud: h => { $('ct-floor').textContent = `🎯 ${h.score}/${h.goal} ⏱️ ${h.left}`; },
+        onEnd: (ok, sc) => ok ? win() : lose(`⏱️ נגמר הזמן! ${sc} נקודות (צריך ${mod.GOAL}). נסו שוב!`) });
+    } else if (kind === 'coaster'){ mod = await import('./coaster.js'); if (tok !== this.tok) return;
+      this.scene = mod.mountCoaster($('ct-stage'), { ...common, onLane: () => beep(500, .03), onStar: (n, at) => { beep(1500, .03, 'triangle'); this.flyStar(at); },
+        onHit: k => { beep(130, .3, 'square'); this.msg(k === 'bar' ? '💥 קורה! מתכופפים (למטה) מתחת לקורות האדומות' : '💥 שלט! עוברים נתיב'); },
+        onLap: n => { if (n === 2) this.msg('🔁 סיבוב שני! מהר יותר...'); },
+        onHud: h => { $('ct-floor').textContent = `⭐ ${h.got}/${h.goal} · ${h.pct}%`; },
+        onEnd: (ok, got) => ok ? win() : lose(`🎢 אספתם ${got} כוכבים (צריך ${mod.GOAL}). עוד ניסיון!`) });
+    } else if (kind === 'haunted'){ mod = await import('./haunted.js'); if (tok !== this.tok) return;
+      this.scene = mod.mountHaunted($('ct-stage'), { ...common,
+        onKey: n => { beep(1300, .1); setTimeout(() => beep(1700, .1), 120); this.msg(n >= mod.KEYS ? '🗝️ כל המפתחות! עכשיו חזרה לדלת (הירוקה)' : `🗝️ מפתח! ${n}/${mod.KEYS}`); },
+        onBoo: n => { beep(90, .6, 'sawtooth'); this.msg(`👻 בּוּ! הרוח לקחה מפתח והחזירה אתכם להתחלה (${n}/${mod.KEYS})`); },
+        onHud: h => { $('ct-floor').textContent = `🗝️ ${h.have}/${h.of}`; },
+        onWin: () => win() });
+    } else { mod = await import('./wheelclimb.js'); if (tok !== this.tok) return;
+      this.scene = mod.mountWheel($('ct-stage'), { ...common,
+        onBat: (lost, n) => { beep(160, .25, 'square'); this.msg(lost ? `🦇 עטלף! הוא לקח נתיך ⚡ (נשארו ${n}/3)` : '🦇 עטלף!'); }, onFall: n => { beep(110, .4, 'sawtooth'); this.msg(n ? '😵 נפלתם לרצפה! כל הנתיכים חזרו למקום. עולים על הקרון הבא' : '😵 נפלתם! עולים על הקרון הבא'); },
+        onFuse: n => { beep(1400, .08); setTimeout(() => beep(1800, .1), 100); this.msg(n >= 3 ? '⚡ כל 3 הנתיכים! עכשיו לחדר הבקרה למעלה מימין' : `⚡ נתיך ${n}/3!`); },
+        onNeedFuses: n => { beep(200, .3, 'square'); this.msg(`🔒 חדר הבקרה בלי חשמל! צריך 3 נתיכים ⚡ (יש ${n})`); },
+        onHud: h => { $('ct-floor').textContent = `🎡 ${h.pct}% · ⚡ ${h.fuses}/3`; },
+        onWin: () => win() });
+    }
+    if (window.__kgTestClient) window.__kgCityScene = this.scene;
+    this.msg({ shoot: '🎯 מוכנים... ירייה!', coaster: '🎢 החגורה סגורה? יוצאים!', haunted: '👻 חושך... הדליקו את הפנס', wheel: '🎡 עלו על קרון כשהוא למטה!' }[kind]);
+  },
+  // כוכב שנאסף עף מהמקום שלו על המסך אל המונה למעלה, והמונה קופץ
+  flyStar(at){
+    const tgt = $('ct-floor'), tr = tgt.getBoundingClientRect(); if (!at || !tr.width) return;
+    const e = document.createElement('span'); e.className = 'coin-fly'; e.textContent = '⭐'; document.body.appendChild(e);
+    const tx = tr.left + 22, ty = tr.top + tr.height / 2;
+    e.animate([{ transform: `translate(${at.x}px,${at.y}px) scale(1.3)`, opacity: 1 }, { transform: `translate(${(at.x + tx) / 2}px,${Math.min(at.y, ty) - 40}px) scale(1)`, offset: .5 }, { transform: `translate(${tx}px,${ty}px) scale(.5)`, opacity: .8 }], { duration: 550, easing: 'ease-in', fill: 'both' });
+    setTimeout(() => { e.remove(); tgt.classList.remove('coin-pop'); void tgt.offsetWidth; tgt.classList.add('coin-pop'); }, 560);
+  },
+  // הכספת: "שמעון אומר" עם 4 צבעים. 4 סיבובים (3, 4, 5, 6 צבעים). טעות = מתחילים מהתחלה עם שיר חדש
+  safe(){
+    const s = this.heist.step || 0;
+    if (s !== 4){ this.msg(s > 4 ? '🔓 הכספת פתוחה וריקה.' : '🔒 כספת קטנה וכבדה מתחת למגלשה... מה היא עושה פה?'); return; }
+    const box2 = $('ct-simon'), btns = [...box2.querySelectorAll('.ct-simon-grid button')], TONES = [330, 440, 554, 659], LENS = [3, 4, 5, 6];
+    let round = 0, seq = [], pos = 0, busy = true, closed = false;
+    const say = t => $('ct-simon-msg').textContent = t;
+    const flash = (i, ms) => { btns[i].classList.add('lit'); beep(TONES[i], ms / 1000 * .9, 'triangle'); setTimeout(() => btns[i].classList.remove('lit'), ms); };
+    const play = () => { busy = true; pos = 0; say(`🎵 סיבוב ${round + 1} מתוך ${LENS.length}: הקשיבו...`); const ms = Math.max(330, 560 - round * 60);
+      seq.forEach((c, k) => setTimeout(() => { if (!closed) flash(c, ms - 90); }, 700 + k * ms)); setTimeout(() => { if (closed) return; busy = false; say('👆 עכשיו אתם: לחצו לפי אותו סדר'); }, 700 + seq.length * ms); };
+    const newSeq = () => { seq = Array.from({ length: LENS[round] }, () => Math.floor(Math.random() * 4)); };
+    const close = () => { closed = true; box2.hidden = true; btns.forEach(b => b.onclick = null); };
+    btns.forEach(b => b.onclick = () => { if (busy) return; const i = +b.dataset.i; flash(i, 220);
+      if (i !== seq[pos]){ busy = true; beep(110, .5, 'sawtooth'); say('❌ אוי! צליל לא נכון... הכספת מתאפסת. מתחילים מההתחלה'); round = 0; newSeq(); setTimeout(() => !closed && play(), 1600); return; }
+      pos++; if (pos < seq.length) return;
+      busy = true; round++;
+      if (round >= LENS.length){ say('🔓 קליק! הכספת נפתחה!'); setTimeout(async () => { close(); fanfare(); await this.hadvance(5); this.msg('👑 מצאתם את הכתר! מהר, החזירו אותו לשוטרת דנה בכיכר!'); }, 1100); return; }
+      say('✅ נכון! עוד סיבוב...'); beep(1200, .08); newSeq(); setTimeout(() => !closed && play(), 1100); });
+    $('ct-simon-x').onclick = () => { close(); this.msg('🔐 אפשר לחזור לכספת מתי שרוצים'); };
+    box2.hidden = false; newSeq(); play();
+  },
+  async heistFinish(){
+    await ask({ title: DANA, text: '👑 הכתר! מצאת אותו! אני לא מאמינה! בוא נחזיר אותו למקום...', ok: '👑 להחזיר את הכתר' });
+    const r = await Cloud.heistClaim(this.me);
+    if (r.error){ this.msg(r.error); return; }
+    this.heist.done_at = this.heist.done_at || new Date().toISOString();
+    this.cTgL = undefined;
+    this.scene?.setHeist?.(this.heist.step, this.heist.done_at); this.scene?.celebrate?.();
+    fanfare(); setTimeout(fanfare, 700);
+    setTimeout(async () => { this.render(); this.questChip(); if (r.paid > 0) flyCoins(r.paid);
+      this.msg(r.paid > 0 ? `🏅 ${DANA}: "אתה הבלש הכי טוב בעיר!" 🪙 +600 מטבעות!` : `${DANA}: "הכתר כבר במקום. תודה שוב! 🏅"`);
+      if (r.paid > 0){
+        await new Promise(res => setTimeout(res, 2600));
+        await ask({ title: DANA, text: (r.gift ? 'רגע, יש לי עוד משהו בשבילך: 🧭 מצפן של בלשים! הוא מראה את הדרך בים, וגם לכל מקום שהמשימה הבאה תדרוש. ' : 'ואת המצפן שלך תשמור קרוב: 🧭 הוא יראה לך את הדרך. ')
+          + 'ועוד משהו... בתיק של ראקי מצאנו כרטיס ישן ללונה פארק הנטוש, בקצה המזרחי של העיר. 🎡 אומרים שבלילות נדלקים שם אורות, ושומעים מוזיקה של קרוסלה... אבל הוא סגור כבר שנים! 👀', ok: '🧭 תודה!' });
+        if (r.gift){ beep(900, .06); setTimeout(() => beep(1300, .1), 120); this.msg('🧭 קיבלתם מצפן! הוא בתיק, והמחט מראה לאן ללכת'); }
+      }
+    }, 900);
   },
 
   // ---------- המשימה של בִּיפּ ----------
@@ -413,6 +749,12 @@ export const CityUI = {
     if (p.kind === 'station') return this.station(p.n);
     if (p.kind === 'dig') return this.dig();
     if (p.kind === 'bip') return this.bip();
+    if (p.kind === 'dana') return this.dana();
+    if (p.kind === 'warehouse') return this.warehouse();
+    if (p.kind === 'safe') return this.safe();
+    if (p.kind === 'luna') return this.lunaGateTalk();
+    if (p.kind === 'highway') return this.highwayGate();
+    if (['carousel', 'shoot', 'coaster', 'haunted', 'wheel'].includes(p.kind)) return this.attraction(p.kind);
     if (p.kind === 'home'){
       if (await ask({ title: '🏠 לחזור הביתה?', text: this.scene?.inCar ? 'משאירים את הרכב בחניה וחוזרים לעולם שלך, לחצר.' : 'חוזרים לעולם שלך, לחצר.', ok: 'הביתה' })) this.leave();
       return;
@@ -443,12 +785,14 @@ export const CityUI = {
     if (k && k !== this.actK){ this.actK = k; $('ct-act').textContent = { car: '🚗', heli: '🚁', land: '🛬', exit: '🚶', jump: '🦘', dig: '🪏' }[k]; $('ct-act').setAttribute('aria-label', { car: 'להיכנס לרכב', heli: 'לעלות למסוק', land: 'לנחות', exit: 'לצאת', jump: 'לקפוץ' }[k]);
       if (k === 'heli') this.once('heli', this.touch ? '🚁 מסוק! לחצו על הכפתור כדי לעלות' : '🚁 מסוק! רווח כדי לעלות');
       if (k === 'car') this.once('car', this.touch ? '🚗 לחצו על הכפתור כדי להיכנס לרכב' : '🚗 רווח: להיכנס לרכב'); }
-    this.detector();
+    this.detector(); this.trailHud();
+    this.scene?.setHighwayOpen?.(this.allDone());
+    if (this.scene?.setCompassTarget){ const tg = this.lunaTarget(); if ((tg && tg.label) !== this.cTgL){ this.cTgL = tg && tg.label; this.scene.setCompassTarget(tg); } }
     if (this.scene?.chase) this.once('island-cam', this.joyOn ? '🏝️ באי המצלמה מאחוריכם: העיגול למעלה = קדימה, לצדדים = מסתובבים' : '🏝️ באי המצלמה מאחוריכם: למעלה = קדימה, ימינה ושמאלה = מסתובבים');
     let cp = h?.compass;
-    if (cp && !Cloud.owns(this.me?.id, 'compass')){ cp = false; h = null; this.once('compass-tip', '🧭 טיפ: בסוכנות הרכב אפשר לקנות מצפן שמראה את הדרך בים'); }
+    if (cp && !Cloud.owns(this.me?.id, 'compass')){ const ship = h.to === 'harbor' || h.to === 'island'; cp = false; h = null; if (ship) this.once('compass-tip', '🧭 טיפ: בסוכנות הרכב אפשר לקנות מצפן שמראה את הדרך בים'); }
     $('ct-compass').hidden = !cp;
-    if (cp){ $('ct-needle').style.transform = `rotate(${h.angle}rad)`; $('ct-cto').textContent = h.to === 'harbor' ? '⚓ הנמל' : '🏝️ האי'; $('ct-cdist').textContent = h.dist < 25 ? 'כמעט שם!' : `${h.dist} מ׳`; h = null; }
+    if (cp){ $('ct-needle').style.transform = `rotate(${h.angle}rad)`; $('ct-cto').textContent = h.to === 'harbor' ? '⚓ הנמל' : h.to === 'island' ? '🏝️ האי' : h.to; $('ct-cdist').textContent = h.dist < 25 ? 'כמעט שם!' : `${h.dist} מ׳`; h = null; }
     $('ct-arrow').hidden = !h;
     if (h){ $('ct-arrow').firstElementChild.style.transform = `rotate(${h.angle}rad)`; $('ct-dist').textContent = `${h.dist} מ׳`; }
   },
@@ -469,7 +813,7 @@ export const CityUI = {
     x.fillStyle = '#7cc855'; x.fillRect(0, 0, S, S);
     x.fillStyle = '#5a5f66';
     for (let i = 0; i <= NB; i++){ const r = roadAt(i); x.fillRect(...P(r - ROAD / 2, -E + 3), ROAD * k, (E * 2 - 6) * k); x.fillRect(...P(-E + 3, r - ROAD / 2), (E * 2 - 6) * k, ROAD * k); }
-    const byB = new Map(PLACES.map(p => [p.bx + ',' + p.bz, p]));
+    const byB = new Map((this.scene?.places || PLACES).map(p => [p.bx + ',' + p.bz, p]));
     x.textAlign = 'center'; x.textBaseline = 'middle';
     for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++){
       const c0 = blockCenter(bx, bz), p = byB.get(bx + ',' + bz), h = BLOCK / 2;

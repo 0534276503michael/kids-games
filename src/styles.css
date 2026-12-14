@@ -509,3 +509,20 @@ img.av3d{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;borde
 .ct-hub{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#ffd54f;border:2px solid #5d4037}
 .ct-compass b{color:#fff;text-shadow:0 1px 3px #000;font-size:.95rem}
 .ct-compass small{color:#ffe082;text-shadow:0 1px 3px #000;font-weight:800}
+
+.ct-trail{position:absolute;top:58px;left:50%;transform:translateX(-50%);z-index:3;pointer-events:none;background:#2a0040dd;border:2px solid #ea80fc;color:#fff;font-weight:900;padding:6px 14px;border-radius:16px;display:flex;gap:8px;align-items:center;font-size:1.1rem;box-shadow:0 0 14px #d500f988}
+.ct-trail[hidden]{display:none}
+.ct-trail.hurry{border-color:#ff1744;animation:pulse .35s ease-in-out infinite alternate}
+.ct-simon{position:absolute;inset:0;z-index:6;background:#000a;display:flex;align-items:center;justify-content:center}
+.ct-simon[hidden]{display:none}
+.ct-simon-box{position:relative;background:linear-gradient(#37474f,#263238);border:4px solid #90a4ae;border-radius:24px;padding:16px 16px 12px;width:min(92%,360px);box-shadow:0 10px 40px #000a;text-align:center;color:#eceff1}
+.ct-simon-title{font-weight:900;font-size:1.25rem;margin-bottom:10px}
+.ct-simon-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;aspect-ratio:1;padding:10px;background:#1c262b;border-radius:50%}
+.ct-simon-grid button{border:none;cursor:pointer;opacity:.45;transition:opacity .08s,transform .08s,filter .08s;box-shadow:inset 0 -8px 0 #0004}
+.ct-simon-grid .s0{background:#e53935;border-radius:100% 12px 12px 12px}.ct-simon-grid .s1{background:#43a047;border-radius:12px 100% 12px 12px}
+.ct-simon-grid .s2{background:#fdd835;border-radius:12px 12px 12px 100%}.ct-simon-grid .s3{background:#1e88e5;border-radius:12px 12px 100% 12px}
+.ct-simon-grid button.lit{opacity:1;filter:brightness(1.35) drop-shadow(0 0 14px #fff);transform:scale(.96)}
+.ct-simon-msg{min-height:2.6em;margin-top:10px;font-weight:800}
+.ct-simon-x{position:absolute;top:8px;left:10px;background:none;border:none;color:#cfd8dc;font-size:1.3rem;cursor:pointer}
+
+.acct-email{opacity:.8;font-size:.9rem;margin:6px 0 2px;direction:ltr}

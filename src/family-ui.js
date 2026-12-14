@@ -238,7 +238,7 @@ export const FamilyUI = {
   },
 
   // ---------- אזור הורים ----------
-  showParent(){ this.current = 'parent'; this.renderParent(); show('s-parent'); },
+  showParent(){ this.current = 'parent'; this.renderParent(); const em = document.getElementById('acct-email'); if (em) em.textContent = Cloud.user?.email ? `👤 ${Cloud.user.email}` : ''; show('s-parent'); },
   renderParent(){
     $('par-title').textContent = `👨‍👩‍👧 ${Cloud.member.family_name} · הורים`;
     $('par-code').textContent = Cloud.member.family_code || '';
@@ -541,7 +541,7 @@ export const FamilyUI = {
     $('bd-shop').onclick = () => { beep(600); this.showShop('hat'); };
     $('shop-build').onclick = () => { beep(600); this.showBuilder(); };
     $('btn-logout').onclick = async () => {
-      const ok = await ask({ title: 'לצאת מהחשבון?', text: 'כל הנתונים שמורים, ותראו אותם כשתתחברו שוב.', ok: 'יציאה' });
+      const ok = await ask({ title: 'להתנתק?', text: `מחוברים עכשיו עם ${Cloud.user?.email || 'חשבון Google'}.\n\nכל הנתונים שמורים. אחרי ההתנתקות לוחצים "התחברות עם Google" ובוחרים חשבון אחר (או את אותו חשבון).`, ok: '🔄 התנתקות' });
       if (ok){ await Cloud.signOut(); show('s-login'); }
     };
     $('nf-create').onclick = async () => {
