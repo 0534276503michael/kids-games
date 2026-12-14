@@ -144,8 +144,9 @@ export const CityUI = {
     if (!has3d()){ $('ct-stage').replaceChildren(el('p', { class: 'pl-no3d' }, 'המכשיר הזה לא תומך בתלת-ממד 😕')); return; }
     const { mountCity } = await import('./city.js'); if (tok !== this.tok) return;
     const me = this.me;
+    const keep = !!this.oldScene;
     this.scene = mountCity($('ct-stage'), {
-      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn, startCar: this.spawn ? null : this.startCar, familyColor: me.color, shipIsland: !!this.shipIsland, world: this.world, spawnCar: this.spawnCar || null, onHighway: (k, info) => this.highwayEvent(k, info), onPortal: () => { beep(400, .1); setTimeout(() => beep(1200, .15), 100); this.msg('🌀 ווווש! שער טלפורטציה'); }, onPad: () => { beep(500, .05); setTimeout(() => beep(1000, .1), 60); },
+      look: lookOf(me), worn: wornOf(me), items: Cloud.items, spawn: this.spawn, startCar: this.spawn ? null : this.startCar, familyColor: me.color, shipIsland: !!this.shipIsland, world: this.world, spawnCar: this.spawnCar || null, hwState: this.hwState || null, keep, held: this.held || null, onHighway: (k, info) => this.highwayEvent(k, info), onPortal: () => { beep(400, .1); setTimeout(() => beep(1200, .15), 100); this.msg('🌀 ווווש! שער טלפורטציה'); }, onPad: () => { beep(500, .05); setTimeout(() => beep(1000, .1), 60); },
       ownedCars: Cloud.items.filter(i => i.category === 'car' && Cloud.owns(me.id, i.id)).map(i => i.id),
       onPlace: p => this.enter(p), onEnterApt: e => this.enterApt(e), onMsg: t => this.msg(t), onChat: () => this.openChat(),
       onJob: label => this.jobBar(label), onJobDone: kind => this.jobDone(kind), onHud: h => this.hud(h),
@@ -158,7 +159,8 @@ export const CityUI = {
     });
     this.startPresence();
     if (this.resumeJob){ this.scene.startJob(this.resumeJob.kind, this.resumeJob); this.resumeJob = null; }
-    this.shipIsland = false; this.spawnCar = null;
+    this.shipIsland = false; this.spawnCar = null; this.hwState = null; this.held = null;
+    if (this.oldScene){ const os = this.oldScene, oc = this.oldCanvas; this.oldScene = this.oldCanvas = null; requestAnimationFrame(() => requestAnimationFrame(() => { os.dispose(); oc?.remove(); })); }
     if (window.__kgTestClient) window.__kgCityScene = this.scene;
     this.starsChip(); this.questChip();
   },
@@ -389,18 +391,30 @@ export const CityUI = {
     this.msg('🛣️ המחסום פתוח! נוסעים צפונה על הגשר לעיר העתיד. זהירות: כל המכוניות באות מולכם, וכל התנגשות מחזירה להתחלה!');
   },
   highwayEvent(k, info){
-    if (k === 'crash'){ beep(120, .5, 'sawtooth'); setTimeout(() => beep(90, .4, 'square'), 150); this.msg('💥 בום! חוזרים לתחילת הכביש'); return; }
+    const chip = $('ct-hwy');
+    if (k === 'prog'){ const p = info.pct; chip.hidden = p < 0; if (p >= 0){ chip.innerHTML = `🛣️ לעיר העתיד ${p}%<i style="--p:${p}%"></i>`; } return; }
+    if (k === 'arrived'){ chip.hidden = true; fanfare(); this.msg('🚀 הגעתם לעיר העתיד! שערים זוהרים, משטחי קפיצה... תחקרו! (בקרוב גם משימות)'); return; }
+    if (k === 'home'){ this.msg('🏙️ חזרתם לעיר הישנה'); return; }
+    if (k === 'crash'){ beep(120, .5, 'sawtooth'); setTimeout(() => beep(90, .4, 'square'), 150); this.msg('💥 בום! חוזרים לתחילת הכביש');
+      // בחלק של הכביש שכבר בעיר העתיד: חוזרים לתחילת הכביש בעיר הישנה
+      if (info?.far) setTimeout(() => { if (this.world !== 'future' || this.inside) return; const E = this.scene?.E ?? 79.5;
+        this.switchWorld('main', { x: 0, z: -E - 3, ry: Math.PI }, { dir: 0, car: info.car }, false); }, 900);
+      return; }
     if (k !== 'end' || this.inside) return;
-    const go = this.world !== 'future', E = this.scene?.E ?? 79.5, L = this.scene?.HWL ?? 420;
-    fanfare();
-    this.stopPresence(); this.closeChat(); this.toggleMap(false);
-    this.scene?.dispose(); this.scene = null;
-    this.world = go ? 'future' : 'main'; Cloud.city.world = this.world;
-    // נכנסים ישר לעיר: בעיר העתיד מגיעים מהגשר הדרומי (פונים צפונה), בעיר הישנה מהגשר הצפוני (פונים דרומה)
-    this.spawn = go ? { x: 0, z: E - 4, ry: Math.PI } : { x: 0, z: -E + 4, ry: 0 };
-    this.spawnCar = info?.type ? { type: info.type, color: this.me?.color || '#e53935' } : null;
+    // ממשיכים בעולם השני מאותה נקודה בדיוק: אותו מקום על הגשר, אותה מהירות, אותה תנועה ואותה מצלמה
+    const go = info.dir > 0, s = this.scene, E = s?.E ?? 79.5, HWF = s?.HWF ?? 170, HWS = s?.HWS ?? 300;
+    const z = go ? E + HWF - (info.u - HWS) : -E - info.u;
+    this.switchWorld(go ? 'future' : 'main', { x: info.x, z, ry: info.ry }, { dir: info.dir, car: info.car, cars: info.cars, cam: info.cam }, true);
+  },
+  switchWorld(world, spawn, hwState, seamless){
+    const stage = $('ct-stage'), oc = stage.querySelector('canvas');
+    this.stopPresence(); this.closeChat(); this.toggleMap(false); $('ct-hwy').hidden = !seamless || $('ct-hwy').hidden;
+    if (seamless && this.scene && oc){ stage.style.position = stage.style.position || 'relative'; Object.assign(oc.style, { position: 'absolute', inset: '0', zIndex: '3' }); this.oldScene = this.scene; this.oldCanvas = oc; this.held = this.scene.held?.(); }
+    else this.scene?.dispose();
+    this.scene = null;
+    this.world = world; Cloud.city.world = world;
+    this.spawn = spawn; this.hwState = hwState; this.spawnCar = null;
     this.render(); this.mount();
-    setTimeout(() => this.msg(go ? '🚀 ברוכים הבאים לעיר העתיד! שערים זוהרים, משטחי קפיצה... תחקרו! (בקרוב גם משימות)' : '🏙️ חזרתם לעיר הישנה'), 900);
   },
   async enterHighway(go){
     if (this.inside) return;

@@ -69,11 +69,24 @@ export function hoverize(carG){
 }
 
 // הכביש המהיר: גשר מקצה העיר הצפוני אל הים, עם שער ושלט
+// בעיר הישנה, בהמשך הגשר: הים נעלם בהדרגה מתחת לענני העתיד, כך שבנקודת המעבר רואים בדיוק מה שרואים בעיר העתיד
+export function buildSkyBlend(E, S, L){
+  const g = new THREE.Group(), z0 = -E - 90, z1 = -E - S + 20;
+  const c = document.createElement('canvas'); c.width = 4; c.height = 256; const x = c.getContext('2d');
+  const gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, 'rgba(243,229,255,1)'); gr.addColorStop(1, 'rgba(243,229,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 4, 256);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const fade = mesh(new THREE.PlaneGeometry(700, z0 - z1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })); fade.rotation.x = -Math.PI / 2; fade.position.set(0, -.45, (z0 + z1) / 2); fade.castShadow = false; g.add(fade);
+  const solid = mesh(new THREE.PlaneGeometry(900, 500), new THREE.MeshBasicMaterial({ color: '#f3e5ff' })); solid.rotation.x = -Math.PI / 2; solid.position.set(0, -.45, z1 - 250); solid.castShadow = false; g.add(solid);
+  const cm = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, emissive: '#f8e1ff', emissiveIntensity: .35 });
+  for (let i = 0; i < 26; i++){ const cl = new THREE.Group(), side = i % 2 ? 1 : -1; cl.position.set(side * (14 + (i * 17) % 50), -3 - (i % 3) * 2, z0 - 40 - i * 15);
+    for (let k = 0; k < 3; k++){ const sp = mesh(new THREE.SphereGeometry(4 + (k * 3 + i) % 5, 12, 8), cm, V((k - 1) * 5, (k % 2) * 1.5, (k % 3) * 2)); sp.castShadow = false; cl.add(sp); } g.add(cl); }
+  return g;
+}
 export function buildHighwayBridge(E, future, L = 220){
   const g = new THREE.Group();
-  const deck = mesh(new THREE.BoxGeometry(12, .6, L + 10), mat(future ? '#2b3a5c' : '#455a64', future ? { e: '#1a237e', ei: .3 } : {}), V(0, -.25, -E - L / 2 - 5)); deck.receiveShadow = true; g.add(deck);
+  const deck = mesh(new THREE.BoxGeometry(12, .6, L + 10), mat('#2b3a5c', { e: '#1a237e', ei: .3 }), V(0, -.25, -E - L / 2 - 5)); deck.receiveShadow = true; g.add(deck);
   for (let z = -E - 8; z > -E - L - 8; z -= 24) g.add(mesh(new THREE.BoxGeometry(2, 6, 2), mat('#546e7a'), V(0, -3.4, z)));
-  [-6, 6].forEach(x => g.add(mesh(new THREE.BoxGeometry(.3, 1, L + 10), future ? new THREE.MeshBasicMaterial({ color: '#00e5ff' }) : mat('#b0bec5', { m: .5 }), V(x, .45, -E - L / 2 - 5))));
+  [-6, 6].forEach(x => g.add(mesh(new THREE.BoxGeometry(.3, 1, L + 10), new THREE.MeshBasicMaterial({ color: '#00e5ff' }), V(x, .45, -E - L / 2 - 5))));
   for (let z = -E - 4; z > -E - L - 8; z -= 8) [-1.7, 1.7].forEach(x => { const l = mesh(new THREE.PlaneGeometry(.18, 4), new THREE.MeshBasicMaterial({ color: '#ffffff' }), V(x, .06, z)); l.rotation.x = -Math.PI / 2; l.castShadow = false; g.add(l); });
   // שער אגרה עם מחסום
   [-6.4, 6.4].forEach(x => g.add(mesh(new THREE.BoxGeometry(.6, 5, .6), mat('#37474f'), V(x, 2.5, -E + .5))));

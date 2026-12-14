@@ -9,7 +9,7 @@ import { mesh, mat } from '../place/models.js';
 import { buildBip, buildPod, buildCrater, stepCrater, buildPart, fireworks } from './mission.js';
 import { buildPlaza, buildWarehouse, buildSafe, buildPaw } from './heistcity.js';
 import { buildLunaPark, buildTicket } from './lunacity.js';
-import { buildFutureDecor, stepFutureDecor, hoverize, buildHighwayBridge, buildPortal, buildJumpPad, buildFutureGround, buildFutureBlock, stepFutureGround } from './future.js';
+import { buildFutureDecor, stepFutureDecor, hoverize, buildHighwayBridge, buildPortal, buildJumpPad, buildFutureGround, buildFutureBlock, stepFutureGround, buildSkyBlend } from './future.js';
 import { buildHarbor, buildIsland, buildShip, seaWalk, isWater, onIsland, HARBOR_DOCK, ISLAND_DOCK, ISLAND, STATIONS, DIG } from './sea.js';
 import { NB, HALF, ROAD, LANE, PARK, CELL, PLACES, roadAt, blockCenter, doorOf, doorDir, buildGround, buildBlock, buildCar, CAR_TYPES, CAR_COLORS, marker, helipad, buildHeli } from './models.js';
 
@@ -22,7 +22,7 @@ const r2 = v => Math.round(v * 100) / 100;
 export function mountCity(host, o){
   // o: { look, worn, items, ownedCars:[ids], spawn:{x,z,ry}|null, onPlace(place), onMsg(t), onChat(), onJob(job, done), onHud(info) }
   const items = o.items || [];
-  const canvas = document.createElement('canvas'); canvas.className = 'place-canvas'; host.replaceChildren(canvas);
+  const canvas = document.createElement('canvas'); canvas.className = 'place-canvas'; if (o.keep) host.appendChild(canvas); else host.replaceChildren(canvas);   // keep: הקנבס הקודם נשאר מעל עד שהעולם החדש מוכן
   let W = host.clientWidth || 360, H = host.clientHeight || 480;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(W, H, false);
@@ -65,10 +65,11 @@ export function mountCity(host, o){
   doors.forEach(d => { const m = marker(d.p.kind === 'home' ? '#ff8a65' : d.p.kind === 'game' ? '#ba68c8' : d.p.kind === 'job' ? '#4fc3f7' : '#81c784'); m.position.copy(d.pos); m.scale.setScalar(.8); scene.add(m); d.ring = m; });
   const E = HALF + ROAD / 2 + 3;                // קצה העיר (קצת דשא אחרי הכביש החיצוני)
   const LUNA = { x0: E, x1: E + 62, z0: -70, z1: -2, gateZ: -36 }; let lunaOpen = false;
-  const HWL = 420; let hwOpen = future || (o.spawn?.z ?? 0) < -E;   // הכביש המהיר: אורך הגשר, והאם המחסום פתוח (בעיר העתיד תמיד פתוח - דרך חזרה)   // הלונה פארק, מאחורי השער המזרחי
+  const HWL = 420, HWF = 170, HWS = 300, HWB = future ? HWF : HWL; let hwOpen = future || (o.spawn?.z ?? 0) < -E;   // HWL: הגשר בעיר הישנה, HWF: בעיר העתיד, HWS: איפה עוברים מעולם לעולם (ממשיכים באותה נקודה בדיוק)
+    // הכביש המהיר: אורך הגשר, והאם המחסום פתוח (בעיר העתיד תמיד פתוח - דרך חזרה)   // הלונה פארק, מאחורי השער המזרחי
   // חסום בגובה y: קיר של בניין שגבוה ממני (על גג אפשר ללכת)
   const blocked = (x, z, pad = 0, y = 0) => {
-    if (Math.abs(x) > E || Math.abs(z) > E){ const hz = future ? -z : z; if (hwOpen && Math.abs(x) < 5.4 && hz < -E + 2 && hz > -E - HWL - 4) return false;
+    if (Math.abs(x) > E || Math.abs(z) > E){ const hz = future ? -z : z; if (hwOpen && Math.abs(x) < 5.4 && hz < -E + 2 && hz > -E - HWB - 8) return false;
       if (!(!future && seaWalk(x, z)) && !(lunaOpen && x > E - 1 && x < LUNA.x1 && z > LUNA.z0 && z < LUNA.z1)) return true; }
     for (const s of solids) if (Math.abs(x - s.x) < s.hw + pad && Math.abs(z - s.z) < s.hd + pad && (!s.h || s.h > y + .05)) return true;
     return false;
@@ -129,7 +130,7 @@ export function mountCity(host, o){
   });
 
   // ---------- מצב ----------
-  let inCar = null, joy = { x: 0, y: 0 }, keys = new Set(), job = null, inRing = null, bumpT = 0;
+  let inCar = null, joy = { x: o.held?.joy?.x || 0, y: o.held?.joy?.y || 0 }, keys = new Set(o.held?.keys || []), job = null, inRing = null, bumpT = 0;
   const others = new Map();
   function carCorners(c, x = c.x, z = c.z, ry = c.ry){
     const hl = c.T.len / 2, hw = c.T.w / 2, s = Math.sin(ry), co = Math.cos(ry);
@@ -713,38 +714,73 @@ export function mountCity(host, o){
     cars.forEach(c => { if (!c.T.heli && !c.T.boat) hoverize(c.g); });
     fdecor = buildFutureDecor(); scene.add(fdecor.g);
   }
-  // ---------- הכביש המהיר: גשר מקצה העיר הצפוני (בשתי הערים) ----------
-  const highway = buildHighwayBridge(E, future, HWL); scene.add(highway.g);
+  // ---------- הכביש המהיר: גשר אחד ארוך בין העולמות ----------
+  // בעיר הישנה הגשר יוצא צפונה, בעיר העתיד דרומה. בנקודה HWS עוברים לעולם השני בדיוק באותו מקום, באותה מהירות ועם אותה תנועה
+  // ציר אחד לשניהם: u = כמה מטרים נסענו מהעיר הישנה (0 = קצה העיר הישנה, HWS + HWF = קצה עיר העתיד)
+  const U_TOT = HWS + HWF;
+  const uOf = z => future ? HWS + (E + HWF - z) : -E - z;
+  const zOf = u => future ? E + HWF - (u - HWS) : -E - u;
+  const highway = buildHighwayBridge(E, future, HWB); scene.add(highway.g);
+  if (!future){ const sk = buildSkyBlend(E, HWS, HWL); scene.add(sk); }
+  const SKY_A = new THREE.Color('#9fd8ff'), SKY_B = new THREE.Color('#c9b6ff'), FOG_B = new THREE.Color('#d9c9ff'), _sc = new THREE.Color(), _fc = new THREE.Color();
   spots.push({ kind: 'highway', x: 0, z: future ? E - 2.4 : -E + 2.4, r: 2 });
-  // התנועה על הגשר (רק בעיר הישנה): שורות של מכוניות שנוסעות מולך (דרומה), בכל שורה נשאר נתיב פנוי
-  const HW_LANES = [-3.4, 0, 3.4], hwCars = []; let hwSeed = 5, hwReturning = !!o.spawnCar && future === false && (o.spawn?.z ?? 0) < -E, hwCrash = 0;
+  // התנועה: שורות של מכוניות שבאות מולכם (תמיד נוסעות ל-+z). בכל שורה נשאר נתיב פנוי. ככל שמתקדמים: יותר מכוניות, מהר יותר
+  const HW_LANES = [-3.4, 0, 3.4], hwCars = []; let hwSeed = 5 + ((Date.now() / 1000) | 0) % 97, hwCrash = 0;
+  const arriving = !!o.hwState && o.hwState.dir > 0, returning = !!o.hwState && o.hwState.dir < 0;
+  let hwTraffic = future ? arriving : !returning;   // בעיר העתיד: רק כשמגיעים; בעיר הישנה: לא בדרך חזרה (עד שנכנסים לעיר)
   const hwRnd = () => (hwSeed = (hwSeed * 9301 + 49297) % 233280) / 233280;
   const HW_COLORS = ['#ffeb3b', '#4caf50', '#03a9f4', '#9c27b0', '#ff9800', '#eceff1', '#f44336'], HW_TYPES = ['sedan', 'van', 'hatch', 'sedan', 'car-jeep'];
-  function hwRow(z){ const free = Math.floor(hwRnd() * 3), n = hwRnd() < .45 ? 2 : 1, lanes = [0, 1, 2].filter(l => l !== free).sort(() => hwRnd() - .5).slice(0, n);
-    lanes.forEach(l => { let c = hwCars.find(q => !q.g.visible); if (!c){ const g = buildCar(HW_TYPES[hwCars.length % HW_TYPES.length], HW_COLORS[hwCars.length % HW_COLORS.length]); g.rotation.y = 0; scene.add(g); c = { g }; hwCars.push(c); } c.g.visible = true; c.lane = l; c.z = z; c.g.position.set(HW_LANES[l], 0, z); }); }
+  const hard = u => Math.max(0, Math.min(1, u / U_TOT));
+  const hwGap = u => (34 + hwRnd() * 14) * (1 - .38 * hard(u));
+  function hwCar(l, z, ti){ let c = hwCars.find(q => !q.g.visible && q.ti === ti); if (!c){ const g = buildCar(HW_TYPES[ti], HW_COLORS[ti % HW_COLORS.length]); g.rotation.y = 0; scene.add(g); c = { g, ti }; hwCars.push(c); }
+    c.g.visible = true; c.lane = l; c.z = z; c.g.position.set(HW_LANES[l], 0, z); return c; }
+  function hwRow(z){ const u = uOf(z), free = Math.floor(hwRnd() * 3), n = hwRnd() < .4 + .45 * hard(u) ? 2 : 1, lanes = [0, 1, 2].filter(l => l !== free).sort(() => hwRnd() - .5).slice(0, n);
+    lanes.forEach(l => hwCar(l, z, Math.floor(hwRnd() * HW_TYPES.length))); }
+  const spawnZ = future ? E - 2 : -E - HWL - 6, endZ = future ? E + HWF + 8 : -E + 2;
+  function hwFill(){ if (future) return; for (let z = -E - 40; z > -E - HWL; z -= hwGap(uOf(z))) hwRow(z); }
   let hwNext = 0;
-  if (!future) for (let z = -E - 40; z > -E - HWL; z -= 34 + hwRnd() * 14) hwRow(z);
+  if (o.hwState?.cars) o.hwState.cars.forEach(c => hwCar(c.l, zOf(c.u), c.ti));   // התנועה ממשיכה מהעולם הקודם
+  else if (hwTraffic) hwFill();
+  let lastPct = -2;
+  const hwState = (dir, carsOn) => ({ dir, cars: carsOn ? hwCars.filter(c => c.g.visible).map(c => ({ l: c.lane, u: uOf(c.z), ti: c.ti })) : null });
   function stepHighway(dt, now){
     highway.bar.rotation.z += ((hwOpen ? 1.45 : 0) - highway.bar.rotation.z) * Math.min(1, dt * 3);
     if (!hwOpen) return;
-    const p = inCar ? inCar.g.position : avatar.position;
-    if (!future){
-      // התנועה זזה דרומה; מי שמגיע לקצה העיר נעלם, ושורות חדשות נולדות בקצה הרחוק
-      hwCars.forEach(c => { if (!c.g.visible) return; c.z += 11 * dt; c.g.position.z = c.z; if (c.z > -E + 2) c.g.visible = false; });
-      hwNext -= 11 * dt; if (hwNext <= 0){ hwNext = 34 + hwRnd() * 14; hwRow(-E - HWL - 6); }
-      if (hwReturning && p.z > -E) hwReturning = false;
-      // התנגשות = חוזרים לתחילת הכביש
-      if (!hwReturning && !hwCrash && p.z < -E - 1) for (const c of hwCars){ if (c.g.visible && Math.abs(c.g.position.x - p.x) < 1.95 && Math.abs(c.z - p.z) < 3.1){
-        hwCrash = now; o.onHighway?.('crash'); if (inCar) inCar.speed = 0; break; } }
-      if (hwCrash && now - hwCrash > 900){ hwCrash = 0;
-        if (inCar){ inCar.x = 0; inCar.z = -E - 3; inCar.ry = Math.PI; inCar.speed = 0; inCar.g.position.set(0, 0, inCar.z); inCar.g.rotation.y = Math.PI; target.set(0, 0, inCar.z); }
-        else { avatar.position.set(0, 0, -E - 3); target.copy(avatar.position); } }
+    const p = inCar ? inCar.g.position : avatar.position, u = uOf(p.z), onBridge = u > 0 && u < U_TOT && Math.abs(p.x) < 7;
+    // השמיים משתנים בהדרגה לאורך הגשר, כך שבנקודת המעבר שני העולמות נראים אותו דבר
+    if (!future || u < U_TOT){ const k = future ? .5 + .5 * Math.min(1, Math.max(0, (u - HWS) / HWF)) : .5 * Math.min(1, Math.max(0, u / HWS));
+      if (Math.abs((stepHighway.k ?? -1) - k) > .002){ stepHighway.k = k; _sc.copy(SKY_A).lerp(SKY_B, k); _fc.copy(SKY_A).lerp(FOG_B, k); scene.background.copy(_sc); scene.fog.color.copy(_fc); } }
+    // המהירות של כל התנועה עולה ככל שמתקדמים
+    const v = 11 + 9 * hard(u);
+    if (hwTraffic || hwCars.some(c => c.g.visible)){
+      hwCars.forEach(c => { if (!c.g.visible) return; c.z += v * dt; c.g.position.z = c.z; if (c.z > endZ) c.g.visible = false; });
+      if (hwTraffic){ hwNext -= v * dt; if (hwNext <= 0){ hwNext = hwGap(u + 60); hwRow(spawnZ); } }
     }
-    // הגעתם לקצה הגשר: עוברים לעיר השנייה
-    if ((future ? -p.z : p.z) < -E - HWL + 6 && !stepHighway.done){ stepHighway.done = true; o.onHighway?.('end', { type: inCar && !inCar.T.heli && !inCar.T.boat ? inCar.type : null }); }
+    if (returning && !future && hwTraffic === false && u <= 0){ hwTraffic = true; hwFill(); o.onHighway?.('home'); }
+    // התנגשות: חוזרים לתחילת הכביש (בעיר הישנה)
+    if (hwTraffic && onBridge && !hwCrash && !window.__kgNoCrash) for (const c of hwCars){ if (c.g.visible && Math.abs(c.g.position.x - p.x) < 1.95 && Math.abs(c.z - p.z) < 3.1){
+      hwCrash = now; o.onHighway?.('crash', { far: future, car: inCar && !inCar.T.heli && !inCar.T.boat ? { type: inCar.type, color: inCar.color, speed: 0 } : null }); if (inCar) inCar.speed = 0; break; } }
+    if (hwCrash && now - hwCrash > 900 && !future){ hwCrash = 0;
+      if (inCar){ inCar.x = 0; inCar.z = -E - 3; inCar.ry = Math.PI; inCar.speed = 0; inCar.g.position.set(0, 0, inCar.z); inCar.g.rotation.y = Math.PI; target.set(0, 0, inCar.z); }
+      else { avatar.position.set(0, 0, -E - 3); target.copy(avatar.position); } }
+    // אחוזים: כמה מהדרך עברנו (רק בדרך לעיר העתיד)
+    const goingOut = !future ? hwTraffic && !returning : arriving && hwTraffic;
+    const pct = goingOut && onBridge ? Math.round(100 * u / U_TOT) : -1;
+    if (pct !== lastPct){ lastPct = pct; o.onHighway?.('prog', { pct }); }
+    if (future && arriving && hwTraffic && u >= U_TOT){ hwTraffic = false; o.onHighway?.('arrived'); }
+    // נקודת המעבר: ממשיכים בעולם השני בדיוק מאותו מקום
+    if (stepHighway.done || hwCrash) return;
+    const car = inCar && !inCar.T.heli && !inCar.T.boat ? inCar : null;
+    const pass = (dir, uNew) => { stepHighway.done = true;
+      o.onHighway?.('end', { dir, u: uNew, x: p.x, ry: car ? car.ry : avatar.rotation.y, car: car ? { type: car.type, color: car.color, speed: car.speed } : null, cam: [camH, camD], ...hwState(dir, dir > 0) }); };
+    if (!future && u > HWS + 3) pass(1, u);
+    if (future && u < HWS - 3) pass(-1, u);
   }
-  // כשמגיעים מהעיר השנייה: מופיעים בקצה הרחוק של הגשר, ברכב, ונוסעים לתוך העיר
-  if (o.spawnCar && o.spawn){ const c = addCar(o.spawnCar.type || 'sedan', o.spawnCar.color || '#e53935', o.spawn.x, o.spawn.z, o.spawn.ry || 0, 'driven'); if (future) hoverize(c.g); enterCar(c); target.set(c.x, 0, c.z); }
+  // הגעה מהעולם השני: מופיעים באותה נקודה על הגשר, באותו רכב ובאותה מהירות
+  if (o.hwState && o.spawn){ const hs = o.hwState;
+    if (hs.car){ const c = addCar(hs.car.type || 'sedan', hs.car.color || '#e53935', o.spawn.x, o.spawn.z, o.spawn.ry || 0, 'driven'); if (future) hoverize(c.g); const om = o.onMsg; o.onMsg = null; enterCar(c); o.onMsg = om; c.speed = hs.car.speed || 0; target.set(c.x, 0, c.z); }
+    if (hs.cam){ camH = hs.cam[0]; camD = hs.cam[1]; }
+    }
 
   // ---------- אלמנטים של עתיד (רק בעיר העתיד): שערי טלפורטציה ומשטחי קפיצה ----------
   const portals = [], jpads = [];
@@ -1006,6 +1042,7 @@ export function mountCity(host, o){
 
   return {
     setJoy(x, y){ joy.x = x; joy.y = y; },
+    held(){ return { keys: [...keys], joy: { x: joy.x, y: joy.y } }; },
     action, horn, startJob, jobState, actionKind, setQuest, openChest, setMission, launchPod, signal, cancelJob, say, getState, updateOther, removeOther,
     hasOther: k => others.has(k), othersCount: () => others.size,
     // למפה: ילדים אחרים ויעד העבודה
@@ -1020,7 +1057,7 @@ export function mountCity(host, o){
     nearCaptain(){ return !inCar && Math.hypot(avatar.position.x - captain.position.x, avatar.position.z - captain.position.z) < 6; },
     shipAtIsland(){ return Math.hypot(ship.x - ISLAND_DOCK.boatX, ship.z - ISLAND_DOCK.boatZ) < 25; },
     // בעיר העתיד המשימות של העיר הישנה לא פעילות
-    setHighwayOpen(v){ hwOpen = future || !!v; }, HWL, places: PL,
+    setHighwayOpen(v){ hwOpen = future || !!v; }, HWL, HWF, HWS, zOfU: u => future ? E + HWF - (u - HWS) : -E - u, places: PL,
     ...(future ? { setQuest(){}, setMission(){}, setHeist(){}, setLuna(){}, startTrail(){}, lunaPos: () => null, nearCaptain: () => false } : {}), world: future ? 'future' : 'main', E,
     where(){ const p = inCar ? inCar.g.position : avatar.position; return { x: r2(p.x), z: r2(p.z), ry: r2(inCar ? inCar.ry : avatar.rotation.y) }; },
     setLook(lk, wn){
