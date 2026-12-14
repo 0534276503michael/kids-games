@@ -60,7 +60,8 @@ export function mountHaunted(host, o = {}){
   avatar.position.copy(start); avatar.rotation.y = Math.PI / 2;
   const torch = new THREE.SpotLight('#fff3c4', 80, 14, .75, .5, 1.2); torch.castShadow = true; add(torch); add(torch.target);
   const glow = new THREE.PointLight('#ffe0b2', 4, 5, 1.6); add(glow);
-  let have = 0, gotList = [], boo = 0, won = false, tt = 0, safeUntil = 0;   // safeUntil: אחרי בּוּ יש כמה שניות שרוחות לא תופסות
+  let have = 0, gotList = [], boo = 0, won = false, tt = 0, safeUntil = 0, life = 0, lifeGiven = false, lifeUsed = false;   // life: מי שאסף את כל המפתחות מקבל חיים אחד (פעם אחת בסיבוב)
+  const sparks = [];   // safeUntil: אחרי בּוּ יש כמה שניות שרוחות לא תופסות
   const free = (x, z) => ![[.25, .25], [-.25, .25], [.25, -.25], [-.25, -.25]].some(([dx, dz]) => wall(x + dx, z + dz));
   const camPos = V(start.x, 10.5, start.z + 3.2);
 
@@ -74,11 +75,13 @@ export function mountHaunted(host, o = {}){
       animateLegs(U, t, m > .1, true);
       // מפתחות
       keys.forEach(kk => { if (kk.got) return; kk.g.rotation.y = t * 2; kk.g.position.y = 1 + Math.sin(t * 3 + kk.i) * .12;
-        if (Math.hypot(a.x - kk.g.position.x, a.z - kk.g.position.z) < .7){ kk.got = true; kk.g.visible = false; have++; gotList.push(kk); o.onKey?.(have); } });
+        if (Math.hypot(a.x - kk.g.position.x, a.z - kk.g.position.z) < .7){ kk.got = true; kk.g.visible = false; have++; gotList.push(kk); o.onKey?.(have);
+          if (have >= KEYS && !lifeGiven){ lifeGiven = true; life = 1; o.onLife?.(); } } });
       // יציאה
       if (have >= KEYS && Math.hypot(a.x - start.x, a.z - start.z) < .8){ won = true; o.onWin?.(); }
       // רוחות
       ghosts.forEach(gh => {
+        if (gh.dead) return;
         if (!gh.to){ const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => { const nx = gh.cx + dx, ny = gh.cy + dy; return nx >= 0 && ny >= 0 && nx < N && ny < N && nx + ny > 1 && !G[2 * gh.cy + 1 + dy][2 * gh.cx + 1 + dx]; });   // רוחות לא נכנסות לפינת ההתחלה
           // לפעמים בוחרים את הכיוון שמקרב אלייך
           const me = [(a.x / S2 - 1.5) / 2, (a.z / S2 - 1.5) / 2];
@@ -88,9 +91,17 @@ export function mountHaunted(host, o = {}){
         const d = gh.to.clone().setY(gh.g.position.y).sub(gh.g.position), l = d.length();
         if (l < .05) gh.to = null; else gh.g.position.add(d.multiplyScalar(Math.min(1, gh.sp * dt / l)));
         gh.g.position.y = .9 + Math.sin(t * 2 + gh.sp * 9) * .15; gh.g.lookAt(a.x, gh.g.position.y, a.z);
+        if (now > safeUntil && life > 0 && Math.hypot(a.x - gh.g.position.x, a.z - gh.g.position.z) < .6){
+          // החיים: הרוח מתפוצצת ונעלמת לגמרי, וממשיכים בדרך
+          life = 0; lifeUsed = true; gh.dead = true; gh.g.visible = false; safeUntil = now + 1200;
+          const at = gh.g.position.clone();
+          for (let i = 0; i < 28; i++){ const m = new THREE.Mesh(new THREE.SphereGeometry(.07 + Math.random() * .06, 6, 4), new THREE.MeshBasicMaterial({ color: i % 3 ? '#e1f5fe' : '#b388ff', transparent: true })); m.position.copy(at); add(m);
+            const th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI; sparks.push({ m, v: V(Math.cos(th) * Math.sin(ph), Math.cos(ph) * .8 + .4, Math.sin(th) * Math.sin(ph)).multiplyScalar(3 + Math.random() * 3), t: 0 }); }
+          o.onPop?.(); return; }
         if (now > safeUntil && Math.hypot(a.x - gh.g.position.x, a.z - gh.g.position.z) < .6){ boo = now; safeUntil = now + 4500; gh.cx = gh.home.cx; gh.cy = gh.home.cy; gh.g.position.copy(cell(gh.cx, gh.cy)).setY(.9); gh.to = null; const k2 = gotList.pop(); if (k2){ k2.got = false; k2.g.visible = true; have--; } o.onBoo?.(have); }
       });
     } else if (boo && now - boo > 1400){ boo = 0; a.copy(start); }
+    for (let i = sparks.length - 1; i >= 0; i--){ const sp2 = sparks[i]; sp2.t += dt; sp2.v.y -= 6 * dt; sp2.m.position.addScaledVector(sp2.v, dt); sp2.m.material.opacity = Math.max(0, 1 - sp2.t / .9); if (sp2.t > .9){ S.scene.remove(sp2.m); sparks.splice(i, 1); } }
     // הפנס פונה לכיוון ההליכה
     const fx = Math.sin(avatar.rotation.y), fz = Math.cos(avatar.rotation.y);
     torch.position.set(a.x, 1.6, a.z); torch.target.position.set(a.x + fx * 4, .2, a.z + fz * 4); glow.position.set(a.x, 1.4, a.z);
@@ -100,11 +111,11 @@ export function mountHaunted(host, o = {}){
     // מצלמה מלמעלה ובאלכסון (צפון למעלה)
     const narrow = S.W < S.H, k2 = Math.min(1, dt * 4);
     camPos.lerp(V(a.x, narrow ? 13 : 10.5, a.z + (narrow ? 3 : 3.2)), k2); cam.position.copy(camPos); cam.lookAt(a.x, 0, a.z - .3); cam.fov = narrow ? 66 : 52;
-    if (now - (S.hudT || 0) > 200){ S.hudT = now; o.onHud?.({ have, of: KEYS }); }
+    if (now - (S.hudT || 0) > 200){ S.hudT = now; o.onHud?.({ have, of: KEYS, life, lifeUsed }); }
   });
   return {
     setJoy: (a, b) => input.setJoy(a, b), action: () => {}, actionKind: () => 'none',
     dispose: () => S.dispose(),
-    _debug: { keys, ghosts, start, state: () => ({ x: avatar.position.x, z: avatar.position.z, have, won, boo: !!boo }), teleport(x, z){ avatar.position.set(x, 0, z); }, cell }
+    _debug: { keys, ghosts, start, state: () => ({ x: avatar.position.x, z: avatar.position.z, have, won, boo: !!boo, life, lifeUsed, dead: ghosts.filter(g => g.dead).length }), teleport(x, z){ avatar.position.set(x, 0, z); }, cell }
   };
 }
