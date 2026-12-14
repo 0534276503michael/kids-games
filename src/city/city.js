@@ -725,21 +725,26 @@ export function mountCity(host, o){
   const SKY_A = new THREE.Color('#9fd8ff'), SKY_B = new THREE.Color('#c9b6ff'), FOG_B = new THREE.Color('#d9c9ff'), _sc = new THREE.Color(), _fc = new THREE.Color();
   spots.push({ kind: 'highway', x: 0, z: future ? E - 2.4 : -E + 2.4, r: 2 });
   // התנועה: שורות של מכוניות שבאות מולכם (תמיד נוסעות ל-+z). בכל שורה נשאר נתיב פנוי. ככל שמתקדמים: יותר מכוניות, מהר יותר
+  let hwNext = 0;
   const HW_LANES = [-3.4, 0, 3.4], hwCars = []; let hwSeed = 5 + ((Date.now() / 1000) | 0) % 97, hwCrash = 0;
   const arriving = !!o.hwState && o.hwState.dir > 0, returning = !!o.hwState && o.hwState.dir < 0;
   let hwTraffic = future ? arriving : !returning;   // בעיר העתיד: רק כשמגיעים; בעיר הישנה: לא בדרך חזרה (עד שנכנסים לעיר)
   const hwRnd = () => (hwSeed = (hwSeed * 9301 + 49297) % 233280) / 233280;
   const HW_COLORS = ['#ffeb3b', '#4caf50', '#03a9f4', '#9c27b0', '#ff9800', '#eceff1', '#f44336'], HW_TYPES = ['sedan', 'van', 'hatch', 'sedan', 'car-jeep'];
   const hard = u => Math.max(0, Math.min(1, u / U_TOT));
-  const hwGap = u => (34 + hwRnd() * 14) * (1 - .38 * hard(u));
+  const hwGap = u => (36 + hwRnd() * 14) * (1 - .28 * hard(u));   // לפחות ~26 מטר בין שורות: תמיד יש זמן לעבור נתיב
   function hwCar(l, z, ti){ let c = hwCars.find(q => !q.g.visible && q.ti === ti); if (!c){ const g = buildCar(HW_TYPES[ti], HW_COLORS[ti % HW_COLORS.length]); g.rotation.y = 0; scene.add(g); c = { g, ti }; hwCars.push(c); }
     c.g.visible = true; c.lane = l; c.z = z; c.g.position.set(HW_LANES[l], 0, z); return c; }
-  function hwRow(z){ const u = uOf(z), free = Math.floor(hwRnd() * 3), n = hwRnd() < .4 + .45 * hard(u) ? 2 : 1, lanes = [0, 1, 2].filter(l => l !== free).sort(() => hwRnd() - .5).slice(0, n);
-    lanes.forEach(l => hwCar(l, z, Math.floor(hwRnd() * HW_TYPES.length))); }
+  // הנתיב הפנוי בשורה הבאה הוא תמיד אותו נתיב או נתיב צמוד לפנוי הקודם, כך שתמיד יש דרך לעבור
+  let hwPrevFree = 1, hwLastZ = null;
+  function hwRow(z){ const u = uOf(z), free = Math.max(0, Math.min(2, hwPrevFree + Math.floor(hwRnd() * 3) - 1)), n = hwRnd() < .35 + .35 * hard(u) ? 2 : 1, lanes = [0, 1, 2].filter(l => l !== free).sort(() => hwRnd() - .5).slice(0, n);
+    hwPrevFree = free; hwLastZ = z; lanes.forEach(l => hwCar(l, z, Math.floor(hwRnd() * HW_TYPES.length))); }
   const spawnZ = future ? E - 2 : -E - HWL - 6, endZ = future ? E + HWF + 8 : -E + 2;
-  function hwFill(){ if (future) return; for (let z = -E - 40; z > -E - HWL; z -= hwGap(uOf(z))) hwRow(z); }
-  let hwNext = 0;
-  if (o.hwState?.cars) o.hwState.cars.forEach(c => hwCar(c.l, zOf(c.u), c.ti));   // התנועה ממשיכה מהעולם הקודם
+  // ממלאים מהקצה הרחוק לכיוון העיר (באותו סדר שהשורות היו נוצרות), והשורה הבאה תיווצר רק במרחק בטוח מהאחרונה
+  function hwFill(){ if (future) return; const zs = []; for (let z = -E - 40; z > -E - HWL; z -= hwGap(uOf(z))) zs.push(z); zs.forEach(z => hwRow(z)); hwNext = hwGap(uOf(spawnZ)) - (hwLastZ - spawnZ); }
+  if (o.hwState?.cars){ o.hwState.cars.forEach(c => hwCar(c.l, zOf(c.u), c.ti));   // התנועה ממשיכה מהעולם הקודם
+    const vis = hwCars.filter(c => c.g.visible); if (vis.length){ const zN = Math.min(...vis.map(c => c.z)), row = vis.filter(c => Math.abs(c.z - zN) < 1).map(c => c.lane);
+      hwPrevFree = [0, 1, 2].find(l => !row.includes(l)) ?? 1; hwLastZ = zN; hwNext = hwGap(uOf(spawnZ)) - (zN - spawnZ); } }
   else if (hwTraffic) hwFill();
   let lastPct = -2;
   const hwState = (dir, carsOn) => ({ dir, cars: carsOn ? hwCars.filter(c => c.g.visible).map(c => ({ l: c.lane, u: uOf(c.z), ti: c.ti })) : null });
@@ -751,7 +756,7 @@ export function mountCity(host, o){
     if (!future || u < U_TOT){ const k = future ? .5 + .5 * Math.min(1, Math.max(0, (u - HWS) / HWF)) : .5 * Math.min(1, Math.max(0, u / HWS));
       if (Math.abs((stepHighway.k ?? -1) - k) > .002){ stepHighway.k = k; _sc.copy(SKY_A).lerp(SKY_B, k); _fc.copy(SKY_A).lerp(FOG_B, k); scene.background.copy(_sc); scene.fog.color.copy(_fc); } }
     // המהירות של כל התנועה עולה ככל שמתקדמים
-    const v = 11 + 9 * hard(u);
+    const v = 11 + 7 * hard(u);
     if (hwTraffic || hwCars.some(c => c.g.visible)){
       hwCars.forEach(c => { if (!c.g.visible) return; c.z += v * dt; c.g.position.z = c.z; if (c.z > endZ) c.g.visible = false; });
       if (hwTraffic){ hwNext -= v * dt; if (hwNext <= 0){ hwNext = hwGap(u + 60); hwRow(spawnZ); } }
@@ -1068,6 +1073,6 @@ export function mountCity(host, o){
     addOwnedCar,
     dispose(){ window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
     starsInfo(){ return { total: stars.length, got: stars.filter(st => !st.m.visible).length }; },
-    _debug: { tickets, TICKETS, luna, paws, dana, partSpots, bip, heli, pads, TALLEST, ship, keyObj, spots, entrances, solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
+    _debug: { hwCars, tickets, TICKETS, luna, paws, dana, partSpots, bip, heli, pads, TALLEST, ship, keyObj, spots, entrances, solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
   };
 }
