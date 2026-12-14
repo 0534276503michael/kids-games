@@ -237,11 +237,29 @@ export const CAR_TYPES = {
   'car-sport':    { len: 3.4, w: 1.7, max: 20, name: 'מכונית מרוץ' },
   'car-icecream': { len: 3.8, w: 1.8, max: 11, name: 'משאית גלידה' },
   'car-fire':     { len: 4.4, w: 1.9, max: 13, name: 'כבאית' },
-  'car-monster':  { len: 3.6, w: 2.2, max: 15, name: 'מכונית מפלצת' }
+  'car-monster':  { len: 3.6, w: 2.2, max: 15, name: 'מכונית מפלצת' },
+  // הפרס של המשימה הרביעית בעיר העתיד: טסה כמו מסוק, ונוחתת בכל מקום פנוי
+  skycar:         { len: 3.4, w: 1.8, max: 22, name: 'מכונית מעופפת', heli: true, sky: true }
 };
 export const CAR_COLORS = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00acc1', '#f5f5f5', '#37474f', '#ec407a'];
 
+// המכונית המעופפת: גוף מעוגל עם כיפת זכוכית, וארבעה מנועי טבעת זוהרים (במקום גלגלים)
+function buildSkycar(color){
+  const g = new THREE.Group(), paint = mat(color, { r: .3, m: .4 }), T = CAR_TYPES.skycar;
+  const b = mesh(new THREE.SphereGeometry(1, 24, 16), paint, V(0, .75, 0)); b.scale.set(.95, .45, 1.7); g.add(b);
+  const dome = mesh(new THREE.SphereGeometry(.75, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat('#b3e5fc', { r: .05, m: .3, t: .7 }), V(0, .95, -.1)); dome.scale.set(1, .8, 1.3); g.add(dome);
+  const rotor = new THREE.Group(); g.add(rotor);
+  [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(([x, z]) => { const r = mesh(new THREE.TorusGeometry(.38, .09, 8, 24), mat('#eceff1', { m: .6, r: .3 }), V(x * 1.05, .55, z * 1.15), [Math.PI / 2, 0, 0]); g.add(r);
+    const glow = mesh(new THREE.CircleGeometry(.32, 20), new THREE.MeshBasicMaterial({ color: '#00e5ff', transparent: true, opacity: .8, side: THREE.DoubleSide }), V(x * 1.05, .5, z * 1.15), [Math.PI / 2, 0, 0]); rotor.add(glow); });
+  [-.4, .4].forEach(x => g.add(mesh(box(.3, .1, .06), mat('#fffde7', { e: '#fff59d', ei: .8 }), V(x, .8, 1.68))));
+  const tail = new THREE.Group(); g.add(tail);
+  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+  g.userData = { rotor, tail, wheels: [], T };
+  return g;
+}
+
 export function buildCar(type, color = '#e53935'){
+  if (type === 'skycar') return buildSkycar(color);
   const T = CAR_TYPES[type] || CAR_TYPES.sedan, g = new THREE.Group(), L = T.len, W = T.w;
   const paint = mat(color, { r: .35, m: .2 }), glass = mat('#90caf9', { r: .1, m: .3 }), dark = mat('#263238', { r: .8 }), tire = mat('#212121', { r: .9 });
   const wheels = [];

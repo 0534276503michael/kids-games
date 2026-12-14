@@ -9,12 +9,13 @@ import { mesh, mat } from '../place/models.js';
 import { buildBip, buildPod, buildCrater, stepCrater, buildPart, fireworks } from './mission.js';
 import { buildPlaza, buildWarehouse, buildSafe, buildPaw } from './heistcity.js';
 import { buildLunaPark, buildTicket } from './lunacity.js';
+import { mountFutQuest } from './futquest.js';
 import { buildFutureDecor, stepFutureDecor, hoverize, buildHighwayBridge, buildPortal, buildJumpPad, buildFutureGround, buildFutureBlock, stepFutureGround, buildSkyBlend } from './future.js';
 import { buildHarbor, buildIsland, buildShip, seaWalk, isWater, onIsland, HARBOR_DOCK, ISLAND_DOCK, ISLAND, STATIONS, DIG } from './sea.js';
 import { NB, HALF, ROAD, LANE, PARK, CELL, PLACES, roadAt, blockCenter, doorOf, doorDir, buildGround, buildBlock, buildCar, CAR_TYPES, CAR_COLORS, marker, helipad, buildHeli } from './models.js';
 
 const S = .55, HIP = .72 * S;
-const OWN_COLORS = { 'car-scooter': '#29b6f6', 'car-jeep': '#558b2f', 'car-sport': '#e53935', 'car-icecream': '#ffffff', 'car-fire': '#d32f2f', 'car-monster': '#7b1fa2' };
+const OWN_COLORS = { skycar: '#7c4dff', 'car-scooter': '#29b6f6', 'car-jeep': '#558b2f', 'car-sport': '#e53935', 'car-icecream': '#ffffff', 'car-fire': '#d32f2f', 'car-monster': '#7b1fa2' };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const r2 = v => Math.round(v * 100) / 100;
@@ -113,7 +114,9 @@ export function mountCity(host, o){
   function addOwnedCar(id, color){
     if (!CAR_TYPES[id] || cars.some(c => c.type === id && c.owner === 'me')) return;
     const mine = cars.filter(c => c.owner === 'me'), x = hc.x - 8 + mine.reduce((a, c) => a + c.T.len + 1, 0) + CAR_TYPES[id].len / 2;
-    const c = addCar(id, color || OWN_COLORS[id] || '#ffffff', x, hc.z + CELL / 2 + PARK, Math.PI / 2, 'mine'); c.owner = 'me'; return c;
+    const c = addCar(id, color || OWN_COLORS[id] || '#ffffff', x, hc.z + CELL / 2 + PARK, Math.PI / 2, 'mine'); c.owner = 'me';
+    if (c.T.heli){ c.y = 0; c.target = 0; c.pad = { x: c.x, z: c.z, y: 0 }; }   // המכונית המעופפת: חונה על הקרקע
+    return c;
   }
   // הרכב המשפחתי (כמו בחניה בבית), ואחריו הרכבים שקניתי
   if (!(o.ownedCars || []).length) addOwnedCar('sedan', o.familyColor || '#1e88e5');
@@ -262,7 +265,7 @@ export function mountCity(host, o){
   function actionKind(){ return dig ? 'dig' : inCar ? (inCar.T.heli && inCar.y > (inCar.pad?.y ?? 0) + .2 ? 'land' : 'exit') : nearCar() ? (nearCar().T.heli ? 'heli' : 'car') : 'jump'; }
   function enterCar(c){
     if (c.T.boat && questStep < 4){ msg('🔒 הספינה נעולה. צריך את המפתחות שלה 🔑'); o.onShipLocked?.(); return; }
-    if (c.T.heli){ inCar = c; c.speed = 0; c.target = CRUISE; c.landing = null; avatar.visible = false; o.onHeli?.(); msg('🚁 ממריאים! אפשר לנחות רק במנחתי מסוקים (H) על הגגות. ✋ / רווח מעל מנחת כדי לנחות'); return; }
+    if (c.T.heli){ inCar = c; c.speed = 0; c.target = CRUISE; c.landing = null; avatar.visible = false; o.onHeli?.(); msg(c.T.sky ? '🛸 ממריאים! ✋ / רווח כדי לנחות, בכל מקום פנוי' : '🚁 ממריאים! אפשר לנחות רק במנחתי מסוקים (H) על הגגות. ✋ / רווח מעל מנחת כדי לנחות'); return; }
     if (c.T.boat){ inCar = c; c.speed = 0; avatar.visible = false; c.dest = Math.hypot(c.x - ISLAND_DOCK.x, c.z - ISLAND_DOCK.z) < Math.hypot(c.x - HARBOR_DOCK.x, c.z - HARBOR_DOCK.z) ? 'harbor' : 'island'; msg('⛵ מפליגים! שוטו לצפון-מערב, עד האי. ✋ / רווח ליד רציף כדי לרדת'); return; }
     inCar = c; c.kind = c.kind === 'mine' ? 'mine' : 'driven'; c.speed = 0;
     avatar.visible = !!c.T.open; msg(c.kind === 'mine' ? `🚗 נוסעים ב${c.T.name} שלך!` : `🚗 נוסעים! רווח / ✋ כדי לצאת`);
@@ -273,11 +276,15 @@ export function mountCity(host, o){
       // במסוק: מעל מנחת? נוחתים (ואז יוצאים). אחרת אי אפשר
       if (c.y > (c.pad?.y ?? 0) + .2 || c.target > c.y){
         const pad = pads.filter(p => Math.hypot(p.x - c.x, p.z - c.z) < 7).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z))[0];
+        if (!pad && c.T.sky){
+          // המכונית המעופפת: נוחתת על הקרקע בכל מקום פנוי (לא על בניין, לא בים)
+          if (blocked(c.x, c.z, 1.2, 0) || Math.abs(c.x) > E || Math.abs(c.z) > E){ msg('🛸 אי אפשר לנחות כאן. צריך מקום פנוי בעיר'); return; }
+          c.landing = { x: c.x, z: c.z, y: 0 }; c.target = 0; msg('🛬 נוחתים...'); return; }
         if (!pad){ msg('🚁 אפשר לנחות רק במנחת מסוקים: העיגולים עם H על הגגות'); return; }
         c.landing = pad; c.target = pad.y; msg('🛬 נוחתים...'); return;
       }
       inCar = null; c.speed = 0; avatar.visible = true;
-      avatar.position.set(c.x + Math.cos(c.ry) * 2.2, c.pad.y, c.z - Math.sin(c.ry) * 2.2); avatar.rotation.set(0, c.ry, 0); onRoof = c.pad.solid; vy = 0; restPose();
+      avatar.position.set(c.x + Math.cos(c.ry) * 2.2, c.pad.y, c.z - Math.sin(c.ry) * 2.2); avatar.rotation.set(0, c.ry, 0); onRoof = c.pad.solid || null; vy = 0; restPose();
       return;
     }
     if (c.T.boat){
@@ -806,7 +813,14 @@ export function mountCity(host, o){
     for (let i = 0; i < 8; i++){ const bx = i % 4 + 1, bz = Math.floor(i / 4) * 3 + 1; const c2 = blockCenter(Math.min(NB - 1, bx), Math.min(NB - 1, bz)); const pd = buildJumpPad(); pd.position.set(c2.x + 10.6, 0, c2.z + (i % 2 ? 4 : -4)); scene.add(pd); jpads.push(pd); }
   }
   let portalCD = 0;
+  // המשימות של עיר העתיד: הדמויות, החפצים והמנועים (futquest.js)
+  const fq = future ? mountFutQuest({ scene, spots, solids, ladders, jpads, TALLEST,
+    person: id => { const a = buildAvatar(defaultLook({ id }), {}, items); a.scale.setScalar(S * 1.05); return a; },
+    me: () => inCar ? (inCar.T.heli ? { x: inCar.x, y: inCar.y, z: inCar.z, air: true } : { x: inCar.g.position.x, y: 0, z: inCar.g.position.z }) : avatar.position,
+    onGet: (k, i) => o.onFut?.(k, i) }) : null;
+  if (fq && o.fut) fq.setState(o.fut.m || {}, o.fut.wait4);
   function stepFuture(dt, t, now){
+    fq?.step(t, now, dt);
     portals.forEach(pt => { pt.g.userData.disc.rotation.z = t * 2; });
     jpads.forEach(pd => { pd.userData.arrow.position.y = .8 + Math.abs(Math.sin(t * 3)) * .4; });
     const p = inCar ? inCar.g.position : avatar.position;
@@ -1081,7 +1095,8 @@ export function mountCity(host, o){
     shipAtIsland(){ return Math.hypot(ship.x - ISLAND_DOCK.boatX, ship.z - ISLAND_DOCK.boatZ) < 25; },
     // בעיר העתיד המשימות של העיר הישנה לא פעילות
     setHighwayOpen(v){ hwOpen = future || !!v; }, HWL, HWF, HWS, zOfU: u => future ? E + HWF - (u - HWS) : -E - u, places: PL,
-    ...(future ? { setQuest(){}, setMission(){}, setHeist(){}, setLuna(){}, startTrail(){}, lunaPos: () => null, nearCaptain: () => false } : {}), world: future ? 'future' : 'main', E,
+    ...(future ? { setQuest(){}, setMission(){}, setHeist(){}, setLuna(){}, startTrail(){}, lunaPos: () => null, nearCaptain: () => false,
+      setFut: (m, w4) => fq.setState(m, w4), futPos: () => fq.P, startTrial: () => fq.startTrial(), stopTrial: () => fq.stopTrial(), trailInfo: () => fq.trialInfo() } : {}), world: future ? 'future' : 'main', E,
     where(){ const p = inCar ? inCar.g.position : avatar.position; return { x: r2(p.x), z: r2(p.z), ry: r2(inCar ? inCar.ry : avatar.rotation.y) }; },
     setLook(lk, wn){
       look = lk; worn = wn;

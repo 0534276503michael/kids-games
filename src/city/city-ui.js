@@ -11,6 +11,7 @@ import { World } from '../world.js';
 import { isMuted } from '../core/fx.js';
 import { say as speak, hebrewVoice } from '../core/speech.js';
 import { flyCoins } from '../reward.js';
+import { FutUI, futGoals, futItems, futNotes, futSum } from './futquest-ui.js';
 
 const EMOJI_ONLY = /^[\p{Extended_Pictographic}‍️\s]{1,12}$/u;
 const CAT_NAMES = { hat: '🧢 כובעים', glasses: '🕶️ משקפיים', outfit: '👕 בגדים', back: '🎒 על הגב', shoes: '👟 נעליים', pet: '🐾 חיות', house: '🏠 בית', yard: '🌳 חצר', furni: '🛋️ רהיטים', car: '🚗 רכבים', tool: '🧭 ציוד' };
@@ -103,6 +104,7 @@ export function questGoal(q){
 }
 
 export const CityUI = {
+  ...FutUI,
   kidId: null, scene: null, back: null, spawn: null, info: {}, lastSay: {},
 
   get me(){ return Cloud.kid(this.kidId); },
@@ -118,6 +120,7 @@ export const CityUI = {
     this.luna = this.luna?.kid === kidId ? this.luna : { kid: kidId, step: 0 };
     Cloud.lunaGet({ id: kidId }).then(l => { this.luna = { ...l, kid: kidId }; this.scene?.setLuna?.(l.step || 0, l.done_at); this.cTgL = undefined; this.questChip(); });
     Cloud.heistGet({ id: kidId }).then(h => { this.heist = { ...h, kid: kidId }; this.scene?.setHeist?.(h.step || 0, h.done_at); this.questChip(); });
+    this.futLoad(kidId);
     Cloud.missionGet({ id: kidId }).then(m => { this.mission = { ...m, kid: kidId }; this.scene?.setMission?.(m.step || 0, m.done_at); this.questChip(); });
     this.world = opts.world || 'main'; Cloud.city.world = this.world;
     this.inside = false; this.kidId = kidId; this.back = back; this.spawn = null; this.startCar = opts.car || null; this.resumeJob = null; this.actK = null;
@@ -154,7 +157,7 @@ export const CityUI = {
       onBump: () => beep(140, .08, 'square'), onHorn: () => { beep(440, .18, 'square'); setTimeout(() => beep(440, .18, 'square'), 220); },
       onJump: () => beep(620, .06), onPara: () => this.once('para', '☂️ המטרייה נפתחה! אפשר לרחף ולכוון'), onRoof: () => this.once('roof', '🏙️ על הגג! אפשר לקפוץ ולרחף למטה עם מטרייה'),
       stars: { seed: this.today(), got: this.starsGot() }, onStar: id => this.star(id),
-      quest: this.quest, onQuest: k => this.questEvent(k), mission: this.mission, onMission: id => this.missionPart(id), heist: this.heist, onTrail: (k, i) => this.trailEvent(k, i), luna: this.luna, onLuna: (k, i) => this.lunaEvent(k, i),
+      quest: this.quest, onQuest: k => this.questEvent(k), mission: this.mission, onMission: id => this.missionPart(id), heist: this.heist, onTrail: (k, i) => this.trailEvent(k, i), luna: this.luna, onLuna: (k, i) => this.lunaEvent(k, i), fut: this.fut ? { m: this.fut.m, wait4: this.futWait() } : null, onFut: (k, i) => this.futEvent(k, i),
       hints: () => this.hints(), onSkip: () => this.capSkip?.()
     });
     this.startPresence();
@@ -205,7 +208,7 @@ export const CityUI = {
   // ---------- משימת אי המטמון ----------
   // 🎒 התיק: תמיד בפינה. מהבהב כשנכנס אליו משהו חדש
   questChip(){
-    const s = (this.quest?.step || 0) + (this.mission?.step || 0) * 100 + (this.heist?.step || 0) * 10000 + (this.luna?.step || 0) * 1e6, seen = +(localStorage.getItem('kgBag_' + this.kidId) || 0);
+    const s = (this.quest?.step || 0) + (this.mission?.step || 0) * 100 + (this.heist?.step || 0) * 10000 + (this.luna?.step || 0) * 1e6 + futSum(this.fut) * 1e8, seen = +(localStorage.getItem('kgBag_' + this.kidId) || 0);
     $('ct-quest').hidden = false; $('ct-quest').classList.toggle('new', s > seen);
   },
   async advance(to, answer){
@@ -301,8 +304,8 @@ export const CityUI = {
     const s = this.quest.step || 0, found = !!this.quest.treasure_at;
     const ms = this.mission?.step || 0, mDone = !!this.mission?.done_at;
     const hs = this.heist?.step || 0, hDone = !!this.heist?.done_at, ls = this.luna?.step || 0, lDone = !!this.luna?.done_at;
-    try{ localStorage.setItem('kgBag_' + this.kidId, String(s + ms * 100 + hs * 10000 + ls * 1e6)); }catch(e){} this.questChip();
-    const goals = [questGoal(this.quest), missionGoal(this.mission), heistGoal(this.heist), lunaGoal(this.luna)].filter(Boolean);
+    try{ localStorage.setItem('kgBag_' + this.kidId, String(s + ms * 100 + hs * 10000 + ls * 1e6 + futSum(this.fut) * 1e8)); }catch(e){} this.questChip();
+    const goals = [questGoal(this.quest), missionGoal(this.mission), heistGoal(this.heist), lunaGoal(this.luna), ...futGoals(this.fut)].filter(Boolean);
     $('ct-qtext').replaceChildren(...goals.map(g => el('div', {}, `🎯 ${g}`)));
     // החפצים שבתיק
     const st = this.scene?.starsInfo?.();
@@ -319,11 +322,12 @@ export const CityUI = {
       hDone && { icon: '🏅', name: 'מדליית בלש מהמשטרה' },
       ls >= 2 && !lDone && { icon: '🎫', name: `כרטיסים מוזהבים: ${Math.min(5, ls - 1)}/5` },
       lDone && { icon: '🎪', name: 'כרטיס VIP ללונה פארק' },
+      ...futItems(this.fut),
       st && { icon: '⭐', name: `כוכבי היום ${st.got}/${st.total}` },
       { icon: '🪙', name: `${this.me?.coins || 0} מטבעות` }
     ].filter(Boolean);
     $('ct-bag').replaceChildren(...items.map(it => el(it.fn ? 'button' : 'div', { class: 'ct-bagit' + (it.fn ? ' click' : ''), ...(it.fn ? { onclick: () => { beep(700); it.fn(); } } : {}) }, el('span', { class: 'ic' }, it.icon), el('span', {}, it.name), ...(it.digit != null ? [el('span', { class: 'dg' }, String(it.digit))] : []))));
-    const notes = [...bagNotes(s, found), ...heistNotes(hs, hDone), ...lunaNotes(ls, lDone), ...(mDone ? [`${BIP}: "תודה, חבר! לעולם לא אשכח אותך! 🚀"`] : missionNotes(ms))];
+    const notes = [...futNotes(this.fut), ...bagNotes(s, found), ...heistNotes(hs, hDone), ...lunaNotes(ls, lDone), ...(mDone ? [`${BIP}: "תודה, חבר! לעולם לא אשכח אותך! 🚀"`] : missionNotes(ms))];
     $('ct-notes').replaceChildren(...(notes.length ? [el('b', {}, '📝 פתקים'), ...notes.map(t => el('p', {}, t))] : [el('p', { class: 'muted' }, 'עוד אין כאן פתקים... אולי כדאי לדבר עם אנשים בעיר 👀')]));
     $('ct-qbox').hidden = false;
   },
@@ -393,7 +397,7 @@ export const CityUI = {
   highwayEvent(k, info){
     const chip = $('ct-hwy');
     if (k === 'prog'){ const p = info.pct; chip.hidden = p < 0; if (p >= 0){ chip.innerHTML = `🛣️ ${p}%<i style="--p:${p}%"></i>`; } return; }
-    if (k === 'arrived'){ chip.hidden = true; fanfare(); this.msg('🚀 הגעתם לעיר העתיד! שערים זוהרים, משטחי קפיצה... תחקרו! (בקרוב גם משימות)'); return; }
+    if (k === 'arrived'){ chip.hidden = true; fanfare(); this.msg(this.fd(1) ? '🚀 הגעתם לעיר העתיד!' : '🚀 הגעתם לעיר העתיד! 🤖 מישהו מנופף לכם במשטח השיגור...'); return; }
     if (k === 'home'){ this.msg('🏙️ חזרתם לעיר הישנה'); return; }
     if (k === 'crash'){ beep(120, .5, 'sawtooth'); setTimeout(() => beep(90, .4, 'square'), 150); this.msg('💥 בום! חוזרים לתחילת הכביש');
       // בחלק של הכביש שכבר בעיר העתיד: חוזרים לתחילת הכביש בעיר הישנה
@@ -428,7 +432,7 @@ export const CityUI = {
     const { mountHighway } = await import('./highway.js'); if (tok !== this.tok) return;
     const arrive = () => { if (!this.inside) return; this.inside = false; this.scene?.dispose(); this.scene = null;
       this.world = go ? 'future' : 'main'; Cloud.city.world = this.world; this.spawn = { x: 0, z: -(72 + 4.5 + 3) + 5, ry: 0 }; this.startCar = null;
-      this.render(); this.mount(); setTimeout(() => this.msg(go ? '🚀 ברוכים הבאים לעיר העתיד! (בקרוב יהיו פה משימות חדשות...)' : '🏙️ חזרתם לעיר הישנה'), 900); };
+      this.render(); this.mount(); setTimeout(() => this.msg(go ? '🚀 ברוכים הבאים לעיר העתיד! 🤖 מישהו מנופף לכם במשטח השיגור...' : '🏙️ חזרתם לעיר הישנה'), 900); };
     const car = Cloud.items.filter(i => i.category === 'car' && Cloud.owns(me.id, i.id)).map(i => i.id)[0] || 'sedan';
     this.scene = mountHighway($('ct-stage'), { look: lookOf(me), worn: wornOf(me), items: Cloud.items, calm: !go, car, color: me.color || '#e53935',
       onLane: () => beep(500, .03),
@@ -539,7 +543,7 @@ export const CityUI = {
   trailHud(){
     const ti = this.scene?.trailInfo?.(), el2 = $('ct-trail');
     if (!ti){ el2.hidden = true; return; }
-    el2.hidden = false; $('ct-trail-n').textContent = `${ti.got}/${ti.n}`; $('ct-trail-t').textContent = ti.left; el2.classList.toggle('hurry', ti.left <= 10);
+    el2.hidden = false; el2.firstElementChild.textContent = this.world === 'future' ? '⚡' : '🐾'; $('ct-trail-n').textContent = `${ti.got}/${ti.n}`; $('ct-trail-t').textContent = ti.left; el2.classList.toggle('hurry', ti.left <= 10);
     if (ti.left <= 10 && ti.left !== this.tickL){ this.tickL = ti.left; beep(1200, .03); }
   },
   warehouse(){
@@ -769,6 +773,7 @@ export const CityUI = {
     if (p.kind === 'safe') return this.safe();
     if (p.kind === 'luna') return this.lunaGateTalk();
     if (p.kind === 'highway') return this.highwayGate();
+    if (p.kind === 'fut') return this.futSpot(p);
     if (['carousel', 'shoot', 'coaster', 'haunted', 'wheel'].includes(p.kind)) return this.attraction(p.kind);
     if (p.kind === 'home'){
       if (await ask({ title: '🏠 לחזור הביתה?', text: this.scene?.inCar ? 'משאירים את הרכב בחניה וחוזרים לעולם שלך, לחצר.' : 'חוזרים לעולם שלך, לחצר.', ok: 'הביתה' })) this.leave();
@@ -802,7 +807,7 @@ export const CityUI = {
       if (k === 'car') this.once('car', this.touch ? '🚗 לחצו על הכפתור כדי להיכנס לרכב' : '🚗 רווח: להיכנס לרכב'); }
     this.detector(); this.trailHud();
     this.scene?.setHighwayOpen?.(this.allDone());
-    if (this.scene?.setCompassTarget){ const tg = this.lunaTarget(); if ((tg && tg.label) !== this.cTgL){ this.cTgL = tg && tg.label; this.scene.setCompassTarget(tg); } }
+    if (this.scene?.setCompassTarget){ const tg = this.world === 'future' ? this.futTarget() : this.lunaTarget(); if ((tg && tg.label) !== this.cTgL){ this.cTgL = tg && tg.label; this.scene.setCompassTarget(tg); } }
     if (this.scene?.chase) this.once('island-cam', this.joyOn ? '🏝️ באי המצלמה מאחוריכם: העיגול למעלה = קדימה, לצדדים = מסתובבים' : '🏝️ באי המצלמה מאחוריכם: למעלה = קדימה, ימינה ושמאלה = מסתובבים');
     let cp = h?.compass;
     if (cp && !Cloud.owns(this.me?.id, 'compass')){ const ship = h.to === 'harbor' || h.to === 'island'; cp = false; h = null; if (ship) this.once('compass-tip', '🧭 טיפ: בסוכנות הרכב אפשר לקנות מצפן שמראה את הדרך בים'); }
