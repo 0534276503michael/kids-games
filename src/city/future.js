@@ -81,9 +81,11 @@ export function buildHighwayBridge(E, future, L = 220){
   const bar = new THREE.Group(); bar.position.set(-5.8, 1.1, -E + .2); g.add(bar);
   for (let i = 0; i < 6; i++) bar.add(mesh(new THREE.BoxGeometry(2, .25, .15), mat(i % 2 ? '#ffffff' : '#e53935'), V(1 + i * 2, 0, 0)));
   const c = document.createElement('canvas'); c.width = 400; c.height = 90; const x = c.getContext('2d'); x.fillStyle = '#0d47a1'; x.fillRect(0, 0, 400, 90); x.fillStyle = '#ffffff'; x.font = 'bold 40px Rubik, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(future ? '🛣️ לעיר הישנה ⬆️' : '🛣️ כביש מהיר · עיר העתיד ⬆️', 200, 47);
+  x.fillText(future ? '🛣️ לעיר הישנה ⬇️' : '🛣️ כביש מהיר · עיר העתיד ⬆️', 200, 47);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const s = mesh(new THREE.PlaneGeometry(9, 2), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }), V(0, 6.6, -E + .5)); s.castShadow = false; g.add(s);
+  // בעיר העתיד הגשר יוצא מאמצע הקצה הדרומי (העולם הקודם "למטה"); השלט נשאר פונה למצלמה
+  if (future){ g.rotation.y = Math.PI; s.rotation.y = Math.PI; }
   return { g, bar };
 }
 

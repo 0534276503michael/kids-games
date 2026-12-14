@@ -396,7 +396,8 @@ export const CityUI = {
     this.stopPresence(); this.closeChat(); this.toggleMap(false);
     this.scene?.dispose(); this.scene = null;
     this.world = go ? 'future' : 'main'; Cloud.city.world = this.world;
-    this.spawn = { x: 0, z: -E - L + 16, ry: 0 };
+    // נכנסים ישר לעיר: בעיר העתיד מגיעים מהגשר הדרומי (פונים צפונה), בעיר הישנה מהגשר הצפוני (פונים דרומה)
+    this.spawn = go ? { x: 0, z: E - 4, ry: Math.PI } : { x: 0, z: -E + 4, ry: 0 };
     this.spawnCar = info?.type ? { type: info.type, color: this.me?.color || '#e53935' } : null;
     this.render(); this.mount();
     setTimeout(() => this.msg(go ? '🚀 ברוכים הבאים לעיר העתיד! שערים זוהרים, משטחי קפיצה... תחקרו! (בקרוב גם משימות)' : '🏙️ חזרתם לעיר הישנה'), 900);

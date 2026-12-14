@@ -68,7 +68,7 @@ export function mountCity(host, o){
   const HWL = 420; let hwOpen = future || (o.spawn?.z ?? 0) < -E;   // הכביש המהיר: אורך הגשר, והאם המחסום פתוח (בעיר העתיד תמיד פתוח - דרך חזרה)   // הלונה פארק, מאחורי השער המזרחי
   // חסום בגובה y: קיר של בניין שגבוה ממני (על גג אפשר ללכת)
   const blocked = (x, z, pad = 0, y = 0) => {
-    if (Math.abs(x) > E || Math.abs(z) > E){ if (hwOpen && Math.abs(x) < 5.4 && z < -E + 2 && z > -E - HWL - 4) return false;
+    if (Math.abs(x) > E || Math.abs(z) > E){ const hz = future ? -z : z; if (hwOpen && Math.abs(x) < 5.4 && hz < -E + 2 && hz > -E - HWL - 4) return false;
       if (!(!future && seaWalk(x, z)) && !(lunaOpen && x > E - 1 && x < LUNA.x1 && z > LUNA.z0 && z < LUNA.z1)) return true; }
     for (const s of solids) if (Math.abs(x - s.x) < s.hw + pad && Math.abs(z - s.z) < s.hd + pad && (!s.h || s.h > y + .05)) return true;
     return false;
@@ -715,7 +715,7 @@ export function mountCity(host, o){
   }
   // ---------- הכביש המהיר: גשר מקצה העיר הצפוני (בשתי הערים) ----------
   const highway = buildHighwayBridge(E, future, HWL); scene.add(highway.g);
-  spots.push({ kind: 'highway', x: 0, z: -E + 2.4, r: 2 });
+  spots.push({ kind: 'highway', x: 0, z: future ? E - 2.4 : -E + 2.4, r: 2 });
   // התנועה על הגשר (רק בעיר הישנה): שורות של מכוניות שנוסעות מולך (דרומה), בכל שורה נשאר נתיב פנוי
   const HW_LANES = [-3.4, 0, 3.4], hwCars = []; let hwSeed = 5, hwReturning = !!o.spawnCar && future === false && (o.spawn?.z ?? 0) < -E, hwCrash = 0;
   const hwRnd = () => (hwSeed = (hwSeed * 9301 + 49297) % 233280) / 233280;
@@ -741,7 +741,7 @@ export function mountCity(host, o){
         else { avatar.position.set(0, 0, -E - 3); target.copy(avatar.position); } }
     }
     // הגעתם לקצה הגשר: עוברים לעיר השנייה
-    if (p.z < -E - HWL + 6 && !stepHighway.done){ stepHighway.done = true; o.onHighway?.('end', { type: inCar && !inCar.T.heli && !inCar.T.boat ? inCar.type : null }); }
+    if ((future ? -p.z : p.z) < -E - HWL + 6 && !stepHighway.done){ stepHighway.done = true; o.onHighway?.('end', { type: inCar && !inCar.T.heli && !inCar.T.boat ? inCar.type : null }); }
   }
   // כשמגיעים מהעיר השנייה: מופיעים בקצה הרחוק של הגשר, ברכב, ונוסעים לתוך העיר
   if (o.spawnCar && o.spawn){ const c = addCar(o.spawnCar.type || 'sedan', o.spawnCar.color || '#e53935', o.spawn.x, o.spawn.z, o.spawn.ry || 0, 'driven'); if (future) hoverize(c.g); enterCar(c); target.set(c.x, 0, c.z); }
