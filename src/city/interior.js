@@ -565,6 +565,8 @@ export function mountInterior(host, o){
     const k = e.key.toLowerCase(), map = { arrowup: 'u', arrowdown: 'd', arrowleft: 'l', arrowright: 'r', w: 'u', s: 'd', a: 'l', d: 'r' };
     if (map[k]){ e.preventDefault(); if (e.type === 'keydown') keys.add(map[k]); else keys.delete(map[k]); }
     else if (k === ' ' && e.type === 'keydown'){ e.preventDefault(); action(); }
+    // Enter ליד הדלפק: לדבר עם הפקידה (כמו Enter ברחוב)
+    else if (k === 'enter' && e.type === 'keydown' && !sit && nearSeat()?.kind === 'talk'){ e.preventDefault(); action(); }
   };
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey);
   const onBlur = () => keys.clear(); window.addEventListener('blur', onBlur);
