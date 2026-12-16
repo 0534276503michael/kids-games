@@ -26,14 +26,14 @@ export function futGoals(f){
 }
 export function futItems(f){
   const m = f?.m || {}, S = i => m[i]?.step || 0, D = i => !!m[i]?.done_at, it = [];
-  if (!D(1)) DIGITS.slice(0, Math.max(0, S(1) - 1)).forEach((d, i) => it.push({ icon: '💾', name: `שבב ${i + 1}`, digit: d }));
-  if (D(1)) it.push({ icon: '🔩', name: 'בורג מזל מזיפ' });
-  if (D(1) && !D(2) && S(2) >= 2) it.push({ icon: '📜', name: `המילים: ${WORDS.slice(0, Math.min(5, S(2) - 1)).join(' ')}` });
-  if (D(2)) it.push({ icon: '✨', name: 'נוצה זוהרת מניצוץ' });
-  if (D(3)) it.push({ icon: '⚙️', name: 'אות הוקרה מאורה' });
-  if (D(3) && !D(4) && S(4) >= 4) it.push({ icon: '🗺️', name: `מפת כוכבים: ${FRAGS.slice(0, Math.min(3, S(4) - 2)).join(' · ')}` });
-  else if (D(3) && !D(4) && S(4) === 3) it.push({ icon: '🗺️', name: `מפת כוכבים: ${FRAGS[0]}` });
-  if (D(4)) it.push({ icon: '🛸', name: 'מפתח למכונית המעופפת' });
+  if (!D(1)) DIGITS.slice(0, Math.max(0, S(1) - 1)).forEach((d, i) => it.push({ icon: '💾', name: `שבב ${i + 1}`, digit: d, info: `שבב זיכרון של זיפ. כתוב עליו המספר ${d}` }));
+  if (D(1)) it.push({ icon: '🔩', name: 'בורג מזל מזיפ', info: 'מתנה מזיפ, הרובוט ממשטח השיגור 🤖', done: true });
+  if (D(1) && !D(2) && S(2) >= 2){ const w = WORDS.slice(0, Math.min(5, S(2) - 1)).join(' '); it.push({ icon: '📜', name: `המילים: ${w}`, info: `המילים שאספתם, לפי הסדר:\n\n${w}` }); }
+  if (D(2)) it.push({ icon: '✨', name: 'נוצה זוהרת מניצוץ', info: 'נוצה זוהרת, מזכרת מניצוץ ✨', done: true });
+  if (D(3)) it.push({ icon: '⚙️', name: 'אות הוקרה מאורה', info: 'אות הוקרה מאורה, על שהדלקתם את מנועי הענן ⚙️', done: true });
+  const fr = D(3) && !D(4) ? FRAGS.slice(0, S(4) >= 4 ? Math.min(3, S(4) - 2) : S(4) === 3 ? 1 : 0) : [];
+  if (fr.length) it.push({ icon: '🗺️', name: `מפת כוכבים: ${fr.join(' · ')}`, info: `החלקים של מפת הכוכבים שמצאתם:\n\n${fr.join(' · ')}` });
+  if (D(4)) it.push({ icon: '🛸', name: 'מפתח למכונית המעופפת', info: 'מפתח למכונית המעופפת, מתנה מאסטרו 📡', done: true });
   return it;
 }
 export function futNotes(f){
@@ -43,7 +43,6 @@ export function futNotes(f){
   if (S(2) && !D(2)) n.push(`${NOVA}: "ההודעה התפרקה ל-5 מילים מרחפות. אחת על כביש במערב, אחת גבוה מעל משטח קפיצה, אחת על גג, אחת ליד השער התכלת במערב, ואחת על כביש בצפון. אספו לפי הסדר, וקראו את המשפט!"`);
   if (S(3) && !D(3)) n.push(`${ORA}: "ארבעת מנועי הענן כבו! צריך אנרגיה, חשבון, כור טעון, ואז להדליק אותם לפי הסדר: ${ENGINES.join(', ')}."`);
   if (S(4) >= 2 && !D(4)) n.push(`${ASTRO}: "האות הוא מפת כוכבים ב-3 חלקים. האות חזק רק פעם ביום, אז כל יום אפשר למצוא רק חלק אחד. הראשון על הגג הכי גבוה בעיר. השני ליד השער הוורוד, בקצה הדרומי. השלישי גבוה מעל משטח קפיצה."`);
-  if (D(4)) n.push(`${ASTRO}: "השער בצפון נדלק! מה מחכה מעבר לעננים? עוד לא יודעים... 🌌"`);
   return n;
 }
 export const futSum = f => [1, 2, 3, 4].reduce((a, i) => a * 20 + (f?.m?.[i]?.step || 0) + (f?.m?.[i]?.done_at ? 1 : 0), 0);

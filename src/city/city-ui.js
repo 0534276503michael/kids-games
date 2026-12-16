@@ -42,7 +42,7 @@ export function lunaGoal(l){
   return 'ללכת לקרוסלה. מישהו מחכה שם... 🎠';
 }
 function lunaNotes(s, done){
-  if (done) return ['🤡 פיפו: "הלונה פארק פתוח שוב, בזכותך! כל המתקנים שלך, מתי שתרצה 🎪"'];
+  if (done) return [];
   const n = [];
   if (s >= 1) n.push('📜 פתק על השער: "מי שרוצה להיכנס, יביא 5 כרטיסים מוזהבים. הרוח פיזרה אותם בעיר: על גג רחוק, גבוה מעל טרמפולינה, על הגג הכי גבוה, באי, ובקצה הרציף."');
   if (s >= 7) n.push(`${VOICE}: "ברוכים הבאים! 4 אתגרים, לפי הסדר: קליעה, רכבת הרים, בית רפאים והגלגל הענק. רק מי שיעבור את כולם יפגוש אותי..."`);
@@ -55,9 +55,10 @@ export function heistGoal(h){
   const s = h?.step || 0; if (!s || h.done_at) return '';
   return { 1: 'לעקוב אחרי העקבות הסגולות לפני שהן נעלמות 🐾', 2: 'להיכנס למחסן 7 ולעבור את הלייזרים 🚨', 3: 'לתפוס את הגנב על הגגות! (בדלת של מחסן 7) 🏃', 4: 'לפתוח את הכספת מתחת למגלשה בגן השעשועים 🔐', 5: 'להחזיר את הכתר לשוטרת דנה בכיכר 👑' }[s] || '';
 }
-function heistNotes(s, done){
+// משימה שהסתיימה: הפתקים שלה נמחקים. נשאר רק הרמז שמוביל למשימה הבאה, עד שמתחילים אותה
+function heistNotes(s, done, nextStarted){
   const n = [];
-  if (done) return [`${DANA}: "הכתר חזר למקום! אתם הבלשים הכי טובים בעיר 🏅"`, `${DANA}: "בתיק של ראקי היה כרטיס ישן ללונה פארק הנטוש, בקצה המזרחי של העיר. אומרים שבלילות נדלקים שם אורות... 🎡 המצפן יראה לכם את הדרך."`];
+  if (done) return nextStarted ? [] : [`${DANA}: "בתיק של ראקי היה כרטיס ישן ללונה פארק הנטוש, בקצה המזרחי של העיר. אומרים שבלילות נדלקים שם אורות... 🎡 המצפן יראה לכם את הדרך."`];
   if (s >= 1) n.push(`${DANA}: "מישהו גנב את הכתר של העיר מהכיכר! הוא השאיר עקבות סגולות... אבל הן נעלמות מהר!"`);
   if (s >= 2) n.push('🐾 העקבות הובילו למחסן 7, בצד המערבי של העיר.');
   if (s >= 3) n.push('📝 הפתק בשולחן: "חה חה! לא תתפסו אותי! 🦝 — ראקי". הוא ברח על הגגות!');
@@ -85,12 +86,13 @@ function missionNotes(s){
 
 function bagNotes(s, found){
   const n = [];
+  if (found) return n;
   if (s >= 1) n.push('🏴‍☠️ הקפטן: "קברתי אוצר של 1000 מטבעות באי רחוק, בים הצפון-מערבי. את המפה החבאתי באחד מבנייני העיר."');
   if (s >= 2) n.push('🏴‍☠️ הקפטן: "המפה בבניין 43, בקומה העליונה, בסוף המסדרון ליד החלון."');
   if (s >= 3) n.push('🗺️ על המפה כתוב: "המפתחות על הגג של הבניין הכי גבוה בעיר. אין שם סולם..."');
   if (s >= 3) n.push('🗺️ על המפה כתוב: "הספינה עוגנת במפרץ, בפינה הצפון-מערבית. מפליגים צפון-מערב עד האי."');
   if (s >= 5) n.push('🏝️ באי יש ארבע תחנות, ופותרים אותן לפי הסדר: 💀 ← 🪣 ← 🗿 ← ⚓');
-  if (s >= 9) n.push(found ? '🏆 מצאתי את המטמון של הקפטן!' : '🪏 יש לי את האת של הקפטן! על המפה הופיע X. צריך לחפור שם!');
+  if (s >= 9) n.push('🪏 יש לי את האת של הקפטן! על המפה הופיע X. צריך לחפור שם!');
   return n;
 }
 export function questGoal(q){
@@ -102,7 +104,7 @@ export function questGoal(q){
   if (s === 4) return 'לכו לספינה השחורה במפרץ ⚓, והפליגו צפון-מערב לאי המטמון 🏝️';
   if (s === 8) return 'באי: היכנסו לספינה הטרופה ⚓ וטפסו עד האת';
   if (s < 9) return `באי: פתרו את חידה ${s - 4} מתוך 3, ב${STATION_NAMES[s - 5]}`;
-  return q.treasure_at ? '🏆 מצאתם את המטמון! אתם פיראטים אמיתיים' : 'חפרו במקום שמסומן ב-X באי ⛏️';
+  return q.treasure_at ? '' : 'חפרו במקום שמסומן ב-X באי ⛏️';
 }
 
 export const CityUI = {
@@ -334,37 +336,81 @@ export const CityUI = {
     cb(true); fanfare(); this.msg('🗺️ מצאתם את מפת המטמון!');
     setTimeout(() => this.showMap(), 1300);
   },
-  openQuest(){
+  // 🎒 התיק: שלוש לשוניות (עכשיו, חפצים, פתקים). רק מה ששייך לעולם הנוכחי; פתקים של משימה שהסתיימה נמחקים.
+  // כל חפץ הוא כפתור: חפץ עם שימוש עושה אותו (מפה, מצפן, גלאי), וכל השאר פותחים כרטיס קטן. נקודה אדומה = חדש
+  openQuest(tab){
     beep(650);
     const s = this.quest.step || 0, found = !!this.quest.treasure_at;
     const ms = this.mission?.step || 0, mDone = !!this.mission?.done_at;
     const hs = this.heist?.step || 0, hDone = !!this.heist?.done_at, ls = this.luna?.step || 0, lDone = !!this.luna?.done_at;
     try{ localStorage.setItem('kgBag_' + this.kidId, String(s + ms * 100 + hs * 10000 + ls * 1e6 + futSum(this.fut) * 1e8)); }catch(e){} this.questChip();
-    const goals = [questGoal(this.quest), missionGoal(this.mission), heistGoal(this.heist), lunaGoal(this.luna), ...futGoals(this.fut)].filter(Boolean);
-    $('ct-qtext').replaceChildren(...goals.map(g => el('div', {}, `🎯 ${g}`)));
-    // החפצים שבתיק
-    const st = this.scene?.starsInfo?.();
+    const fut = this.world === 'future';
+    const goals = (fut ? futGoals(this.fut) : [questGoal(this.quest), missionGoal(this.mission), heistGoal(this.heist), lunaGoal(this.luna)]).filter(Boolean);
+    // החפצים: בכל עולם רק החפצים של המשימות שלו, והמזכרות ממשימות שהסתיימו בשני העולמות
+    const st = this.scene?.starsInfo?.(), on = k => this.toolOn(k);
+    const main = [
+      s >= 3 && !found && { icon: '🗺️', name: 'מפת המטמון', fn: () => this.showMap() },
+      s >= 4 && !found && { icon: '🔑', name: 'מפתחות הספינה', info: 'המפתחות של הספינה השחורה ⚓' },
+      ms >= 1 && !mDone && { icon: '📡', name: 'הגלאי של בִּיפּ', tool: 'det', fn: () => this.toolToggle('det', '📡 הגלאי') },
+      ...(mDone ? [] : PART_LIST.filter(p => ms >= p[3]).map(p => ({ icon: p[0], name: p[1], digit: p[2], info: p[2] != null ? `חלק מהחללית של בִּיפּ. חרוטה עליו הספרה ${p[2]}` : 'חלק מהחללית של בִּיפּ 🚀' }))),
+      hs >= 3 && !hDone && { icon: '📝', name: 'הפתק של הגנב', info: '"חה חה! לא תתפסו אותי! 🦝 — ראקי"' },
+      hs >= 5 && !hDone && { icon: '👑', name: 'הכתר של העיר', info: 'הכתר של העיר! צריך להחזיר אותו למקום 👑' },
+      ls >= 2 && !lDone && { icon: '🎫', name: `כרטיסים מוזהבים: ${Math.min(5, ls - 1)}/5`, info: `כרטיסים מוזהבים ללונה פארק: ${Math.min(5, ls - 1)} מתוך 5 🎡` }
+    ];
+    const done = [
+      found && { icon: '🏆', name: 'מטבע זהב מהאוצר', info: 'מטבע זהב מהאוצר של הקפטן. אתם פיראטים אמיתיים! 🏴‍☠️' },
+      mDone && { icon: '🛸', name: 'מזכרת מכוכב ציפציף', info: 'מזכרת מבִּיפּ, שחזר הביתה לכוכב ציפציף 🚀' },
+      hDone && { icon: '🏅', name: 'מדליית בלש מהמשטרה', info: 'מדליית בלש מהשוטרת דנה. אתם הבלשים הכי טובים בעיר!' },
+      lDone && { icon: '🎪', name: 'כרטיס VIP ללונה פארק', info: 'כל המתקנים בלונה פארק שלכם, מתי שתרצו 🎡' }
+    ];
+    const fi = futItems(this.fut);
     const items = [
-      s >= 3 && { icon: '🗺️', name: 'מפת המטמון', fn: () => this.showMap() },
-      s >= 4 && { icon: '🔑', name: 'מפתחות הספינה' },
-      found && { icon: '🏆', name: 'מטבע זהב מהאוצר' },
-      Cloud.owns(this.me?.id, 'compass') && { icon: '🧭', name: 'מצפן' },
-      ms >= 1 && !mDone && { icon: '📡', name: 'הגלאי של בִּיפּ' },
-      ...(mDone ? [] : PART_LIST.filter(p => ms >= p[3]).map(p => ({ icon: p[0], name: p[1], digit: p[2] }))),
-      mDone && { icon: '🛸', name: 'מזכרת מכוכב ציפציף' },
-      hs >= 3 && !hDone && { icon: '📝', name: 'הפתק של הגנב' },
-      hs >= 5 && !hDone && { icon: '👑', name: 'הכתר של העיר' },
-      hDone && { icon: '🏅', name: 'מדליית בלש מהמשטרה' },
-      ls >= 2 && !lDone && { icon: '🎫', name: `כרטיסים מוזהבים: ${Math.min(5, ls - 1)}/5` },
-      lDone && { icon: '🎪', name: 'כרטיס VIP ללונה פארק' },
-      ...futItems(this.fut),
-      st && { icon: '⭐', name: `כוכבי היום ${st.got}/${st.total}` },
-      { icon: '🪙', name: `${this.me?.coins || 0} מטבעות` }
+      Cloud.owns(this.me?.id, 'compass') && { icon: '🧭', name: 'מצפן', tool: 'compass', fn: () => this.toolToggle('compass', '🧭 המצפן') },
+      ...(fut ? fi.filter(i => !i.done) : main), ...done, ...fi.filter(i => i.done),
+      st && { icon: '⭐', name: `כוכבי היום ${st.got}/${st.total}`, info: `כל יום מסתתרים בעיר ${st.total} כוכבים חדשים. היום מצאתם ${st.got} ⭐`, keep: true },
+      { icon: '🪙', name: `${this.me?.coins || 0} מטבעות`, info: `יש לכם ${this.me?.coins || 0} מטבעות. קונים בהם בחנויות בעיר ובארון שלי 👕`, keep: true }
     ].filter(Boolean);
-    $('ct-bag').replaceChildren(...items.map(it => el(it.fn ? 'button' : 'div', { class: 'ct-bagit' + (it.fn ? ' click' : ''), ...(it.fn ? { onclick: () => { beep(700); it.fn(); } } : {}) }, el('span', { class: 'ic' }, it.icon), el('span', {}, it.name), ...(it.digit != null ? [el('span', { class: 'dg' }, String(it.digit))] : []))));
-    const notes = [...futNotes(this.fut), ...bagNotes(s, found), ...heistNotes(hs, hDone), ...lunaNotes(ls, lDone), ...(mDone ? [`${BIP}: "תודה, חבר! לעולם לא אשכח אותך! 🚀"`] : missionNotes(ms))];
-    $('ct-notes').replaceChildren(...(notes.length ? [el('b', {}, '📝 פתקים'), ...notes.map(t => el('p', {}, t))] : [el('p', { class: 'muted' }, 'עוד אין כאן פתקים... אולי כדאי לדבר עם אנשים בעיר 👀')]));
+    const notes = fut ? futNotes(this.fut) : [...bagNotes(s, found), ...heistNotes(hs, hDone, ls > 0), ...lunaNotes(ls, lDone), ...(mDone ? [] : missionNotes(ms))];
+    // מה חדש: מה שעוד לא נראה בתיק (המטבעות והכוכבים משתנים כל הזמן, אז לא נחשבים)
+    const key = 'kgBagSeen_' + this.kidId; let seen;
+    try{ seen = new Set(JSON.parse(localStorage.getItem(key) || '[]')); }catch(e){ seen = new Set(); }
+    const first = !seen.size, ik = it => 'i' + it.icon + it.name, isNew = k => !first && !seen.has(k);
+    const newItems = items.filter(it => !it.keep && isNew(ik(it))).length, newNotes = notes.filter(t => isNew('n' + t)).length;
+    try{ localStorage.setItem(key, JSON.stringify([...new Set([...seen, ...items.filter(it => !it.keep).map(ik), ...notes.map(t => 'n' + t)])].slice(-300))); }catch(e){}
+    $('ct-qtext').replaceChildren(...(goals.length ? goals.map(g => el('div', {}, `🎯 ${g}`)) : [el('div', { class: 'muted' }, 'אין משימה כרגע... אולי כדאי לדבר עם אנשים בעיר 👀')]));
+    $('ct-bag').replaceChildren(...items.map(it => {
+      const off = it.tool && !on(it.tool);
+      return el('button', { class: 'ct-bagit' + (it.fn ? ' click' : '') + (off ? ' off' : '') + (!it.keep && isNew(ik(it)) ? ' new' : ''), onclick: () => this.useItem(it) },
+        el('span', { class: 'ic' }, it.icon), el('span', { class: 'nm' }, it.name),
+        ...(it.digit != null ? [el('span', { class: 'dg' }, String(it.digit))] : []),
+        ...(it.tool ? [el('span', { class: 'sw' }, off ? 'כבוי' : 'דלוק')] : []));
+    }));
+    $('ct-notes').replaceChildren(...(notes.length ? notes.map(t => el('p', { class: isNew('n' + t) ? 'new' : '' }, t)) : [el('p', { class: 'muted' }, 'עוד אין כאן פתקים... אולי כדאי לדבר עם אנשים בעיר 👀')]));
+    const dots = { now: false, items: newItems > 0, notes: newNotes > 0 };
+    document.querySelectorAll('#ct-tabs button').forEach(b => { b.classList.toggle('new', dots[b.dataset.t]); b.onclick = () => { beep(600, .04); this.bagTab(b.dataset.t); }; });
+    this.bagTab(tab || this.bagT || 'now');
     $('ct-qbox').hidden = false;
+  },
+  bagTab(t){
+    this.bagT = t;
+    document.querySelectorAll('#ct-tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+    document.querySelectorAll('#ct-qbox .ct-pane').forEach(p => p.hidden = p.dataset.t !== t);
+  },
+  // לחיצה על חפץ בתיק
+  async useItem(it){
+    beep(700);
+    if (it.fn) return it.fn();
+    $('ct-qbox').hidden = true;
+    await ask({ title: `${it.icon} ${it.name}`, text: it.info || it.name, ok: '👍' });
+    this.openQuest('items');
+  },
+  // מצפן וגלאי: אפשר לכבות ולהדליק מהתיק
+  toolOn(k){ try{ return localStorage.getItem(`kgTool_${k}_${this.kidId}`) !== 'off'; }catch(e){ return true; } },
+  toolToggle(k, name){
+    const on = !this.toolOn(k);
+    try{ localStorage.setItem(`kgTool_${k}_${this.kidId}`, on ? 'on' : 'off'); }catch(e){}
+    this.msg(on ? `${name} דלוק ✅` : `${name} כבוי. מדליקים אותו שוב בתיק 🎒`);
+    this.openQuest('items');
   },
   showMap(){
     $('ct-qbox').hidden = true; $('ct-tmap').hidden = false;
@@ -787,7 +833,7 @@ export const CityUI = {
   },
   // הגלאי: פסים לפי כמה קרוב, וצפצוף שמהיר יותר כשמתקרבים
   detector(){
-    const sig = this.scene?.signal?.(), d = $('ct-det');
+    const sig = this.toolOn('det') ? this.scene?.signal?.() : null, d = $('ct-det');
     if (!sig){ d.hidden = true; return; }
     d.hidden = false;
     const n = sig.dist < 8 ? 5 : sig.dist < 25 ? 4 : sig.dist < 55 ? 3 : sig.dist < 100 ? 2 : 1;
@@ -848,6 +894,7 @@ export const CityUI = {
     if (this.scene?.chase) this.once('island-cam', this.joyOn ? '🏝️ באי המצלמה מאחוריכם: העיגול למעלה = קדימה, לצדדים = מסתובבים' : '🏝️ באי המצלמה מאחוריכם: למעלה = קדימה, ימינה ושמאלה = מסתובבים');
     let cp = h?.compass;
     if (cp && !Cloud.owns(this.me?.id, 'compass')){ const ship = h.to === 'harbor' || h.to === 'island'; cp = false; h = null; if (ship) this.once('compass-tip', '🧭 טיפ: בסוכנות הרכב אפשר לקנות מצפן שמראה את הדרך בים'); }
+    if (cp && !this.toolOn('compass')){ cp = false; h = null; }
     $('ct-compass').hidden = !cp;
     if (cp){ $('ct-needle').style.transform = `rotate(${h.angle}rad)`; $('ct-cto').textContent = h.to === 'harbor' ? '⚓ הנמל' : h.to === 'island' ? '🏝️ האי' : h.to; $('ct-cdist').textContent = h.dist < 25 ? 'כמעט שם!' : `${h.dist} מ׳`; h = null; }
     $('ct-arrow').hidden = !h;

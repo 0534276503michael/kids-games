@@ -254,9 +254,10 @@
     <div class="ct-det" id="ct-det" hidden><span class="ct-det-ic">📡</span><span class="ct-det-bars" id="ct-det-bars"></span><span id="ct-det-t"></span></div>
     <div class="ct-qbox" id="ct-qbox" hidden>
       <div class="pl-chat-top"><b>🎒 התיק שלי</b><button class="ghost xbtn" id="ct-qclose" aria-label="סגירה">✕</button></div>
-      <p id="ct-qtext" class="ct-goal"></p>
-      <div class="ct-bag" id="ct-bag"></div>
-      <div id="ct-notes" class="ct-notes"></div>
+      <div class="ct-tabs" id="ct-tabs"><button data-t="now">🎯 עכשיו</button><button data-t="items">🎒 חפצים</button><button data-t="notes">📝 פתקים</button></div>
+      <div id="ct-qtext" class="ct-goal ct-pane" data-t="now"></div>
+      <div class="ct-bag ct-pane" id="ct-bag" data-t="items"></div>
+      <div id="ct-notes" class="ct-notes ct-pane" data-t="notes"></div>
     </div>
     <div class="ct-tmap" id="ct-tmap" hidden><canvas id="ct-tmapc" width="380" height="420"></canvas><small>לגעת כדי לסגור</small></div>
     <div class="ct-stars ct-floor" id="ct-floor" hidden></div>
