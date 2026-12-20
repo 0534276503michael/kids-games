@@ -6,7 +6,8 @@ import { Cloud } from '../cloud.js';
 import { lookOf, wornOf, SLOTS } from '../avatar3d/look.js';
 import { avatarEngine, has3d } from '../avatar.js';
 import { QUICK, EMO } from '../place/place-ui.js';
-import { PLACES, NB, HALF, ROAD, BLOCK, roadAt, blockCenter } from './models.js';
+import { PLACES, NB, HALF, ROAD, BLOCK, roadAt, blockCenter, HORSE_COATS, SADDLES } from './models.js';
+import { TX as TRAIL_X, U_TOT as TRAIL_LEN } from './trail.js';
 import { World } from '../world.js';
 import { isMuted } from '../core/fx.js';
 import { say as speak, hebrewVoice } from '../core/speech.js';
@@ -16,7 +17,7 @@ import { FutUI, futGoals, futItems, futNotes, futSum } from './futquest-ui.js';
 // הבניין עם המרתף הסודי (אותו מספר בשתי הערים)
 const SECRET_BUILDING = 'בניין 52';
 const EMOJI_ONLY = /^[\p{Extended_Pictographic}‍️\s]{1,12}$/u;
-const CAT_NAMES = { hat: '🧢 כובעים', glasses: '🕶️ משקפיים', outfit: '👕 בגדים', back: '🎒 על הגב', shoes: '👟 נעליים', pet: '🐾 חיות', house: '🏠 בית', yard: '🌳 חצר', furni: '🛋️ רהיטים', car: '🚗 רכבים', tool: '🧭 ציוד' };
+const CAT_NAMES = { hat: '🧢 כובעים', glasses: '🕶️ משקפיים', outfit: '👕 בגדים', back: '🎒 על הגב', shoes: '👟 נעליים', pet: '🐾 חיות', house: '🏠 בית', yard: '🌳 חצר', furni: '🛋️ רהיטים', car: '🚗 רכבים', tool: '🧭 ציוד', horsecoat: '🐎 הסוס שלי', saddle: '🏇 אוכפים' };
 
 
 // ---------- משימת אי המטמון ----------
@@ -133,7 +134,7 @@ export const CityUI = {
   },
   render(){
     const k = this.me; if (!k) return;
-    $('ct-title').textContent = this.world === 'future' ? '🚀 עיר העתיד' : '🏙️ העיר';
+    $('ct-title').textContent = this.world === 'future' ? '🚀 עיר העתיד' : this.world === 'west' ? '🤠 המערב הפרוע' : '🏙️ העיר';
     // בתוך בניין: בלי מפה, כוכבים, צופר ודיבור; רואים באיזו קומה
     ['ct-map', 'ct-stars', 'ct-chatbtn'].forEach(id => $(id).hidden = !!this.inside); $('ct-floor').hidden = !this.inside; this.questChip?.();
     if (this.inside){ $('ct-horn').hidden = true; $('ct-job').hidden = true; $('ct-arrow').hidden = true; }
@@ -162,8 +163,10 @@ export const CityUI = {
       onJump: () => beep(620, .06), onPara: () => this.once('para', '☂️ המטרייה נפתחה! אפשר לרחף ולכוון'), onRoof: () => this.once('roof', '🏙️ על הגג! אפשר לקפוץ ולרחף למטה עם מטרייה'),
       stars: { seed: this.today(), got: this.starsGot() }, onStar: id => this.star(id),
       quest: this.quest, onQuest: k => this.questEvent(k), mission: this.mission, onMission: id => this.missionPart(id), heist: this.heist, onTrail: (k, i) => this.trailEvent(k, i), luna: this.luna, onLuna: (k, i) => this.lunaEvent(k, i), fut: this.fut ? { m: this.fut.m, wait4: this.futWait() } : null, onFut: (k, i) => this.futEvent(k, i),
-      hints: () => this.hints(), onSkip: () => this.capSkip?.()
+      hints: () => this.hints(), onSkip: () => this.capSkip?.(),
+      horse: this.horseInfo(), trailState: this.trailState || null, onRide: (k, info) => this.trailEv(k, info)
     });
+    this.trailState = null;
     if (this.arriveAt){ const en = this.scene.entranceOf?.(this.arriveAt); this.arriveAt = null; if (en) this.scene.placeAt?.(en.x, en.z + .9, 0); }
     this.startPresence();
     if (this.resumeJob){ this.scene.startJob(this.resumeJob.kind, this.resumeJob); this.resumeJob = null; }
@@ -196,7 +199,7 @@ export const CityUI = {
       seed: e.seed, name: e.name, look: lookOf(me), worn: wornOf(me), items: Cloud.items,
       treasure: e.name === 'בניין 43' ? { step: this.quest.step || 0 } : null, onChest: cb => this.mapChest(cb),
       mission: this.mission.done_at ? null : { step: this.mission.step || 0 }, onPart: (id, cb) => this.missionPart(id, cb), onElevator: cb => this.elevator(cb),
-      secret: e.name === SECRET_BUILDING, onTalk: cb => this.clerkTalk(e, cb),
+      secret: e.name === SECRET_BUILDING && this.world !== 'west', onTalk: cb => this.clerkTalk(e, cb),
       onCellar: down => setTimeout(() => this.msg(down ? '🕯️ מרתף ישן וחשוך... יש פה ארון עץ גדול' : '🏢 חזרתם ללובי'), 400),
       onWardrobe: () => { beep(300, .3, 'sawtooth'); setTimeout(() => beep(200, .4, 'sawtooth'), 300); this.msg('😮 הארון נפתח... ומאחוריו יש מערה!'); },
       onSecret: () => this.secretPassage(),
@@ -212,7 +215,7 @@ export const CityUI = {
   async clerkTalk(e, cb){
     const q = await ask({ title: '💁 הפקידה', text: 'שלום! במה אפשר לעזור? אפשר לשאול אותי כל שאלה 😊', input: '', ok: '💬 לשאול' });
     if (!q){ cb(false); return; }
-    const secret = e.name === SECRET_BUILDING, cellar = /מרתף/.test(q);
+    const secret = e.name === SECRET_BUILDING && this.world !== 'west', cellar = /מרתף/.test(q);   // במערב אין (כרגע) מעבר סודי
     let ans;
     if (cellar && secret) ans = '🤫 ששש... איך ידעתם על המרתף? הדלת שם, בקיר ליד המדרגות. רק אל תספרו לאף אחד!';
     else if (cellar) ans = '🤔 מרתף? בבניין הזה אין מרתף...';
@@ -268,7 +271,7 @@ export const CityUI = {
   },
   // רמזים מהולכי רגל: רק למשימה שעוד לא התחילה, וכשאין משימה אחרת באמצע
   hints(){
-    if (this.world === 'future') return {};
+    if (this.world !== 'main') return {};
     const q = this.quest?.step || 0, m = this.mission?.step || 0, h = this.heist?.step || 0, qOn = q > 0 && !this.quest?.treasure_at, mOn = m > 0 && !this.mission?.done_at, hOn = h > 0 && !this.heist?.done_at;
     const l = this.luna?.step || 0, lOn = l > 0 && !this.luna?.done_at;
     return { pirate: q === 0 && !mOn && !hOn && !lOn, bip: m === 0 && !qOn && !hOn && !lOn, crown: h === 0 && !qOn && !mOn && !lOn, luna: !!this.heist?.done_at && l === 0 && !qOn && !mOn };
@@ -344,7 +347,7 @@ export const CityUI = {
     const ms = this.mission?.step || 0, mDone = !!this.mission?.done_at;
     const hs = this.heist?.step || 0, hDone = !!this.heist?.done_at, ls = this.luna?.step || 0, lDone = !!this.luna?.done_at;
     try{ localStorage.setItem('kgBag_' + this.kidId, String(s + ms * 100 + hs * 10000 + ls * 1e6 + futSum(this.fut) * 1e8)); }catch(e){} this.questChip();
-    const fut = this.world === 'future';
+    const fut = this.world !== 'main';
     const goals = (fut ? futGoals(this.fut) : [questGoal(this.quest), missionGoal(this.mission), heistGoal(this.heist), lunaGoal(this.luna)]).filter(Boolean);
     // החפצים: בכל עולם רק החפצים של המשימות שלו, והמזכרות ממשימות שהסתיימו בשני העולמות
     const st = this.scene?.starsInfo?.(), on = k => this.toolOn(k);
@@ -478,7 +481,7 @@ export const CityUI = {
   highwayEvent(k, info){
     const chip = $('ct-hwy');
     if (k === 'prog'){ const p = info.pct; chip.hidden = p < 0; if (p >= 0){ chip.innerHTML = `🛣️ ${p}%<i style="--p:${p}%"></i>`; } return; }
-    if (k === 'arrived'){ chip.hidden = true; fanfare(); this.msg(this.fd(1) ? '🚀 הגעתם לעיר העתיד!' : '🚀 הגעתם לעיר העתיד! 🤖 מישהו מנופף לכם במשטח השיגור...'); return; }
+    if (k === 'arrived'){ chip.hidden = true; this.render(); fanfare(); this.msg(this.fd(1) ? '🚀 הגעתם לעיר העתיד!' : '🚀 הגעתם לעיר העתיד! 🤖 מישהו מנופף לכם במשטח השיגור...'); return; }
     if (k === 'home'){ this.msg('🏙️ חזרתם לעיר הישנה'); return; }
     if (k === 'crash'){ beep(120, .5, 'sawtooth'); setTimeout(() => beep(90, .4, 'square'), 150); this.msg('💥 בום! חוזרים לתחילת הכביש');
       // בחלק של הכביש שכבר בעיר העתיד: חוזרים לתחילת הכביש בעיר הישנה
@@ -491,6 +494,30 @@ export const CityUI = {
     const z = go ? E + HWF - (info.u - HWS) : -E - info.u;
     this.switchWorld(go ? 'future' : 'main', { x: info.x, z, ry: info.ry }, { dir: info.dir, car: info.car, cars: info.cars, cam: info.cam }, true);
   },
+  // ---------- שביל הסוסים: עיר העתיד ⟷ המערב הפרוע ----------
+  trailEv(k, info){
+    const chip = $('ct-hwy'), E = this.scene?.E ?? 79.5;
+    if (k === 'prog'){ const p = info.pct; chip.hidden = p < 0; if (p >= 0) chip.innerHTML = `🐎 ${p}%<i style="--p:${p}%"></i>`; return; }
+    if (k === 'nohorse' || k === 'hashorse' || k === 'nohorse-west') return this.trailZone(k);
+    if (k === 'ride'){ beep(500, .08); setTimeout(() => beep(700, .1), 100);
+      $('ct-hint').textContent = info.dir > 0 ? (this.joyOn ? '🐎 העיגול ימינה ושמאלה: עוקפים סלעים וקקטוסים. הכפתור הצהוב: קופצים מעל גזעים' : '🐎 ימינה ושמאלה: עוקפים סלעים וקקטוסים. רווח או למעלה: קופצים מעל גזעים') : '🐎 דוהרים בחזרה לעיר העתיד...';
+      this.msg(info.dir > 0 ? (this.joyOn ? '🐎 דוהרים צפונה! העיגול לצדדים: עוקפים סלעים. הכפתור הצהוב: קופצים מעל גזעים' : '🐎 דוהרים צפונה! ימינה/שמאלה: עוקפים סלעים. רווח או למעלה: קופצים מעל גזעים') : '🐎 דוהרים בחזרה לעיר העתיד...'); return; }
+    if (k === 'jump'){ beep(620, .06); return; }
+    if (k === 'lane'){ beep(480, .03); return; }
+    if (k === 'crash'){ beep(120, .5, 'sawtooth'); setTimeout(() => beep(90, .4, 'square'), 150); this.msg(info?.kind === 'log' ? '💥 אוי! נתקלתם בגזע. צריך לקפוץ! חוזרים לתחילת השביל' : '💥 אוי! נתקלתם בסלע. צריך לעקוף! חוזרים לתחילת השביל');
+      if (info?.far) setTimeout(() => { if (this.world !== 'west' || this.inside) return; chip.hidden = true;
+        this.trailState = { dir: 1, u: 1, horse: info?.horse || this.horseInfo() }; this.switchWorld('future', { x: TRAIL_X, z: -E - 1, ry: Math.PI }, null, false); }, 900);
+      return; }
+    if (k === 'restart'){ this.msg('🐎 שוב! קדימה...'); return; }
+    if (k === 'arrived'){ chip.hidden = true; this.render(); fanfare(); this.msg('🤠 ברוכים הבאים למערב הפרוע! 🌵 רוכבים בעיירה, ו-✋ / רווח כדי לרדת מהסוס'); return; }
+    if (k === 'home'){ chip.hidden = true; this.render(); this.msg(this.horseInfo() ? '🚀 חזרתם לעיר העתיד. ברק מחכה ליד העמוד 🐎' : '🚀 חזרתם לעיר העתיד'); return; }
+    if (k !== 'end' || this.inside) return;
+    // ממשיכים בעולם השני מאותה נקודה בדיוק על השביל
+    const go = info.dir > 0, z = go ? E + (TRAIL_LEN - info.u) : -E - info.u;
+    this.trailState = info;
+    this.switchWorld(go ? 'west' : 'future', { x: info.x, z, ry: go ? Math.PI : 0 }, info.cam ? { cam: info.cam } : null, true);
+  },
+  onHorse(){ if (this.inside || !this.scene) return; setTimeout(() => { if (this.inside || !this.scene) return; this.spawn = this.scene.where(); this.mount(); }, 3500); },
   switchWorld(world, spawn, hwState, seamless){
     const stage = $('ct-stage'), oc = stage.querySelector('canvas');
     this.stopPresence(); this.closeChat(); this.toggleMap(false); $('ct-hwy').hidden = !seamless || $('ct-hwy').hidden;
@@ -532,7 +559,7 @@ export const CityUI = {
     return r;
   },
   lunaTarget(){
-    if (this.world === 'future') return null;
+    if (this.world !== 'main') return null;
     const P = this.scene?.lunaPos?.(), s = this.luna?.step || 0, gate = this.scene?.lunaGate;
     if (!P || this.luna?.done_at){ return null; }
     if (!this.heist?.done_at) return null;
@@ -863,6 +890,7 @@ export const CityUI = {
       return;
     }
     if (p.kind === 'shop') return this.openShop(p);
+    if (p.kind === 'talk') return this.westTalk(p);
     if (p.kind === 'game'){
       const ok = await ask({ title: `${p.icon} ${p.name}`, text: { reading: 'כאן קוראים סיפורים ועונים על שאלות. לשחק?', maze: 'מגדל של מבוכים. לשחק?', memory: 'משחק זיכרון עם קלפים. לשחק?', skyroads: 'נוסעים בחללית בכבישי החלל. לשחק?' }[p.game] || 'לשחק?', ok: '🎮 לשחק' });
       if (!ok) return;
@@ -885,12 +913,12 @@ export const CityUI = {
     $('ct-horn').hidden = !this.scene?.inCar;
     // הכפתור מראה מה הוא יעשה: 🚗 להיכנס לרכב, 🚶 לצאת, 🦘 לקפוץ
     const k = this.scene?.actionKind();
-    if (k && k !== this.actK){ this.actK = k; $('ct-act').textContent = { car: '🚗', heli: '🚁', land: '🛬', exit: '🚶', jump: '🦘', dig: '🪏' }[k]; $('ct-act').setAttribute('aria-label', { car: 'להיכנס לרכב', heli: 'לעלות למסוק', land: 'לנחות', exit: 'לצאת', jump: 'לקפוץ' }[k]);
+    if (k && k !== this.actK){ this.actK = k; $('ct-act').textContent = { car: '🚗', heli: '🚁', land: '🛬', exit: '🚶', jump: '🦘', dig: '🪏', horse: '🐎' }[k]; $('ct-act').setAttribute('aria-label', { car: 'להיכנס לרכב', heli: 'לעלות למסוק', land: 'לנחות', exit: 'לצאת', jump: 'לקפוץ', horse: 'לעלות על הסוס' }[k]);
       if (k === 'heli') this.once('heli', this.touch ? '🚁 מסוק! לחצו על הכפתור כדי לעלות' : '🚁 מסוק! רווח כדי לעלות');
       if (k === 'car') this.once('car', this.touch ? '🚗 לחצו על הכפתור כדי להיכנס לרכב' : '🚗 רווח: להיכנס לרכב'); }
     this.detector(); this.trailHud();
     this.scene?.setHighwayOpen?.(this.allDone());
-    if (this.scene?.setCompassTarget){ const tg = this.world === 'future' ? this.futTarget() : this.lunaTarget(); if ((tg && tg.label) !== this.cTgL){ this.cTgL = tg && tg.label; this.scene.setCompassTarget(tg); } }
+    if (this.scene?.setCompassTarget){ const tg = this.world === 'future' ? this.futTarget() : this.world === 'west' ? null : this.lunaTarget(); if ((tg && tg.label) !== this.cTgL){ this.cTgL = tg && tg.label; this.scene.setCompassTarget(tg); } }
     if (this.scene?.chase) this.once('island-cam', this.joyOn ? '🏝️ באי המצלמה מאחוריכם: העיגול למעלה = קדימה, לצדדים = מסתובבים' : '🏝️ באי המצלמה מאחוריכם: למעלה = קדימה, ימינה ושמאלה = מסתובבים');
     let cp = h?.compass;
     if (cp && !Cloud.owns(this.me?.id, 'compass')){ const ship = h.to === 'harbor' || h.to === 'island'; cp = false; h = null; if (ship) this.once('compass-tip', '🧭 טיפ: בסוכנות הרכב אפשר לקנות מצפן שמראה את הדרך בים'); }
@@ -942,10 +970,11 @@ export const CityUI = {
   openShop(p){
     this.shop = p; this.shopCat = p.cats[0]; this.renderShop(); $('ct-shop').hidden = false;
   },
-  closeShop(){ $('ct-shop').hidden = true; this.shop = null; },
+  closeShop(){ $('ct-shop').hidden = true; this.shop = null; if (this.needRemount && !this.inside){ this.needRemount = false; this.spawn = this.scene?.where?.() || this.spawn; this.mount(); } },
   renderShop(){
     const p = this.shop; if (!p) return;
     const me = this.me, list = Cloud.items.filter(i => i.category === this.shopCat && i.active !== false);
+    if (this.shopCat === 'horsecoat' || this.shopCat === 'saddle') return this.renderStable(p);
     $('ct-shop-t').textContent = `${p.icon} ${p.name} · 🪙 ${me.coins || 0}`;
     $('ct-shop-tabs').replaceChildren(...(p.cats.length > 1 ? p.cats.map(c => el('button', { class: 'opt tab' + (c === this.shopCat ? ' sel' : ''), onclick: () => { this.shopCat = c; this.renderShop(); } }, CAT_NAMES[c] || c)) : []));
     const wearable = SLOTS.includes(this.shopCat);
@@ -957,6 +986,39 @@ export const CityUI = {
       return el('div', { class: 'ct-item' }, el('div', { class: 'ct-ic' }, it.icon), el('div', { class: 'ct-nm' }, it.name), btn);
     }));
   },
+  // ---------- האורווה (במערב): בוחרים צבע לסוס (בחינם) וקונים אוכפים ----------
+  horsePrefs(){ try{ return JSON.parse(localStorage.getItem('kgHorse_' + this.kidId) || '{}'); }catch(e){ return {}; } },
+  setHorsePrefs(v){ try{ localStorage.setItem('kgHorse_' + this.kidId, JSON.stringify({ ...this.horsePrefs(), ...v })); }catch(e){} },
+  horseInfo(){
+    const me = this.me; if (!me || !Cloud.owns(me.id, 'horse')) return null;
+    const pr = this.horsePrefs(), sd = pr.saddle && Cloud.owns(me.id, pr.saddle) ? pr.saddle : null;
+    return { coat: HORSE_COATS[pr.coat] ? pr.coat : 'gold', saddle: SADDLES[sd] || '#c62828', saddleId: sd };
+  },
+  renderStable(p){
+    const me = this.me, has = Cloud.owns(me.id, 'horse'), h = this.horseInfo(), cat = this.shopCat;
+    $('ct-shop-t').textContent = `${p.icon} ${p.name} · 🪙 ${me.coins || 0}`;
+    $('ct-shop-tabs').replaceChildren(...p.cats.map(c => el('button', { class: 'opt tab' + (c === cat ? ' sel' : ''), onclick: () => { this.shopCat = c; this.renderShop(); } }, CAT_NAMES[c] || c)));
+    const again = () => { this.renderShop(); this.spawn = this.scene?.where?.() || this.spawn; };
+    if (cat === 'horsecoat'){
+      if (!has){ $('ct-shop-list').replaceChildren(el('p', { class: 'muted' }, '🐎 עוד אין לך סוס. השריף ג׳ק, בעיר העתיד, יודע איך משיגים אחד 🤠')); return; }
+      $('ct-shop-list').replaceChildren(...Object.entries(HORSE_COATS).map(([id, [col, mane, name]]) => el('div', { class: 'ct-item' },
+        el('div', { class: 'ct-ic' }, el('span', { style: `display:inline-block;width:1.3em;height:1.3em;border-radius:50%;background:${col};border:.25em solid ${mane}` })), el('div', { class: 'ct-nm' }, `סוס ${name}`),
+        h.coat === id ? el('span', { class: 'tag' }, '✔️ שלך') : el('button', { onclick: () => { this.setHorsePrefs({ coat: id }); beep(800); this.msg(`🐎 הסוס שלך עכשיו ${name}! הוא מחכה ליד הבית`); again(); this.remountSoon(); } }, '🐎 לבחור'))));
+      return;
+    }
+    const list = Cloud.items.filter(i => i.category === 'saddle' && i.active !== false);
+    $('ct-shop-list').replaceChildren(...(list.length ? list.map(it => { const owned = Cloud.owns(me.id, it.id), on = h?.saddleId === it.id;
+      const btn = owned ? (on ? el('span', { class: 'tag' }, '✔️ על הסוס') : el('button', { onclick: () => { if (!has){ this.msg('🐎 קודם צריך סוס'); return; } this.setHorsePrefs({ saddle: it.id }); beep(800); this.msg(`${it.icon} ה${it.name} על הסוס!`); again(); this.remountSoon(); } }, '🏇 לשים')) : el('button', { onclick: () => this.buy(it) }, `🪙 ${it.price}`);
+      return el('div', { class: 'ct-item' }, el('div', { class: 'ct-ic' }, el('span', { style: `display:inline-block;width:1.5em;height:.9em;border-radius:.5em .5em .2em .2em;background:${SADDLES[it.id] || '#6d4c41'}` })), el('div', { class: 'ct-nm' }, it.name), btn); }) : [el('p', { class: 'muted' }, 'האוכפים בדרך מהעיר הגדולה... 🏇')]));
+  },
+  // אחרי שינוי בסוס: בונים את העיירה מחדש באותו מקום (כשסוגרים את החנות)
+  remountSoon(){ this.needRemount = true; },
+  // מקומות שמדברים: תחנת השריף והבנק במערב
+  async westTalk(p){
+    beep(700);
+    if (p.talk === 'sheriff') await ask({ title: '⭐ תחנת השריף', text: 'הסגן של השריף ג׳ק מרים את הראש מהשולחן 🤠\n\n"השריף? הוא נסע לעיר העתיד עם ברק, הסוסה שלו. מאז שקט פה... רק כדורי קוצים מתגלגלים ברחוב 🌵"', ok: '👍' });
+    else await ask({ title: '🏦 הבנק', text: 'הבנק של העיירה. הכספת סגורה במנעול ענק 🔒\n\n"את המטבעות שלכם אנחנו שומרים בכיס, בוקרים!" אומר הפקיד עם החליפה והכובע 🎩', ok: '👍' });
+  },
   async buy(it){
     const me = this.me;
     if ((me.coins || 0) < it.price){ beep(150, .1, 'sawtooth'); this.msg(`חסרים ${it.price - (me.coins || 0)} מטבעות. אפשר להרוויח בעבודות 📮🚕 ובמשחקים`); return; }
@@ -966,6 +1028,7 @@ export const CityUI = {
     if (err){ this.msg(err); return; }
     fanfare(); this.render();
     if (it.category === 'car'){ this.scene?.addOwnedCar(it.id); this.msg(`🚗 ה${it.name} מחכה לך בחניה ליד הבית!`); }
+    else if (it.category === 'saddle'){ if (Cloud.owns(me.id, 'horse')){ this.setHorsePrefs({ saddle: it.id }); this.remountSoon(); } this.msg(`${it.icon} ה${it.name} שלך! ${Cloud.owns(me.id, 'horse') ? 'הוא כבר על הסוס 🐎' : ''}`); }
     else if (SLOTS.includes(it.category)) await this.wear(it, true);
     else this.msg(`${it.icon} ${it.name} מחכה במחסן בעולם שלך`);
     this.renderShop();

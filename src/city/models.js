@@ -239,8 +239,14 @@ export const CAR_TYPES = {
   'car-fire':     { len: 4.4, w: 1.9, max: 13, name: 'כבאית' },
   'car-monster':  { len: 3.6, w: 2.2, max: 15, name: 'מכונית מפלצת' },
   // הפרס של המשימה הרביעית בעיר העתיד: טסה כמו מסוק, ונוחתת בכל מקום פנוי
-  skycar:         { len: 3.4, w: 1.8, max: 22, name: 'מכונית מעופפת', heli: true, sky: true }
+  skycar:         { len: 3.4, w: 1.8, max: 22, name: 'מכונית מעופפת', heli: true, sky: true },
+  // המערב הפרוע: סוס (רוכבים עליו, כמו קטנוע) ועגלה מכוסה שסוס מושך (רק תנועה בעיר)
+  horse:          { len: 2, w: .8, max: 13, open: true, horse: true, name: 'סוס' },
+  wagon:          { len: 5, w: 1.9, max: 8, name: 'עגלה' }
 };
+// צבעי הסוסים (אפשר להחליף באורווה) והאוכפים
+export const HORSE_COATS = { brown: ['#8d5524', '#3e2723', 'חום'], black: ['#2b2b2b', '#111111', 'שחור'], white: ['#f2efe9', '#bdbdbd', 'לבן'], gold: ['#d4a24c', '#fff3e0', 'זהוב'], spotted: ['#f5f5f5', '#5d4037', 'מנומר'] };
+export const SADDLES = { 'saddle-brown': '#6d4c41', 'saddle-red': '#c62828', 'saddle-blue': '#1565c0', 'saddle-gold': '#ffb300' };
 export const CAR_COLORS = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00acc1', '#f5f5f5', '#37474f', '#ec407a'];
 
 // המכונית המעופפת: גוף מעוגל עם כיפת זכוכית, וארבעה מנועי טבעת זוהרים (במקום גלגלים)
@@ -258,8 +264,58 @@ function buildSkycar(color){
   return g;
 }
 
+// סוס: גוף, צוואר, ראש, רעמה, זנב ו-4 רגליים שזזות בדהירה (userData.legs). color = צבע הפרווה (או מפתח של HORSE_COATS)
+export function buildHorse(color = 'brown', saddle = '#6d4c41'){
+  const coat = HORSE_COATS[color] || [color, '#3e2723'], fur = mat(coat[0], { r: .8 }), hair = mat(coat[1], { r: .9 }), hoof = mat('#212121', { r: .9 });
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const torso = mesh(new THREE.CapsuleGeometry(.3, .75, 6, 14), fur, V(0, .82, 0), [Math.PI / 2, 0, 0]); body.add(torso);
+  if (color === 'spotted') [[.2, .9, .2], [-.22, .85, -.25], [.15, .75, -.4], [-.1, 1, .35]].forEach(([x, y, z]) => body.add(mesh(new THREE.SphereGeometry(.13, 10, 8), hair, V(x, y, z))));
+  const neck = new THREE.Group(); neck.position.set(0, .98, .5); neck.rotation.x = .65; body.add(neck);
+  neck.add(mesh(cyl(.13, .2, .62, 12), fur, V(0, .26, 0)));
+  neck.add(mesh(box(.07, .5, .2), hair, V(0, .3, -.12)));                       // רעמה
+  const head = new THREE.Group(); head.position.set(0, .58, .04); head.rotation.x = 1; neck.add(head);
+  head.add(mesh(box(.22, .5, .26), fur, V(0, .18, .05)));
+  head.add(mesh(box(.2, .16, .22), mat(coat[1] === '#111111' ? '#424242' : '#5d4037', { r: .8 }), V(0, .45, .07)));
+  [-1, 1].forEach(s => { head.add(mesh(new THREE.ConeGeometry(.05, .16, 6), fur, V(s * .08, -.12, -.02), [-.3, 0, 0])); head.add(mesh(new THREE.SphereGeometry(.035, 8, 6), mat('#111111'), V(s * .115, .12, .12))); });
+  const tail = mesh(cyl(.05, .1, .6, 8), hair, V(0, .82, -.8), [-.5, 0, 0]); body.add(tail);
+  // האוכף והמושכות
+  body.add(mesh(box(.5, .08, .45), mat(saddle, { r: .6 }), V(0, 1.13, -.05)));
+  body.add(mesh(box(.54, .3, .05), mat(saddle, { r: .6 }), V(0, .98, -.05)));
+  body.add(mesh(box(.2, .12, .06), mat(saddle, { r: .6 }), V(0, 1.2, .14)));
+  const legs = [[-.16, .42], [.16, .42], [-.16, -.42], [.16, -.42]].map(([x, z]) => {
+    const l = new THREE.Group(); l.position.set(x, .72, z); body.add(l);
+    l.add(mesh(cyl(.07, .055, .62, 8), fur, V(0, -.31, 0))); l.add(mesh(cyl(.07, .075, .1, 8), hoof, V(0, -.64, 0))); return l; });
+  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+  g.userData = { wheels: [], legs, body, head: neck, tail, seat: V(0, 1.17, -.05), T: CAR_TYPES.horse, coat: color, saddle };
+  return g;
+}
+// הדהירה: רגליים, ראש וזנב לפי המהירות. gait נצבר עם המרחק
+export function stepHorse(g, speed, dt, jumpY = 0){
+  const u = g.userData; if (!u.legs) return;
+  const a = Math.min(1, Math.abs(speed) / 9); u.gait = (u.gait || 0) + dt * (4 + Math.abs(speed) * .9);
+  const ph = [0, Math.PI, Math.PI * .5, Math.PI * 1.5];
+  u.legs.forEach((l, i) => l.rotation.x = jumpY > .05 ? (i < 2 ? -.9 : .8) : Math.sin(u.gait + ph[i]) * .7 * a);
+  u.body.position.y = jumpY > .05 ? 0 : Math.abs(Math.sin(u.gait)) * .06 * a;
+  u.head.rotation.x = .65 + Math.sin(u.gait * 2) * .08 * a; u.tail.rotation.x = -.5 - a * .5 + Math.sin(u.gait * 1.3) * .1;
+}
+// עגלה מכוסה (בד לבן), 4 גלגלי עץ, וסוס מקדימה
+function buildWagon(color){
+  const g = new THREE.Group(), wood = mat('#8d6e63', { r: .8 }), dark = mat('#5d4037', { r: .9 }), wheels = [];
+  g.add(mesh(box(1.5, .45, 2.6), wood, V(0, .85, -1.1)));
+  const cover = mesh(cyl(.85, .85, 2.5, 18, 1, true, -Math.PI / 2, Math.PI), mat('#fbf6e9', { r: .9, side: THREE.DoubleSide }), V(0, 1.08, -1.1), [Math.PI / 2, 0, 0]); cover.rotation.set(Math.PI / 2, Math.PI / 2, 0); g.add(cover);
+  [-1, 1].forEach(s => [-.15, -2.05].forEach(z => { const w = new THREE.Group(); w.position.set(s * .8, .5, z); const m = mesh(cyl(.5, .5, .1, 14), dark, V(0, 0, 0), [0, 0, Math.PI / 2]); w.add(m);
+    for (let k = 0; k < 4; k++) w.add(mesh(box(.06, .9, .04), wood, V(0, 0, 0), [k * Math.PI / 4, 0, 0])); g.add(w); wheels.push(w); }));
+  g.add(mesh(box(.08, .08, 1.2), dark, V(-.3, .75, .6))); g.add(mesh(box(.08, .08, 1.2), dark, V(.3, .75, .6)));
+  const h = buildHorse(color || 'brown'); h.position.z = 1.4; g.add(h);
+  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+  g.userData = { wheels: wheels.map(w => w), wheelSpin: true, horse: h, T: CAR_TYPES.wagon };
+  return g;
+}
+
 export function buildCar(type, color = '#e53935'){
   if (type === 'skycar') return buildSkycar(color);
+  if (type === 'horse') return buildHorse(HORSE_COATS[color] ? color : 'brown');
+  if (type === 'wagon') return buildWagon(HORSE_COATS[color] ? color : ['brown', 'black', 'white', 'gold'][Math.floor(Math.random() * 4)]);
   const T = CAR_TYPES[type] || CAR_TYPES.sedan, g = new THREE.Group(), L = T.len, W = T.w;
   const paint = mat(color, { r: .35, m: .2 }), glass = mat('#90caf9', { r: .1, m: .3 }), dark = mat('#263238', { r: .8 }), tire = mat('#212121', { r: .9 });
   const wheels = [];

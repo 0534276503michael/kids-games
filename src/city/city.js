@@ -12,7 +12,9 @@ import { buildLunaPark, buildTicket } from './lunacity.js';
 import { mountFutQuest } from './futquest.js';
 import { buildFutureDecor, stepFutureDecor, hoverize, buildHighwayBridge, buildPortal, buildJumpPad, buildFutureGround, buildFutureBlock, stepFutureGround, buildSkyBlend } from './future.js';
 import { buildHarbor, buildIsland, buildShip, seaWalk, isWater, onIsland, HARBOR_DOCK, ISLAND_DOCK, ISLAND, STATIONS, DIG } from './sea.js';
-import { NB, HALF, ROAD, LANE, PARK, CELL, PLACES, roadAt, blockCenter, doorOf, doorDir, buildGround, buildBlock, buildCar, CAR_TYPES, CAR_COLORS, marker, helipad, buildHeli } from './models.js';
+import { NB, HALF, ROAD, LANE, PARK, CELL, PLACES, roadAt, blockCenter, doorOf, doorDir, buildGround, buildBlock, buildCar, CAR_TYPES, CAR_COLORS, marker, helipad, buildHeli, stepHorse, buildHorse } from './models.js';
+import { buildWestGround, buildWestBlock, buildWestDecor, stepWestDecor, WEST_PLACES, WEST_SKY, WEST_FOG } from './west.js';
+import { mountTrail, TX as TRAIL_X } from './trail.js';
 
 const S = .55, HIP = .72 * S;
 const OWN_COLORS = { skycar: '#7c4dff', 'car-scooter': '#29b6f6', 'car-jeep': '#558b2f', 'car-sport': '#e53935', 'car-icecream': '#ffffff', 'car-fire': '#d32f2f', 'car-monster': '#7b1fa2' };
@@ -30,16 +32,17 @@ export function mountCity(host, o){
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const future = o.world === 'future';   // עיר העתיד: אותו מנוע, מפה ומראה אחרים, בלי המשימות של העיר הישנה
+  const west = o.world === 'west', alt = future || west; let htr = null;   // htr: שביל הסוסים (trail.js)   // המערב הפרוע (העולם השלישי): עיירת בוקרים, סוסים במקום מכוניות
   // בעיר העתיד המקומות (חנויות, משחקים, הבית) מסודרים אחרת: המפה הפוכה
-  const PL = future ? PLACES.map(p => p.bx === undefined ? p : { ...p, bx: NB - 1 - p.bx, bz: NB - 1 - p.bz }) : PLACES;   // הכניסות נשארות לכיוון המצלמה
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(future ? '#c9b6ff' : '#9fd8ff'); scene.fog = new THREE.Fog(future ? '#d9c9ff' : '#9fd8ff', future ? 110 : 70, future ? 260 : 140);
-  scene.add(future ? new THREE.HemisphereLight('#e1d5ff', '#3a4a8a', 2.6) : new THREE.HemisphereLight('#ffffff', '#6a8f3a', 1.6));
+  const PL = future ? PLACES.map(p => p.bx === undefined ? p : { ...p, bx: NB - 1 - p.bx, bz: NB - 1 - p.bz }) : west ? WEST_PLACES : PLACES;   // הכניסות נשארות לכיוון המצלמה
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(future ? '#c9b6ff' : west ? WEST_SKY : '#9fd8ff'); scene.fog = new THREE.Fog(future ? '#d9c9ff' : west ? WEST_FOG : '#9fd8ff', future ? 110 : west ? 90 : 70, future ? 260 : west ? 240 : 140);
+  scene.add(future ? new THREE.HemisphereLight('#e1d5ff', '#3a4a8a', 2.6) : west ? new THREE.HemisphereLight('#fff1dc', '#a0703a', 1.7) : new THREE.HemisphereLight('#ffffff', '#6a8f3a', 1.6));
   if (future) scene.add(new THREE.AmbientLight('#b0c4ff', .6));
-  const sun = new THREE.DirectionalLight(future ? '#e0f7ff' : '#fff3dc', future ? 2 : 2.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  const sun = new THREE.DirectionalLight(future ? '#e0f7ff' : west ? '#ffe0b2' : '#fff3dc', future ? 2 : 2.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 90 }); scene.add(sun); scene.add(sun.target);
 
   // ---------- העיר ----------
-  const groundG = future ? buildFutureGround() : buildGround(); scene.add(groundG);
+  const groundG = future ? buildFutureGround() : west ? buildWestGround() : buildGround(); scene.add(groundG);
   // הים: המפרץ (צפון-מערב) ואי המטמון
   const harbor = buildHarbor(); scene.add(harbor);
   const island = buildIsland(); scene.add(island.g);
@@ -47,13 +50,13 @@ export function mountCity(host, o){
   const solids = [], ladders = [], extras = [], entrances = [];   // בניינים ועצים {x,z,hw,hd,h}, סולמות לגגות, דברים על הגגות
   const byBlock = new Map(PL.filter(p => p.bx !== undefined).map(p => [p.bx + ',' + p.bz, p]));
   for (let bx = 0; bx < NB; bx++) for (let bz = 0; bz < NB; bz++){
-    const b = (future ? buildFutureBlock : buildBlock)(bx, bz, byBlock.get(bx + ',' + bz)); scene.add(b.g); blockGs.push(b.g); solids.push(...b.solids); ladders.push(...(b.ladders || [])); extras.push(...(b.extras || [])); entrances.push(...(b.entrances || []));
+    const b = (future ? buildFutureBlock : west ? buildWestBlock : buildBlock)(bx, bz, byBlock.get(bx + ',' + bz)); scene.add(b.g); blockGs.push(b.g); solids.push(...b.solids); ladders.push(...(b.ladders || [])); extras.push(...(b.extras || [])); entrances.push(...(b.entrances || []));
   }
-  if (!future) solids.push(...island.solids);
+  if (!alt) solids.push(...island.solids);
   // הבניין הכי גבוה: בלי סולם, ועל הגג מנחת מסוקים. רק במסוק מגיעים אליו.
   // על הבניין הכי נמוך יש מנחת, ושם חונה המסוק
   const ensurePad = L => {
-    if (L.roof.kind !== 'helipad'){ L.roof.obj.visible = false; for (let i = extras.length - 1; i >= 0; i--) if (extras[i].obj === L.roof.obj) extras.splice(i, 1); scene.add(helipad(L.roof.at)); extras.push({ kind: 'helipad', x: L.roof.at.x, z: L.roof.at.z, y: L.h, solid: L.solid }); L.roof.kind = 'helipad'; }
+    if (L.roof.kind !== 'helipad'){ L.roof.obj.visible = false; for (let i = extras.length - 1; i >= 0; i--) if (extras[i].obj === L.roof.obj) extras.splice(i, 1); if (!west) scene.add(helipad(L.roof.at)); extras.push({ kind: 'helipad', x: L.roof.at.x, z: L.roof.at.z, y: L.h, solid: L.solid }); L.roof.kind = 'helipad'; }
     return extras.find(e => e.kind === 'helipad' && e.solid === L.solid);
   };
   const TALLEST = ladders.reduce((a, l) => (!a || l.h > a.h ? l : a), null);
@@ -66,12 +69,12 @@ export function mountCity(host, o){
   doors.forEach(d => { const m = marker(d.p.kind === 'home' ? '#ff8a65' : d.p.kind === 'game' ? '#ba68c8' : d.p.kind === 'job' ? '#4fc3f7' : '#81c784'); m.position.copy(d.pos); m.scale.setScalar(.8); scene.add(m); d.ring = m; });
   const E = HALF + ROAD / 2 + 3;                // קצה העיר (קצת דשא אחרי הכביש החיצוני)
   const LUNA = { x0: E, x1: E + 62, z0: -70, z1: -2, gateZ: -36 }; let lunaOpen = false;
-  const HWL = 420, HWF = 170, HWS = 300, HWB = future ? HWF : HWL; let hwOpen = future || (o.spawn?.z ?? 0) < -E;   // HWL: הגשר בעיר הישנה, HWF: בעיר העתיד, HWS: איפה עוברים מעולם לעולם (ממשיכים באותה נקודה בדיוק)
+  const HWL = 420, HWF = 170, HWS = 300, HWB = future ? HWF : HWL; let hwOpen = !west && (future || (o.spawn?.z ?? 0) < -E);   // HWL: הגשר בעיר הישנה, HWF: בעיר העתיד, HWS: איפה עוברים מעולם לעולם (ממשיכים באותה נקודה בדיוק)
     // הכביש המהיר: אורך הגשר, והאם המחסום פתוח (בעיר העתיד תמיד פתוח - דרך חזרה)   // הלונה פארק, מאחורי השער המזרחי
   // חסום בגובה y: קיר של בניין שגבוה ממני (על גג אפשר ללכת)
   const blocked = (x, z, pad = 0, y = 0) => {
     if (Math.abs(x) > E || Math.abs(z) > E){ const hz = future ? -z : z; if (hwOpen && Math.abs(x) < 5.4 && hz < -E + 2 && hz > -E - HWB - 8) return false;
-      if (!(!future && seaWalk(x, z)) && !(lunaOpen && x > E - 1 && x < LUNA.x1 && z > LUNA.z0 && z < LUNA.z1)) return true; }
+      if (!(!alt && seaWalk(x, z)) && !(lunaOpen && x > E - 1 && x < LUNA.x1 && z > LUNA.z0 && z < LUNA.z1)) return true; }
     for (const s of solids) if (Math.abs(x - s.x) < s.hw + pad && Math.abs(z - s.z) < s.hd + pad && (!s.h || s.h > y + .05)) return true;
     return false;
   };
@@ -104,8 +107,8 @@ export function mountCity(host, o){
   // רכבי עיר חונים בצד הכביש: כל אחד יכול לנסוע בהם
   const parkSpots = [[0, 1.5, 's'], [2, 3.5, 'e'], [4, 2.5, 'n'], [6, 1.5, 'w'], [1, 4.5, 'n'], [5, 4.5, 's'], [3, 5.5, 'e'], [2, .5, 'w'], [4, 3.5, 'e'], [5, 1.5, 'n']];
   parkSpots.forEach(([i, f, dir], k) => {
-    const types = ['sedan', 'hatch', 'van'], col = CAR_COLORS[(k * 3) % CAR_COLORS.length], along = -HALF + f * CELL;
-    // על כביש אנכי (x קבוע) או אופקי (z קבוע)
+    const types = west ? ['horse', 'horse', 'horse'] : ['sedan', 'hatch', 'van'], col = west ? ['brown', 'black', 'white', 'gold', 'spotted'][k % 5] : CAR_COLORS[(k * 3) % CAR_COLORS.length], along = -HALF + f * CELL;
+    // על כביש אנכי (x קבוע) או אופקי (z קבוע). במערב: סוסים קשורים בצד הרחוב, כל אחד יכול לרכוב
     if (dir === 'n' || dir === 's') addCar(types[k % 3], col, roadAt(i) + (dir === 'n' ? 1 : -1) * PARK, along, dir === 'n' ? Math.PI : 0, 'parked');
     else addCar(types[k % 3], col, along, roadAt(i) + (dir === 'e' ? 1 : -1) * PARK, dir === 'e' ? Math.PI / 2 : -Math.PI / 2, 'parked');
   });
@@ -119,8 +122,12 @@ export function mountCity(host, o){
     return c;
   }
   // הרכב המשפחתי (כמו בחניה בבית), ואחריו הרכבים שקניתי
+  // במערב אין מכוניות: רק הסוס שלי, ליד עמוד הקשירה בכיכר הבית
+  if (west){ if (o.horse && !o.trailState){ const c = addCar('horse', o.horse.coat, hc.x - 4.3, hc.z + 4.6, Math.PI / 2, 'mine'); c.owner = 'me'; c.g.parent.remove(c.g); c.g = buildHorse(o.horse.coat, o.horse.saddle); c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.ry; scene.add(c.g); } }
+  else {
   if (!(o.ownedCars || []).length) addOwnedCar('sedan', o.familyColor || '#1e88e5');
   (o.ownedCars || []).forEach(id => addOwnedCar(id));
+  }
   // תנועה: רכבים שנוסעים בנתיב הימני ופונים בצמתים
   const npcs = [];
   const NPC_TYPES = ['sedan', 'hatch', 'van', 'bus', 'sedan', 'hatch', 'sedan', 'van', 'sedan'];
@@ -128,7 +135,7 @@ export function mountCity(host, o){
     const vertical = k % 2 === 0, i = 1 + (k * 2) % (NB - 1), along = roadAt(k % NB) + CELL / 2;
     const d = vertical ? (k % 4 === 0 ? [0, -1] : [0, 1]) : (k % 4 === 1 ? [1, 0] : [-1, 0]);
     const x = vertical ? roadAt(i) + (-d[1]) * LANE : along, z = vertical ? along : roadAt(i) + d[0] * LANE;
-    const c = addCar(type, CAR_COLORS[(k * 7 + 2) % CAR_COLORS.length], x, z, Math.atan2(d[0], d[1]), 'npc');
+    const c = addCar(west ? 'wagon' : type, west ? '' : CAR_COLORS[(k * 7 + 2) % CAR_COLORS.length], x, z, Math.atan2(d[0], d[1]), 'npc');
     c.d = d; c.lx = x; c.lz = z; c.wait = 0; npcs.push(c);
   });
 
@@ -166,7 +173,7 @@ export function mountCity(host, o){
   const camAt = tl => [camH * (1 - tl * .1), camD * (1 - tl) + .6 * tl];
   function placeCam(dt = 1){
     const inHeli = inCar?.T.heli && inCar.y > (inCar.pad?.y ?? 0) + 1;
-    const want = inHeli ? [78, 34] : inCar ? [32 + Math.abs(inCar.speed) * .6, 19] : [24, 15];
+    const want = inHeli ? [78, 34] : htr?.riding ? [27, 17] : inCar ? [32 + Math.abs(inCar.speed) * .6, 19] : [24, 15];
     // במסוק העולם "מתכווץ": המצלמה רחוקה ורואים הרבה יותר בניינים
     const fogFar = inHeli ? 330 : 140; scene.fog.far += (fogFar - scene.fog.far) * Math.min(1, dt * 1.2); scene.fog.near = scene.fog.far * .5;
     camH += (want[0] - camH) * Math.min(1, dt * 1.5); camD += (want[1] - camD) * Math.min(1, dt * 1.5);
@@ -253,7 +260,9 @@ export function mountCity(host, o){
 
   // רווח / ✋: נכנסים לרכב הקרוב או יוצאים ממנו
   function action(){
+    if (htr?.riding){ htr.jump(); return; }
     if (dig){ digStroke(); return; }
+    if (!inCar && htr?.nearHitch(avatar.position)){ htr.start(1); return; }
     if (frozen){ o.onSkip?.(); return; }
     if (inCar){ exitCar(); return; }
     const best = nearCar();
@@ -262,13 +271,13 @@ export function mountCity(host, o){
   }
   // מה יעשה ✋ / רווח עכשיו: לצאת מהרכב, להיכנס לרכב, או לקפוץ
   function nearCar(){ let best = null, bd = 2.6; for (const c of cars){ if (c.kind === 'npc' || c.taken || Math.abs((c.y || 0) - avatar.position.y) > .5 || climb || vy) continue; const d = Math.hypot(c.x - avatar.position.x, c.z - avatar.position.z) - (c.T.boat ? 3 : c.T.len / 2); if (d < bd){ bd = d; best = c; } } return best; }
-  function actionKind(){ return dig ? 'dig' : inCar ? (inCar.T.heli && inCar.y > (inCar.pad?.y ?? 0) + .2 ? 'land' : 'exit') : nearCar() ? (nearCar().T.heli ? 'heli' : 'car') : 'jump'; }
+  function actionKind(){ if (htr?.riding) return 'jump'; if (!inCar && !dig && htr?.nearHitch(avatar.position)) return 'horse'; if (!inCar && !dig && nearCar()?.T.horse) return 'horse'; return dig ? 'dig' : inCar ? (inCar.T.heli && inCar.y > (inCar.pad?.y ?? 0) + .2 ? 'land' : 'exit') : nearCar() ? (nearCar().T.heli ? 'heli' : 'car') : 'jump'; }
   function enterCar(c){
     if (c.T.boat && questStep < 4){ msg('🔒 הספינה נעולה. צריך את המפתחות שלה 🔑'); o.onShipLocked?.(); return; }
     if (c.T.heli){ inCar = c; c.speed = 0; c.target = CRUISE; c.landing = null; avatar.visible = false; o.onHeli?.(); msg(c.T.sky ? '🛸 ממריאים! ✋ / רווח כדי לנחות, בכל מקום פנוי' : '🚁 ממריאים! אפשר לנחות רק במנחתי מסוקים (H) על הגגות. ✋ / רווח מעל מנחת כדי לנחות'); return; }
     if (c.T.boat){ inCar = c; c.speed = 0; avatar.visible = false; c.dest = Math.hypot(c.x - ISLAND_DOCK.x, c.z - ISLAND_DOCK.z) < Math.hypot(c.x - HARBOR_DOCK.x, c.z - HARBOR_DOCK.z) ? 'harbor' : 'island'; msg('⛵ מפליגים! שוטו לצפון-מערב, עד האי. ✋ / רווח ליד רציף כדי לרדת'); return; }
     inCar = c; c.kind = c.kind === 'mine' ? 'mine' : 'driven'; c.speed = 0;
-    avatar.visible = !!c.T.open; msg(c.kind === 'mine' ? `🚗 נוסעים ב${c.T.name} שלך!` : `🚗 נוסעים! רווח / ✋ כדי לצאת`);
+    avatar.visible = !!c.T.open; msg(c.T.horse ? (c.kind === 'mine' ? '🐎 רוכבים על הסוס שלך! רווח / ✋ כדי לרדת' : '🐎 רוכבים! רווח / ✋ כדי לרדת') : c.kind === 'mine' ? `🚗 נוסעים ב${c.T.name} שלך!` : `🚗 נוסעים! רווח / ✋ כדי לצאת`);
   }
   function exitCar(){
     const c = inCar; if (Math.abs(c.speed) > 2){ msg('קודם לעצור 🛑'); return; }
@@ -341,7 +350,7 @@ export function mountCity(host, o){
     }
   }
   function stepVertical(dt, t){
-    if (inCar){ vy = 0; para = false; onRoof = null; umbrella.visible = false; return; }
+    if (inCar || htr?.riding){ vy = 0; para = false; onRoof = null; umbrella.visible = false; return; }
     const a = avatar.position;
     if (climb){
       const L = climb.L; a.y += (climb.up ? 2.8 : -3.2) * dt;
@@ -508,8 +517,10 @@ export function mountCity(host, o){
     c.px = c.x; c.pz = c.z; c.pry = c.ry;
     c.g.position.set(c.x, c.T.boat ? Math.sin(performance.now() / 600) * .12 : 0, c.z); c.g.rotation.y = c.ry;
     c.g.userData.wheels.forEach(w => w.rotation.x += c.speed * dt * 2.5);
+    if (c.g.userData.legs) stepHorse(c.g, c.speed, dt);
     avatar.position.set(c.x, 0, c.z); avatar.rotation.y = c.ry;
-    if (T.open){ const seat = c.g.userData.seat; avatar.position.set(c.x - Math.sin(c.ry) * .2, seat.y - HIP + .1, c.z - Math.cos(c.ry) * .2); U.legs.forEach(l => l.rotation.x = -1.2); U.arms.forEach(a => { a.rotation.x = -1.2; a.rotation.z = 0; }); }
+    if (T.horse){ const seat = c.g.userData.seat; avatar.position.set(c.x - Math.sin(c.ry) * .05, seat.y - HIP + .1 + c.g.userData.body.position.y, c.z - Math.cos(c.ry) * .05); U.legs.forEach((l, i) => { l.rotation.x = -.35; l.rotation.z = (i ? 1 : -1) * .55; }); U.arms.forEach(a => { a.rotation.x = -1.1; a.rotation.z = 0; }); }
+    else if (T.open){ const seat = c.g.userData.seat; avatar.position.set(c.x - Math.sin(c.ry) * .2, seat.y - HIP + .1, c.z - Math.cos(c.ry) * .2); U.legs.forEach(l => l.rotation.x = -1.2); U.arms.forEach(a => { a.rotation.x = -1.2; a.rotation.z = 0; }); }
   }
   let hornT = 0;
   function beepHorn(){ const n = performance.now(); if (n - hornT > 1200){ hornT = n; o.onHorn?.(); } }
@@ -549,6 +560,7 @@ export function mountCity(host, o){
       c.ry += angDiff(Math.atan2(c.d[0], c.d[1]), c.ry) * Math.min(1, dt * 5);
       c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.ry;
       c.g.userData.wheels.forEach(w => w.rotation.x += c.speed * dt * 2.5);
+      if (c.g.userData.horse) stepHorse(c.g.userData.horse, c.speed, dt);
     }
   }
 
@@ -723,13 +735,17 @@ export function mountCity(host, o){
   let chestAnim = null;
   // ---------- עיר העתיד: מסתירים את כל מה שקשור למשימות של העיר הישנה ----------
   let fdecor = null;
-  if (future){
+  let wdecor = null;
+  if (alt){
     const hide = new THREE.Group(); hide.visible = false; scene.add(hide);
     scene.children.slice(kids0, -1).forEach(c => hide.add(c)); hide.add(harbor, island.g, ship.g);
     solids.splice(sol0, solids.length - sol0); spots.length = 0;
-    for (let i = cars.length - 1; i >= 0; i--) if (i >= cars0 || cars[i] === ship) cars.splice(i, 1);
-    cars.forEach(c => { if (!c.T.heli && !c.T.boat) hoverize(c.g); });
-    fdecor = buildFutureDecor(); scene.add(fdecor.g);
+    for (let i = cars.length - 1; i >= 0; i--) if (i >= cars0 || cars[i] === ship || (west && cars[i] === heli)) cars.splice(i, 1);
+    if (west) hide.add(heli.g);
+    if (future){ cars.forEach(c => { if (!c.T.heli && !c.T.boat) hoverize(c.g); }); fdecor = buildFutureDecor(); scene.add(fdecor.g); }
+    if (west){ wdecor = buildWestDecor(E); scene.add(wdecor.g);
+      // סוסים במכלאה
+      blockGs.forEach(bg => (bg.userData.corral || []).forEach(([x, z, coat], i) => { const h = buildHorse(coat); h.position.set(bg.position.x + x, .16, bg.position.z + z); h.rotation.y = i * 2.1; scene.add(h); wdecor.anim.corral = [...(wdecor.anim.corral || []), h]; })); }
   }
   // ---------- הכביש המהיר: גשר אחד ארוך בין העולמות ----------
   // בעיר הישנה הגשר יוצא צפונה, בעיר העתיד דרומה. בנקודה HWS עוברים לעולם השני בדיוק באותו מקום, באותה מהירות ועם אותה תנועה
@@ -737,10 +753,10 @@ export function mountCity(host, o){
   const U_TOT = HWS + HWF;
   const uOf = z => future ? HWS + (E + HWF - z) : -E - z;
   const zOf = u => future ? E + HWF - (u - HWS) : -E - u;
-  const highway = buildHighwayBridge(E, future, HWB); scene.add(highway.g);
-  if (!future){ const sk = buildSkyBlend(E, HWS, HWL); scene.add(sk); }
+  const highway = west ? null : buildHighwayBridge(E, future, HWB); if (highway) scene.add(highway.g);
+  if (!alt){ const sk = buildSkyBlend(E, HWS, HWL); scene.add(sk); }
   const SKY_A = new THREE.Color('#9fd8ff'), SKY_B = new THREE.Color('#c9b6ff'), FOG_B = new THREE.Color('#d9c9ff'), _sc = new THREE.Color(), _fc = new THREE.Color();
-  spots.push({ kind: 'highway', x: 0, z: future ? E - 2.4 : -E + 2.4, r: 2 });
+  if (!west) spots.push({ kind: 'highway', x: 0, z: future ? E - 2.4 : -E + 2.4, r: 2 });
   // התנועה: שורות של מכוניות שבאות מולכם (תמיד נוסעות ל-+z). בכל שורה נשאר נתיב פנוי. ככל שמתקדמים: יותר מכוניות, מהר יותר
   let hwNext = 0, hwFrozen = false; const hwGrace = o.hwState ? performance.now() + 1500 : 0;   // רגע חסד אחרי המעבר
   const HW_LANES = [-3.4, 0, 3.4], hwCars = []; let hwSeed = 5 + ((Date.now() / 1000) | 0) % 97, hwCrash = 0;
@@ -766,6 +782,7 @@ export function mountCity(host, o){
   let lastPct = -2;
   const hwState = (dir, carsOn) => ({ dir, cars: carsOn ? hwCars.filter(c => c.g.visible).map(c => ({ l: c.lane, u: uOf(c.z), ti: c.ti })) : null });
   function stepHighway(dt, now){
+    if (west) return;
     highway.bar.rotation.z += ((hwOpen ? 1.45 : 0) - highway.bar.rotation.z) * Math.min(1, dt * 3);
     if (!hwOpen) return;
     const p = inCar ? inCar.g.position : avatar.position, u = uOf(p.z), onBridge = u > 0 && u < U_TOT && Math.abs(p.x) < 7;
@@ -819,6 +836,29 @@ export function mountCity(host, o){
     me: () => inCar ? (inCar.T.heli ? { x: inCar.x, y: inCar.y, z: inCar.z, air: true } : { x: inCar.g.position.x, y: 0, z: inCar.g.position.z }) : avatar.position,
     onGet: (k, i) => o.onFut?.(k, i) }) : null;
   if (fq && o.fut) fq.setState(o.fut.m || {}, o.fut.wait4);
+  // ---------- שביל הסוסים: מעיר העתיד (צפונה) למערב הפרוע (מדרום לעיירה) ----------
+  htr = alt ? mountTrail({ scene, E, world: o.world, horse: o.horse || null, state: o.trailState || null, HIP,
+    avatar: () => avatar, U: () => U,
+    person: id => { const a = buildAvatar(defaultLook({ id }), {}, items); a.scale.setScalar(S * 1.05); return a; },
+    where: () => { const p = inCar ? inCar.g.position : avatar.position; return { x: p.x, z: p.z, horse: !!inCar?.T.horse }; },
+    on: (k, info) => trailEvent(k, info) }) : null;
+  if (htr?.sheriffPos){ spots.push({ kind: 'fut', id: 'sheriff', x: htr.sheriffPos.x, z: htr.sheriffPos.z + 1.3, r: 1.5 }); solids.push({ x: htr.sheriffPos.x, z: htr.sheriffPos.z, hw: .4, hd: .4 }); }
+  function trailEvent(k, info){
+    if (k === 'zone'){
+      // במערב: רוכבים על סוס אל השביל = חוזרים לעיר העתיד. בלי סוס: הודעה
+      if (west){ if (info.onHorse && inCar){ const c = inCar, horse = { coat: c.color, saddle: c.g.userData.saddle }; inCar = null; scene.remove(c.g); cars.splice(cars.indexOf(c), 1); htr.start(-1, { horse, x: TRAIL_X, u: 320 - 1 }); }
+        else o.onRide?.('nohorse-west'); return; }
+      if (!htr.riding) o.onRide?.(o.horse ? 'hashorse' : 'nohorse'); return; }
+    if (k === 'end'){ hwFrozen = true; o.onRide?.('end', { ...info, cam: [camH, camD] }); return; }
+    if (k === 'arrived'){
+      // הגענו למערב: ממשיכים לרכוב על הסוס בעיירה
+      const c = addCar('horse', info.horse?.coat || 'brown', avatar.position.x, E - 2.2, Math.PI, 'mine'); c.owner = 'me';
+      scene.remove(c.g); c.g = buildHorse(info.horse?.coat || 'brown', info.horse?.saddle); c.g.userData.saddle = info.horse?.saddle; c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.ry; scene.add(c.g);
+      const om = o.onMsg; o.onMsg = null; enterCar(c); o.onMsg = om; c.speed = 6;
+      o.onRide?.('arrived'); return; }
+    if (k === 'home'){ avatar.position.set(TRAIL_X, 0, -E + 3.2); avatar.rotation.set(0, 0, 0); restPose(); target.copy(avatar.position); o.onRide?.('home'); return; }
+    o.onRide?.(k, info);
+  }
   function stepFuture(dt, t, now){
     fq?.step(t, now, dt);
     portals.forEach(pt => { pt.g.userData.disc.rotation.z = t * 2; });
@@ -1032,6 +1072,7 @@ export function mountCity(host, o){
     const a = avatar;
     const p = [a.position.x, a.position.y, a.position.z, a.rotation.x, a.rotation.y, a.rotation.z, U.legs[0].rotation.x, U.legs[1].rotation.x,
       U.arms[0].rotation.x, U.arms[0].rotation.z, U.arms[1].rotation.x, U.arms[1].rotation.z, U.eyes.scale.y, U.body.position.y].map(r2);
+    const tr = htr?.stateFor(); if (tr) return { p, ...tr };
     return inCar ? { p, v: inCar.type, vc: inCar.color } : para ? { p, u: 1 } : { p };
   }
 
@@ -1059,17 +1100,20 @@ export function mountCity(host, o){
       else if (turn){ U.legs.forEach((l, i) => l.rotation.x = Math.sin(t * 9 + i * Math.PI) * .3); }
       mv = { x: 0, y: 0 };
     }
-    if (inCar?.T.heli) fly(dt, mv);
+    if (htr?.riding){ htr.step(dt, mv, now); mv = { x: 0, y: 0 }; }
+    else if (htr){ htr.step(dt, { x: 0, y: 0 }, now); if (hwFrozen) return; }
+    if (htr?.riding) {}
+    else if (inCar?.T.heli) fly(dt, mv);
     else if (inCar) drive(dt, mv);
     else if (Math.hypot(mv.x, mv.y) > .08) walk(dt, t, mv);
     else if (climb || vy) {}
     else { U.legs.forEach(l => l.rotation.x *= .8); U.arms.forEach((a, i) => { a.rotation.x *= .8; a.rotation.z = (i ? 1 : -1) * (.32 + Math.sin(t * 2.2) * .03); }); U.body.position.y = Math.sin(t * 2.2) * .02; }
     if (t > blinkAt){ const k = (t - blinkAt) / .14; U.eyes.scale.y = k < 1 ? 1 - Math.sin(k * Math.PI) * .9 : 1; if (k >= 1) blinkAt = t + 2 + Math.random() * 3; }
-    stepQuest(t, now); stepClods(dt); stepHeist(t, now); stepLuna(t, dt); if (fdecor){ stepFutureDecor(fdecor.anim, t); stepFutureGround(groundG, t); } stepHighway(dt, now); if (future) stepFuture(dt, t, now); stepMission(t, now, dt); stepVertical(dt, t); stepNpcs(dt); stepPeds(dt, t, now); stepStars(t); stepOthers(now, dt); stepBubbles(now); stepJob(t); if (avatar.position.y < .3) checkDoors();
+    stepQuest(t, now); stepClods(dt); stepHeist(t, now); stepLuna(t, dt); if (fdecor){ stepFutureDecor(fdecor.anim, t); stepFutureGround(groundG, t); } if (wdecor) stepWestDecor(wdecor.anim, t, E); stepHighway(dt, now); if (future) stepFuture(dt, t, now); stepMission(t, now, dt); stepVertical(dt, t); stepNpcs(dt); stepPeds(dt, t, now); stepStars(t); stepOthers(now, dt); stepBubbles(now); stepJob(t); if (avatar.position.y < .3) checkDoors();
     doors.forEach(d => d.ring.userData.ring.rotation.z = t * .6);
     // המצלמה הולכת אחרי הדמות, וברכב מסתכלת קצת קדימה
     const p = inCar ? inCar.g.position : avatar.position, look = inCar ? inCar.speed * .35 : 0;
-    const fx = p.x + (inCar ? Math.sin(inCar.ry) * look : 0), fz = p.z + (inCar ? Math.cos(inCar.ry) * look : 0) - .5;
+    const fx = p.x + (inCar ? Math.sin(inCar.ry) * look : 0), fz = p.z + (inCar ? Math.cos(inCar.ry) * look : 0) - .5 + (htr?.lookAhead() || 0);
     target.x += (fx - target.x) * Math.min(1, dt * 4); target.z += (fz - target.z) * Math.min(1, dt * 4); target.y += ((inCar ? (inCar.T.heli ? inCar.y * .6 : 0) : avatar.position.y * .85) - target.y) * Math.min(1, dt * 3); placeCam(dt);
     checkView(now);
     if (now - hudT > 150){ hudT = now; o.onHud?.(hud()); }
@@ -1094,9 +1138,11 @@ export function mountCity(host, o){
     nearCaptain(){ return !inCar && Math.hypot(avatar.position.x - captain.position.x, avatar.position.z - captain.position.z) < 6; },
     shipAtIsland(){ return Math.hypot(ship.x - ISLAND_DOCK.boatX, ship.z - ISLAND_DOCK.boatZ) < 25; },
     // בעיר העתיד המשימות של העיר הישנה לא פעילות
-    setHighwayOpen(v){ hwOpen = future || !!v; }, HWL, HWF, HWS, zOfU: u => future ? E + HWF - (u - HWS) : -E - u, places: PL,
+    setHighwayOpen(v){ hwOpen = !west && (future || !!v); }, HWL, HWF, HWS, zOfU: u => future ? E + HWF - (u - HWS) : -E - u, places: PL,
+    ...(west ? { setQuest(){}, setMission(){}, setHeist(){}, setLuna(){}, startTrail(){}, lunaPos: () => null, nearCaptain: () => false, setFut(){}, futPos: () => null, startTrial(){}, stopTrial(){}, trailInfo: () => null } : {}),
+    sheriffSay(text){ if (htr?.sheriff) say(htr.sheriff, text); }, get riding(){ return !!htr?.riding; },
     ...(future ? { setQuest(){}, setMission(){}, setHeist(){}, setLuna(){}, startTrail(){}, lunaPos: () => null, nearCaptain: () => false,
-      setFut: (m, w4) => fq.setState(m, w4), futPos: () => fq.P, startTrial: () => fq.startTrial(), stopTrial: () => fq.stopTrial(), trailInfo: () => fq.trialInfo() } : {}), world: future ? 'future' : 'main', E,
+      setFut: (m, w4) => fq.setState(m, w4), futPos: () => fq.P, futBarak: () => fq.barakAt(), startTrial: () => fq.startTrial(), stopTrial: () => fq.stopTrial(), trailInfo: () => fq.trialInfo() } : {}), world: future ? 'future' : west ? 'west' : 'main', E,
     where(){ const p = inCar ? inCar.g.position : avatar.position; return { x: r2(p.x), z: r2(p.z), ry: r2(inCar ? inCar.ry : avatar.rotation.y) }; },
     setLook(lk, wn){
       look = lk; worn = wn;
@@ -1109,6 +1155,6 @@ export function mountCity(host, o){
     placeAt(x, z, ry = 0){ avatar.position.set(x, 0, z); avatar.rotation.y = ry; target.set(x, 0, z); const en = entrances.find(e => Math.hypot(x - e.x, z - e.z) < 2); if (en) inApt = en; },
     dispose(){ window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.forceContextLoss?.(); },
     starsInfo(){ return { total: stars.length, got: stars.filter(st => !st.m.visible).length }; },
-    _debug: { cam, hwCars, tickets, TICKETS, luna, paws, dana, partSpots, bip, heli, pads, TALLEST, ship, keyObj, spots, entrances, solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
+    _debug: { htr: () => htr, cam, hwCars, tickets, TICKETS, luna, paws, dana, partSpots, bip, heli, pads, TALLEST, ship, keyObj, spots, entrances, solids, state: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, inCar: !!inCar, climb: !!climb, vy, para, speed: inCar?.speed || 0, cx: inCar?.x, cz: inCar?.z, cry: inCar?.ry, carStuck: inCar ? carBlocked(inCar, inCar.x, inCar.z, inCar.ry) : false }), bubbles: () => [...bubbles.keys()], ladders, stars, peds, avatar, cars, npcs, doors, teleport(x, z){ avatar.position.set(x, 0, z); target.set(x, 0, z); }, enter(i){ enterCar(cars[i]); }, get car(){ return inCar; } }
   };
 }
