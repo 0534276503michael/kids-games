@@ -21,7 +21,7 @@ export function futGoals(f){
   if (D(1) && !D(2) && S(2)) g.push(S(2) <= 5 ? `לאסוף מילה מרחפת ${S(2)} מתוך 5 📜` : S(2) === 6 ? 'לחזור לנובה ליד בית הספר ולענות על השאלה 📚' : 'למצוא את הכוכב שנפל בגן הקריסטל הגדול ✨');
   if (D(2) && !D(3) && S(3)) g.push({ 1: 'לאסוף 8 כדורי אנרגיה ⚡ בזמן (מתחילים אצל אורה)', 2: 'לחזור לאורה ולפתור את חשבון האנרגיה 🧮', 3: 'להטעין את הכור (אצל אורה) ⚛️' }[S(3)]
     || (S(3) <= 7 ? `להדליק את המנוע ה${ENGINES[S(3) - 4]} ⚙️` : 'לחזור לאורה במשטח השיגור 👷‍♀️'));
-  if (D(3) && !D(4) && S(4)) g.push(S(4) === 1 ? 'לפענח את האות של אסטרו 🔢' : S(4) <= 4 ? (f.wait4 ? 'האות חלש היום. החלק הבא של המפה יופיע מחר 🌙' : `למצוא חלק ${S(4) - 1} מתוך 3 של מפת הכוכבים 🗺️`) : 'לחזור לאסטרו במצפה הכוכבים בצפון 📡');
+  if (D(3) && !D(4) && S(4)) g.push(S(4) === 1 ? 'לפענח את האות של אסטרו 🔢' : S(4) <= 4 ? `למצוא חלק ${S(4) - 1} מתוך 3 של מפת הכוכבים 🗺️` : 'לחזור לאסטרו במצפה הכוכבים בצפון 📡');
   return g;
 }
 export function futItems(f){
@@ -42,7 +42,7 @@ export function futNotes(f){
   if (S(1) >= 5 && !D(1)) n.push(`${ZIP}: "הקוד: כל 4 המספרים מהשבבים, מהגדול לקטן."`);
   if (S(2) && !D(2)) n.push(`${NOVA}: "ההודעה התפרקה ל-5 מילים מרחפות. אחת על כביש במערב, אחת גבוה מעל משטח קפיצה, אחת על גג, אחת ליד השער התכלת במערב, ואחת על כביש בצפון. אספו לפי הסדר, וקראו את המשפט!"`);
   if (S(3) && !D(3)) n.push(`${ORA}: "ארבעת מנועי הענן כבו! צריך אנרגיה, חשבון, כור טעון, ואז להדליק אותם לפי הסדר: ${ENGINES.join(', ')}."`);
-  if (S(4) >= 2 && !D(4)) n.push(`${ASTRO}: "האות הוא מפת כוכבים ב-3 חלקים. האות חזק רק פעם ביום, אז כל יום אפשר למצוא רק חלק אחד. הראשון על הגג הכי גבוה בעיר. השני ליד השער הוורוד, בקצה הדרומי. השלישי גבוה מעל משטח קפיצה."`);
+  if (S(4) >= 2 && !D(4)) n.push(`${ASTRO}: "האות הוא מפת כוכבים ב-3 חלקים. הראשון על הגג הכי גבוה בעיר. השני ליד השער הוורוד, בקצה הדרומי. השלישי גבוה מעל משטח קפיצה."`);
   return n;
 }
 export const futSum = f => [1, 2, 3, 4].reduce((a, i) => a * 20 + (f?.m?.[i]?.step || 0) + (f?.m?.[i]?.done_at ? 1 : 0), 0);
@@ -53,8 +53,8 @@ export const FutUI = {
     this.fut = this.fut?.kid === kidId ? this.fut : { kid: kidId, m: {} };
     return Cloud.futGet({ id: kidId }).then(d => { this.fut = { kid: kidId, m: d?.m || {}, today: d?.today }; this.futSync(); });
   },
-  // במשימה 4: חלק מהשלבים רק ביום חדש
-  futWait(){ const m4 = this.fut?.m?.[4]; return !!m4 && !m4.done_at && (m4.step === 3 || m4.step === 4) && !!m4.day && !!this.fut.today && m4.day >= this.fut.today; },
+  // פעם היה צריך לחכות יום בין חלקי המפה במשימה 4. הוסר (20.12.2026), אין יותר המתנה
+  futWait(){ return false; },
   futSync(){ if (!this.fut) return; this.fut.wait4 = this.futWait(); this.scene?.setFut?.(this.fut.m, this.fut.wait4); this.cTgL = undefined; this.questChip?.(); },
   fs(i){ return this.fut?.m?.[i]?.step || 0; }, fd(i){ return !!this.fut?.m?.[i]?.done_at; },
   async fadvance(m, to, answer){
@@ -88,7 +88,7 @@ export const FutUI = {
     if (!this.fd(1)){ const s = this.fs(1); return s >= 1 && s <= 4 ? at(P.chips[s - 1], `💾 ${s}/4`) : at(P.zip, ZIP); }
     if (!this.fd(2)){ const s = this.fs(2); return s >= 1 && s <= 5 ? at(P.words[s - 1], `📜 ${s}/5`) : s >= 7 ? at(P.star, '✨ הגן הגדול') : at(P.nova, NOVA); }
     if (!this.fd(3)){ const s = this.fs(3); return s >= 4 && s <= 7 ? at(P.engines[s - 4], `⚙️ ${ENGINES[s - 4]}`) : at(P.ora, ORA); }
-    if (!this.fd(4)){ const s = this.fs(4); if (s >= 2 && s <= 4) return this.fut.wait4 ? at(P.astro, '🌙 מחר...') : at(P.frags[s - 2], `🗺️ ${s - 1}/3`); return at(P.astro, ASTRO); }
+    if (!this.fd(4)){ const s = this.fs(4); if (s >= 2 && s <= 4) return at(P.frags[s - 2], `🗺️ ${s - 1}/3`); return at(P.astro, ASTRO); }
     return null;
   },
 
@@ -109,8 +109,8 @@ export const FutUI = {
     if (k === 'word'){ const s = this.fs(2); if (s !== i + 1) return;
       this.fadvance(2, s + 1).then(r => { if (!r?.ok) return; fanfare(); this.msg(s >= 5 ? `📜 מילה 5 מתוך 5: "${WORDS[i]}". חזרו לנובה 📚` : `📜 מילה ${s} מתוך 5: "${WORDS[i]}"`); }); return; }
     if (k === 'frag'){ const s = this.fs(4); if (s !== i + 2) return;
-      this.fadvance(4, s + 1).then(r => { if (r?.wait){ this.msg('📡 האות חלש היום... החלק הזה יחכה למחר 🌙'); this.futSync(); return; } if (!r?.ok) return; fanfare();
-        this.msg(s + 1 >= 5 ? `🗺️ החלק האחרון: "${FRAGS[i]}"! חזרו לאסטרו 📡` : `🗺️ חלק ${i + 1} מתוך 3: "${FRAGS[i]}". החלק הבא יופיע מחר 🌙`); }); return; }
+      this.fadvance(4, s + 1).then(r => { if (!r?.ok) return; fanfare();
+        this.msg(s + 1 >= 5 ? `🗺️ החלק האחרון: "${FRAGS[i]}"! חזרו לאסטרו 📡` : `🗺️ חלק ${i + 1} מתוך 3: "${FRAGS[i]}". המצפן יראה לכם את החלק הבא 🧭`); }); return; }
     if (k === 'orb'){ beep(900 + i * 80, .06); this.msg(`⚡ ${i}/8`); return; }
     if (k === 'trial-done'){ this.fadvance(3, 2).then(() => { fanfare(); this.msg('⚡ כל 8 הכדורים! חזרו לאורה במשטח השיגור 👷‍♀️'); }); return; }
     if (k === 'trial-fail'){ beep(200, .4, 'sawtooth'); this.msg('⏱️ נגמר הזמן... האנרגיה התפזרה. חזרו לאורה ונסו שוב!'); }
@@ -209,18 +209,18 @@ export const FutUI = {
     if (!this.fd(3)){ this.msg(`${ASTRO}: "שששש... 📡 אני מקשיב לכוכבים"`); return; }
     if (this.fd(4)){ this.msg(`${ASTRO}: "השער בצפון זוהר... מה מחכה מעבר לעננים? בקרוב נדע! 🌌"`); return; }
     if (s === 0){
-      const ok = await ask({ title: ASTRO, text: 'שששש... 📡 אני אסטרו, ואני מקשיב לכוכבים.\n\nכבר שבוע אני קולט אות מוזר מהצפון, מעבר לעננים. אף אחד לא מצליח לפענח אותו.\n\nזו משימה ארוכה, של כמה ימים. מוכנים?', ok: '🔭 מוכנים!' });
+      const ok = await ask({ title: ASTRO, text: 'שששש... 📡 אני אסטרו, ואני מקשיב לכוכבים.\n\nכבר שבוע אני קולט אות מוזר מהצפון, מעבר לעננים. אף אחד לא מצליח לפענח אותו.\n\nזו המשימה הכי ארוכה. מוכנים?', ok: '🔭 מוכנים!' });
       if (!ok) return;
       await this.fadvance(4, 1);
     }
     if (this.fs(4) === 1){
       const ok = await this.friddle(4, 2, ASTRO, 'האות חוזר על סדרה של מספרים:\n\n1, 1, 2, 3, 5, 8, ...\n\nמה המספר הבא?', 'רמז: כל מספר הוא החיבור של שני המספרים שלפניו. 3 + 5 = 8. אז 5 + 8 = ?');
       if (!ok) return;
-      await ask({ title: ASTRO, text: 'פענחתם! 🎉 האות הוא מפת כוכבים, והיא התפרקה ל-3 חלקים.\n\nאבל האות חזק רק פעם ביום, אז כל יום אפשר למצוא רק חלק אחד. 🌙\n\nהחלק הראשון נמצא על הגג הכי גבוה בעיר... זה שאין לו סולם. 🤔', ok: '🗺️ בדרך!' });
+      await ask({ title: ASTRO, text: 'פענחתם! 🎉 האות הוא מפת כוכבים, והיא התפרקה ל-3 חלקים.\n\nהחלק הראשון נמצא על הגג הכי גבוה בעיר... זה שאין לו סולם. 🤔', ok: '🗺️ בדרך!' });
       return;
     }
     const s2 = this.fs(4);
-    if (s2 <= 4){ this.msg(this.fut.wait4 ? `${ASTRO}: "האות חלש היום 🌙 בואו מחר, והחלק הבא יופיע"` : `${ASTRO}: "המצפן יראה לכם את החלק הבא של המפה 🧭"`); return; }
+    if (s2 <= 4){ this.msg(`${ASTRO}: "המצפן יראה לכם את החלק הבא של המפה 🧭"`); return; }
     if (s2 === 5){
       const ok = await ask({ title: ASTRO, text: 'כל 3 החלקים! 🗺️ אבל כדי לחבר אותם, ניצוץ צריך להביא אותם למשדר, דרך שדה האסטרואידים. ☄️\n\nהפעם זה קשה יותר: יש סלעים שמסתובבים בחלל. אל תיתקעו בהם!', ok: '🛸 טסים!' });
       if (!ok) return;
