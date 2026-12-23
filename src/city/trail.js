@@ -97,7 +97,7 @@ export function mountTrail(ctx){
   // dir: 1 = צפונה (למערב), -1 = דרומה (לעיר העתיד)
   function start(dir, st = {}){
     const h = st.horse || ctx.horse; makeHorse(h);
-    ride = { dir, u: st.u ?? (dir > 0 ? 1 : U_TOT - 1), lane: st.lane ?? 1, x: st.x ?? TX, y: st.y || 0, vy: st.vy || 0, v: st.v || 0, prevX: 0, prevY: 0, horse: h || null };
+    ride = { dir, u: st.u ?? (dir > 0 ? 1 : U_TOT - 1), lane: st.lane ?? 1, x: st.x ?? TX, y: st.y || 0, vy: st.vy || 0, v: st.v || 0, prevX: 0, prevY: 0, prevD: 1, safe: !!st.safe, horse: h || null };
     og.visible = dir > 0; if (hitchHorse && dir > 0) hitchHorse.visible = false;
     const av = ctx.avatar(); av.visible = true;
     place();
@@ -112,6 +112,8 @@ export function mountTrail(ctx){
     U.legs.forEach((l, i) => { l.rotation.x = -.35; l.rotation.z = (i ? 1 : -1) * .55; }); U.arms.forEach(a => { a.rotation.x = -1.1; a.rotation.z = 0; });
   }
   function jump(){ if (!ride || ride.y > .01 || crashT) return; ride.vy = 7.4; ctx.on('jump'); }
+  // התחרטתי: בדרך חזרה אפשר להסתובב ולרכוב שוב למערב (בלי מכשולים, כי זו לא תחרות)
+  function turn(){ if (!ride || ride.dir > 0 || crashT) return; ride.dir = 1; ride.safe = true; ride.v *= .3; og.visible = true; if (hitchHorse) hitchHorse.visible = false; lastPct = -2; ctx.on('turn'); }
   function stop(){ ride = null; if (horse){ scene.remove(horse); horse = null; } const U = ctx.U(); U.legs.forEach(l => l.rotation.set(0, 0, 0)); }
   function step(dt, mv, now){
     if (frozen) return;
@@ -126,7 +128,9 @@ export function mountTrail(ctx){
     stepHorse(horse, crashT ? 0 : ride.v, dt, ride.y);
     if (crashT){ if (now - crashT > 1300){ crashT = 0; if (west){ frozen = true; return; } ride.u = 1; ride.x = TX; ride.lane = 1; ride.v = 0; ride.y = 0; ride.vy = 0; horse.rotation.z = 0; ctx.on('restart'); } else { horse.rotation.z = Math.min(1.2, horse.rotation.z + dt * 3); } place(); return; }
     // שליטה: ימינה/שמאלה = מסלול אחד (בלחיצה), למעלה = קפיצה
-    const ax = Math.abs(mv.x) > .5 ? Math.sign(mv.x) : 0, ay = mv.y > .6 ? 1 : 0;
+    const ax = Math.abs(mv.x) > .5 ? Math.sign(mv.x) : 0, ay = mv.y > .6 ? 1 : 0, ad = mv.y < -.6 ? 1 : 0;
+    if (ad && !ride.prevD && ride.dir < 0) turn();
+    ride.prevD = ad;
     if (ax && ax !== ride.prevX){ const side = ride.dir > 0 ? ax : ax; ride.lane = Math.max(0, Math.min(2, ride.lane + side)); ctx.on('lane'); }
     if (ay && !ride.prevY) jump();
     ride.prevX = ax; ride.prevY = ay;
@@ -135,7 +139,7 @@ export function mountTrail(ctx){
     ride.x += Math.max(-dt * 11, Math.min(dt * 11, laneX(ride.lane) - ride.x));
     if (ride.y > 0 || ride.vy){ ride.vy -= 20 * dt; ride.y += ride.vy * dt; if (ride.y <= 0){ ride.y = 0; ride.vy = 0; } }
     // התנגשות (רק בדרך צפונה)
-    if (ride.dir > 0 && !window.__kgNoCrash) for (const r of rows){ const du = Math.abs(r.u - ride.u); if (du > 1.2) continue;
+    if (ride.dir > 0 && !ride.safe && !window.__kgNoCrash) for (const r of rows){ const du = Math.abs(r.u - ride.u); if (du > 1.2) continue;
       if (r.kind === 'log' ? (du < .8 && ride.y < .72) : (du < 1 && r.lanes.some(l => Math.abs(laneX(l) - ride.x) < 1.35))){ crashT = now; ride.v = 0; ctx.on('crash', { far: west, kind: r.kind }); break; } }
     place();
     // השמיים משתנים בהדרגה לאורך השביל
@@ -144,16 +148,17 @@ export function mountTrail(ctx){
     const pct = ride.dir > 0 ? Math.max(0, Math.min(100, Math.round(100 * ride.u / U_TOT))) : -1;
     if (pct !== lastPct){ lastPct = pct; ctx.on('prog', { pct }); }
     // נקודת המעבר: ממשיכים בעולם השני מאותו מקום בדיוק
-    const state = () => ({ dir: ride.dir, u: ride.u, lane: ride.lane, x: ride.x, y: ride.y, vy: ride.vy, v: ride.v, horse: ride.horse });
+    const state = () => ({ dir: ride.dir, u: ride.u, lane: ride.lane, x: ride.x, y: ride.y, vy: ride.vy, v: ride.v, safe: ride.safe, horse: ride.horse });
     if (!west && ride.dir > 0 && ride.u > TS + 3){ frozen = true; ctx.on('end', state()); return; }
     if (west && ride.dir < 0 && ride.u < TS - 3){ frozen = true; ctx.on('end', state()); return; }
     // הגענו לסוף השביל
-    if (west && ride.dir > 0 && ride.u >= U_TOT){ const st = state(); stop(); ctx.on('arrived', st); return; }
+    if (west && ride.dir > 0 && ride.u >= U_TOT){ const st = state(); stop(); zoneIn = true; ctx.on('arrived', st); return; }
     if (!west && ride.dir < 0 && ride.u <= 0){ stop(); if (hitchHorse) hitchHorse.visible = true; ctx.on('home'); }
   }
   if (ctx.state) start(ctx.state.dir, ctx.state);
   return {
-    g, step, jump, start, stop, rows,
+    g, step, jump, turn, start, stop, rows,
+    get dir(){ return ride ? ride.dir : 0; },
     get riding(){ return !!ride; }, get frozen(){ return frozen; }, get _ride(){ return ride; },
     // הסוס שלי ליד העמוד: אפשר לעלות עליו (רק מי שיש לו סוס)
     nearHitch(p){ return !!hitchHorse && hitchHorse.visible && !ride && Math.hypot(p.x - hitchHorse.position.x, p.z - hitchHorse.position.z) < 2.4; },

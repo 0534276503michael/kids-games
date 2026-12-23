@@ -260,7 +260,7 @@ export function mountCity(host, o){
 
   // רווח / ✋: נכנסים לרכב הקרוב או יוצאים ממנו
   function action(){
-    if (htr?.riding){ htr.jump(); return; }
+    if (htr?.riding){ if (htr.dir < 0) htr.turn(); else htr.jump(); return; }
     if (dig){ digStroke(); return; }
     if (!inCar && htr?.nearHitch(avatar.position)){ htr.start(1); return; }
     if (frozen){ o.onSkip?.(); return; }
@@ -271,7 +271,7 @@ export function mountCity(host, o){
   }
   // מה יעשה ✋ / רווח עכשיו: לצאת מהרכב, להיכנס לרכב, או לקפוץ
   function nearCar(){ let best = null, bd = 2.6; for (const c of cars){ if (c.kind === 'npc' || c.taken || Math.abs((c.y || 0) - avatar.position.y) > .5 || climb || vy) continue; const d = Math.hypot(c.x - avatar.position.x, c.z - avatar.position.z) - (c.T.boat ? 3 : c.T.len / 2); if (d < bd){ bd = d; best = c; } } return best; }
-  function actionKind(){ if (htr?.riding) return 'jump'; if (!inCar && !dig && htr?.nearHitch(avatar.position)) return 'horse'; if (!inCar && !dig && nearCar()?.T.horse) return 'horse'; return dig ? 'dig' : inCar ? (inCar.T.heli && inCar.y > (inCar.pad?.y ?? 0) + .2 ? 'land' : 'exit') : nearCar() ? (nearCar().T.heli ? 'heli' : 'car') : 'jump'; }
+  function actionKind(){ if (htr?.riding) return htr.dir < 0 ? 'back' : 'jump'; if (!inCar && !dig && htr?.nearHitch(avatar.position)) return 'horse'; if (!inCar && !dig && nearCar()?.T.horse) return 'horse'; return dig ? 'dig' : inCar ? (inCar.T.heli && inCar.y > (inCar.pad?.y ?? 0) + .2 ? 'land' : 'exit') : nearCar() ? (nearCar().T.heli ? 'heli' : 'car') : 'jump'; }
   function enterCar(c){
     if (c.T.boat && questStep < 4){ msg('🔒 הספינה נעולה. צריך את המפתחות שלה 🔑'); o.onShipLocked?.(); return; }
     if (c.T.heli){ inCar = c; c.speed = 0; c.target = CRUISE; c.landing = null; avatar.visible = false; o.onHeli?.(); msg(c.T.sky ? '🛸 ממריאים! ✋ / רווח כדי לנחות, בכל מקום פנוי' : '🚁 ממריאים! אפשר לנחות רק במנחתי מסוקים (H) על הגגות. ✋ / רווח מעל מנחת כדי לנחות'); return; }
@@ -852,7 +852,7 @@ export function mountCity(host, o){
     if (k === 'end'){ hwFrozen = true; o.onRide?.('end', { ...info, cam: [camH, camD] }); return; }
     if (k === 'arrived'){
       // הגענו למערב: ממשיכים לרכוב על הסוס בעיירה
-      const c = addCar('horse', info.horse?.coat || 'brown', avatar.position.x, E - 2.2, Math.PI, 'mine'); c.owner = 'me';
+      const c = addCar('horse', info.horse?.coat || 'brown', avatar.position.x, E - 5, Math.PI, 'mine'); c.owner = 'me';
       scene.remove(c.g); c.g = buildHorse(info.horse?.coat || 'brown', info.horse?.saddle); c.g.userData.saddle = info.horse?.saddle; c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.ry; scene.add(c.g);
       const om = o.onMsg; o.onMsg = null; enterCar(c); o.onMsg = om; c.speed = 6;
       o.onRide?.('arrived'); return; }

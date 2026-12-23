@@ -495,13 +495,15 @@ export const CityUI = {
     this.switchWorld(go ? 'future' : 'main', { x: info.x, z, ry: info.ry }, { dir: info.dir, car: info.car, cars: info.cars, cam: info.cam }, true);
   },
   // ---------- שביל הסוסים: עיר העתיד ⟷ המערב הפרוע ----------
+  get backTip(){ return this.joyOn ? '🐎 דוהרים לעיר העתיד. התחרטתם? הכפתור הצהוב ↩️ או העיגול למטה: מסתובבים' : '🐎 דוהרים לעיר העתיד. התחרטתם? רווח או למטה: מסתובבים'; },
   trailEv(k, info){
     const chip = $('ct-hwy'), E = this.scene?.E ?? 79.5;
     if (k === 'prog'){ const p = info.pct; chip.hidden = p < 0; if (p >= 0) chip.innerHTML = `🐎 ${p}%<i style="--p:${p}%"></i>`; return; }
     if (k === 'nohorse' || k === 'hashorse' || k === 'nohorse-west') return this.trailZone(k);
     if (k === 'ride'){ beep(500, .08); setTimeout(() => beep(700, .1), 100);
-      $('ct-hint').textContent = info.dir > 0 ? (this.joyOn ? '🐎 העיגול ימינה ושמאלה: עוקפים סלעים וקקטוסים. הכפתור הצהוב: קופצים מעל גזעים' : '🐎 ימינה ושמאלה: עוקפים סלעים וקקטוסים. רווח או למעלה: קופצים מעל גזעים') : '🐎 דוהרים בחזרה לעיר העתיד...';
-      this.msg(info.dir > 0 ? (this.joyOn ? '🐎 דוהרים צפונה! העיגול לצדדים: עוקפים סלעים. הכפתור הצהוב: קופצים מעל גזעים' : '🐎 דוהרים צפונה! ימינה/שמאלה: עוקפים סלעים. רווח או למעלה: קופצים מעל גזעים') : '🐎 דוהרים בחזרה לעיר העתיד...'); return; }
+      $('ct-hint').textContent = info.dir > 0 ? (this.joyOn ? '🐎 העיגול ימינה ושמאלה: עוקפים סלעים וקקטוסים. הכפתור הצהוב: קופצים מעל גזעים' : '🐎 ימינה ושמאלה: עוקפים סלעים וקקטוסים. רווח או למעלה: קופצים מעל גזעים') : this.backTip;
+      this.msg(info.dir > 0 ? (this.joyOn ? '🐎 דוהרים צפונה! העיגול לצדדים: עוקפים סלעים. הכפתור הצהוב: קופצים מעל גזעים' : '🐎 דוהרים צפונה! ימינה/שמאלה: עוקפים סלעים. רווח או למעלה: קופצים מעל גזעים') : this.backTip); return; }
+    if (k === 'turn'){ beep(700, .08); setTimeout(() => beep(500, .1), 100); $('ct-hint').textContent = '🐎 חוזרים למערב הפרוע...'; this.msg('↩️ הסתובבתם! חוזרים למערב הפרוע 🤠'); return; }
     if (k === 'jump'){ beep(620, .06); return; }
     if (k === 'lane'){ beep(480, .03); return; }
     if (k === 'crash'){ beep(120, .5, 'sawtooth'); setTimeout(() => beep(90, .4, 'square'), 150); this.msg(info?.kind === 'log' ? '💥 אוי! נתקלתם בגזע. צריך לקפוץ! חוזרים לתחילת השביל' : '💥 אוי! נתקלתם בסלע. צריך לעקוף! חוזרים לתחילת השביל');
@@ -913,7 +915,7 @@ export const CityUI = {
     $('ct-horn').hidden = !this.scene?.inCar;
     // הכפתור מראה מה הוא יעשה: 🚗 להיכנס לרכב, 🚶 לצאת, 🦘 לקפוץ
     const k = this.scene?.actionKind();
-    if (k && k !== this.actK){ this.actK = k; $('ct-act').textContent = { car: '🚗', heli: '🚁', land: '🛬', exit: '🚶', jump: '🦘', dig: '🪏', horse: '🐎' }[k]; $('ct-act').setAttribute('aria-label', { car: 'להיכנס לרכב', heli: 'לעלות למסוק', land: 'לנחות', exit: 'לצאת', jump: 'לקפוץ', horse: 'לעלות על הסוס' }[k]);
+    if (k && k !== this.actK){ this.actK = k; $('ct-act').textContent = { car: '🚗', heli: '🚁', land: '🛬', exit: '🚶', jump: '🦘', dig: '🪏', horse: '🐎', back: '↩️' }[k]; $('ct-act').setAttribute('aria-label', { car: 'להיכנס לרכב', heli: 'לעלות למסוק', land: 'לנחות', exit: 'לצאת', jump: 'לקפוץ', horse: 'לעלות על הסוס', back: 'להסתובב ולחזור למערב' }[k]);
       if (k === 'heli') this.once('heli', this.touch ? '🚁 מסוק! לחצו על הכפתור כדי לעלות' : '🚁 מסוק! רווח כדי לעלות');
       if (k === 'car') this.once('car', this.touch ? '🚗 לחצו על הכפתור כדי להיכנס לרכב' : '🚗 רווח: להיכנס לרכב'); }
     this.detector(); this.trailHud();
