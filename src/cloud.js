@@ -367,6 +367,14 @@ export const Cloud = {
       if (data?.gift && !this.owns(k.id, data.gift)) (this.owned[k.id] = this.owned[k.id] || []).push(data.gift);
       this.saveCache(); return data; }catch(e){ return { error: 'אין חיבור לאינטרנט' }; }
   },
+  // המשימות של המערב הפרוע (מנגנון אחד)
+  async westGet(k){ try{ const { data } = await this.sb.rpc('west_get', { k: k.id }); return data || { m: {} }; }catch(e){ return { m: {} }; } },
+  async westStart(k, m){ try{ const { data, error } = await this.sb.rpc('west_start', { k: k.id, mi: m }); return error ? { ok: false, error: msg(error) } : data; }catch(e){ return { ok: false, error: 'אין חיבור לאינטרנט' }; } },
+  async westClaim(k, m){
+    try{ const { data, error } = await this.sb.rpc('west_claim', { k: k.id, mi: m }); if (error) return { error: msg(error) };
+      if (data?.coins !== undefined && data.coins !== null) k.coins = data.coins;
+      this.saveCache(); return data; }catch(e){ return { error: 'אין חיבור לאינטרנט' }; }
+  },
   // המשימה הרביעית (הלונה פארק)
   async lunaGet(k){ try{ const { data } = await this.sb.rpc('luna_get', { k: k.id }); return data || { step: 0 }; }catch(e){ return { step: 0 }; } },
   async lunaStep(k, to){ try{ const { data, error } = await this.sb.rpc('luna_step', { k: k.id, to_step: to }); return error ? { ok: false, error: msg(error) } : data; }catch(e){ return { ok: false, error: 'אין חיבור לאינטרנט' }; } },

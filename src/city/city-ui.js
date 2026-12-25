@@ -13,6 +13,7 @@ import { isMuted } from '../core/fx.js';
 import { say as speak, hebrewVoice } from '../core/speech.js';
 import { flyCoins } from '../reward.js';
 import { FutUI, futGoals, futItems, futNotes, futSum } from './futquest-ui.js';
+import { WestUI, westGoals, westDoneItems } from './westquest-ui.js';
 
 // הבניין עם המרתף הסודי (אותו מספר בשתי הערים)
 const SECRET_BUILDING = 'בניין 52';
@@ -110,6 +111,7 @@ export function questGoal(q){
 
 export const CityUI = {
   ...FutUI,
+  ...WestUI,
   kidId: null, scene: null, back: null, spawn: null, info: {}, lastSay: {},
 
   get me(){ return Cloud.kid(this.kidId); },
@@ -125,7 +127,7 @@ export const CityUI = {
     this.luna = this.luna?.kid === kidId ? this.luna : { kid: kidId, step: 0 };
     Cloud.lunaGet({ id: kidId }).then(l => { this.luna = { ...l, kid: kidId }; this.scene?.setLuna?.(l.step || 0, l.done_at); this.cTgL = undefined; this.questChip(); });
     Cloud.heistGet({ id: kidId }).then(h => { this.heist = { ...h, kid: kidId }; this.scene?.setHeist?.(h.step || 0, h.done_at); this.questChip(); });
-    this.futLoad(kidId);
+    this.futLoad(kidId); this.westLoad(kidId);
     Cloud.missionGet({ id: kidId }).then(m => { this.mission = { ...m, kid: kidId }; this.scene?.setMission?.(m.step || 0, m.done_at); this.questChip(); });
     this.world = opts.world || 'main'; Cloud.city.world = this.world;
     this.inside = false; this.kidId = kidId; this.back = back; this.spawn = null; this.startCar = opts.car || null; this.resumeJob = null; this.actK = null;
@@ -164,9 +166,10 @@ export const CityUI = {
       stars: { seed: this.today(), got: this.starsGot() }, onStar: id => this.star(id),
       quest: this.quest, onQuest: k => this.questEvent(k), mission: this.mission, onMission: id => this.missionPart(id), heist: this.heist, onTrail: (k, i) => this.trailEvent(k, i), luna: this.luna, onLuna: (k, i) => this.lunaEvent(k, i), fut: this.fut ? { m: this.fut.m, wait4: this.futWait() } : null, onFut: (k, i) => this.futEvent(k, i),
       hints: () => this.hints(), onSkip: () => this.capSkip?.(),
-      horse: this.horseInfo(), trailState: this.trailState || null, onRide: (k, info) => this.trailEv(k, info)
+      horse: this.horseInfo(), trailState: this.trailState || null, onRide: (k, info) => this.trailEv(k, info),
+      kidSeed: this.kidId, onWest: (k, info) => this.westEv(k, info)
     });
-    this.trailState = null;
+    this.trailState = null; this.scene.westDone?.(this.wd(1));
     if (this.arriveAt){ const en = this.scene.entranceOf?.(this.arriveAt); this.arriveAt = null; if (en) this.scene.placeAt?.(en.x, en.z + .9, 0); }
     this.startPresence();
     if (this.resumeJob){ this.scene.startJob(this.resumeJob.kind, this.resumeJob); this.resumeJob = null; }
@@ -191,6 +194,7 @@ export const CityUI = {
   // ---------- בתוך בניין מגורים ----------
   async enterApt(e){
     const me = this.me;
+    if (this.westClosed()) return;
     beep(700); this.spawn = { x: e.x, z: e.z + .6, ry: 0 }; this.resumeJob = this.scene?.jobState(); this.stopPresence(); this.closeChat(); this.toggleMap(false);
     this.scene?.dispose(); this.scene = null; this.inside = true; this.render();
     const tok = this.tok = {};
@@ -347,8 +351,8 @@ export const CityUI = {
     const ms = this.mission?.step || 0, mDone = !!this.mission?.done_at;
     const hs = this.heist?.step || 0, hDone = !!this.heist?.done_at, ls = this.luna?.step || 0, lDone = !!this.luna?.done_at;
     try{ localStorage.setItem('kgBag_' + this.kidId, String(s + ms * 100 + hs * 10000 + ls * 1e6 + futSum(this.fut) * 1e8)); }catch(e){} this.questChip();
-    const fut = this.world !== 'main';
-    const goals = (fut ? futGoals(this.fut) : [questGoal(this.quest), missionGoal(this.mission), heistGoal(this.heist), lunaGoal(this.luna)]).filter(Boolean);
+    const fut = this.world !== 'main', wst = this.world === 'west';
+    const goals = (wst ? westGoals(this.west) : fut ? futGoals(this.fut) : [questGoal(this.quest), missionGoal(this.mission), heistGoal(this.heist), lunaGoal(this.luna)]).filter(Boolean);
     // החפצים: בכל עולם רק החפצים של המשימות שלו, והמזכרות ממשימות שהסתיימו בשני העולמות
     const st = this.scene?.starsInfo?.(), on = k => this.toolOn(k);
     const main = [
@@ -369,11 +373,11 @@ export const CityUI = {
     const fi = futItems(this.fut);
     const items = [
       Cloud.owns(this.me?.id, 'compass') && { icon: '🧭', name: 'מצפן', tool: 'compass', fn: () => this.toolToggle('compass', '🧭 המצפן') },
-      ...(fut ? fi.filter(i => !i.done) : main), ...done, ...fi.filter(i => i.done),
+      ...(wst ? [] : fut ? fi.filter(i => !i.done) : main), ...done, ...fi.filter(i => i.done), ...westDoneItems(this.west),
       st && { icon: '⭐', name: `כוכבי היום ${st.got}/${st.total}`, info: `כל יום מסתתרים בעיר ${st.total} כוכבים חדשים. היום מצאתם ${st.got} ⭐`, keep: true },
       { icon: '🪙', name: `${this.me?.coins || 0} מטבעות`, info: `יש לכם ${this.me?.coins || 0} מטבעות. קונים בהם בחנויות בעיר ובארון שלי 👕`, keep: true }
     ].filter(Boolean);
-    const notes = fut ? futNotes(this.fut) : [...bagNotes(s, found), ...heistNotes(hs, hDone, ls > 0), ...lunaNotes(ls, lDone), ...(mDone ? [] : missionNotes(ms))];
+    const notes = wst ? [] : fut ? futNotes(this.fut) : [...bagNotes(s, found), ...heistNotes(hs, hDone, ls > 0), ...lunaNotes(ls, lDone), ...(mDone ? [] : missionNotes(ms))];
     // מה חדש: מה שעוד לא נראה בתיק (המטבעות והכוכבים משתנים כל הזמן, אז לא נחשבים)
     const key = 'kgBagSeen_' + this.kidId; let seen;
     try{ seen = new Set(JSON.parse(localStorage.getItem(key) || '[]')); }catch(e){ seen = new Set(); }
@@ -511,7 +515,7 @@ export const CityUI = {
         this.trailState = { dir: 1, u: 1, horse: info?.horse || this.horseInfo() }; this.switchWorld('future', { x: TRAIL_X, z: -E - 1, ry: Math.PI }, null, false); }, 900);
       return; }
     if (k === 'restart'){ this.msg('🐎 שוב! קדימה...'); return; }
-    if (k === 'arrived'){ chip.hidden = true; this.render(); fanfare(); this.msg('🤠 ברוכים הבאים למערב הפרוע! 🌵 רוכבים בעיירה, ו-✋ / רווח כדי לרדת מהסוס'); return; }
+    if (k === 'arrived'){ chip.hidden = true; this.render(); fanfare(); if (this.wd(1)) this.msg('🤠 ברוכים הבאים למערב הפרוע! 🌵 רוכבים בעיירה, ו-✋ / רווח כדי לרדת מהסוס'); else this.westArrive(); return; }
     if (k === 'home'){ chip.hidden = true; this.render(); this.msg(this.horseInfo() ? '🚀 חזרתם לעיר העתיד. ברק מחכה ליד העמוד 🐎' : '🚀 חזרתם לעיר העתיד'); return; }
     if (k !== 'end' || this.inside) return;
     // ממשיכים בעולם השני מאותה נקודה בדיוק על השביל
@@ -876,6 +880,7 @@ export const CityUI = {
   // ---------- נכנסים לבניין ----------
   async enter(p){
     const me = this.me;
+    if (this.westClosed()) return;
     if (p.kind === 'captain') return this.captain();
     if (p.kind === 'station') return this.station(p.n);
     if (p.kind === 'dig') return this.dig();
