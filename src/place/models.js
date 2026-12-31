@@ -1,6 +1,8 @@
 // העולם האישי: מודלים בתלת-ממד של הבית, החדרים, מתקני החצר והרהיטים. הכול נבנה כאן מצורות פשוטות.
 // משבצת = יחידה אחת. כל פריט נבנה סביב מרכז השטח שלו על הקרקע, והחזית שלו פונה ל-+z.
 import * as THREE from 'three';
+import { floorMat } from './textures.js';
+import { WALLS, FLOORS, styleOf } from './style.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const cache = {};
@@ -255,11 +257,11 @@ export const FURNI = {
 // הבית עומד בפינה האחורית-שמאלית של החצר: 5x4 משבצות. הדלת באמצע החזית.
 export const HOUSE = { x: 0, z: 0, w: 5, d: 4 };
 export const ROOMS = {
-  'room-kids':    { name: 'חדר ילדים', floor: '#c8e6c9', wall: '#bbdefb', wall2: '#90caf9' },
-  'room-living':  { name: 'סלון', floor: '#d7ccc8', wall: '#fff3e0', wall2: '#ffe0b2' },
-  'room-kitchen': { name: 'מטבח', floor: '#eceff1', wall: '#fff9c4', wall2: '#fff59d' },
-  'room-bath':    { name: 'אמבטיה', floor: '#e0f7fa', wall: '#e1f5fe', wall2: '#b3e5fc' },
-  'room-game':    { name: 'חדר משחקים', floor: '#f8bbd0', wall: '#e1bee7', wall2: '#ce93d8' }
+  'room-kids':    { name: 'חדר ילדים', icon: '🧸' },
+  'room-living':  { name: 'סלון', icon: '🛋️' },
+  'room-kitchen': { name: 'מטבח', icon: '🍳' },
+  'room-bath':    { name: 'אמבטיה', icon: '🛁' },
+  'room-game':    { name: 'חדר משחקים', icon: '🕹️' }
 };
 export function buildHouse(owned){
   const g = new THREE.Group(), W = HOUSE.w, D = HOUSE.d, wall = mat('#ffe0b2', { r: .9 }), trim = mat('#fafafa');
@@ -314,19 +316,20 @@ export function buildPlot(){
   return g;
 }
 
-// חדר מבפנים: רצפה 6x6, שני קירות מאחור, חלון ודלת
+// חדר מבפנים (מצב סידור): רצפה 6x6, שני קירות מאחור, חלון ודלת. st = { w, f } מתוך style.js
 export const ROOM_N = 6;
-export function buildRoom(id){
-  const r = ROOMS[id] || ROOMS['room-kids'], g = new THREE.Group(), N = ROOM_N;
-  const floor = mesh(box(N, .1, N), mat(r.floor, { r: .9 }), V(0, -.05, 0)); g.add(floor);
+export const ROOM_DOOR = { x: 0, z: 4 };     // המשבצת שליד הדלת, בקיר השמאלי. בבית הדלת נמצאת באותו מקום
+export function buildRoom(id, st = styleOf(null, id)){
+  const g = new THREE.Group(), N = ROOM_N, wall = WALLS[st.w][1], wall2 = '#' + new THREE.Color(wall).multiplyScalar(.9).getHexString();
+  const floor = mesh(box(N, .1, N), floorMat(FLOORS[st.f]), V(0, -.05, 0)); g.add(floor);
   for (let i = 0; i < N; i++) g.add(mesh(box(N, .005, .02), mat('#0000001a', { t: .08 }), V(0, .002, -N / 2 + i + 1)));
-  g.add(mesh(box(N, 3, .15), mat(r.wall, { r: .9 }), V(0, 1.5, -N / 2 - .07)));
-  g.add(mesh(box(.15, 3, N), mat(r.wall2, { r: .9 }), V(-N / 2 - .07, 1.5, 0)));
+  g.add(mesh(box(N, 3, .15), mat(wall, { r: .9 }), V(0, 1.5, -N / 2 - .07)));
+  g.add(mesh(box(.15, 3, N), mat(wall2, { r: .9 }), V(-N / 2 - .07, 1.5, 0)));
   g.add(mesh(box(N, .15, .18), mat('#fafafa'), V(0, .07, -N / 2 + .02)));
   g.add(mesh(box(.18, .15, N), mat('#fafafa'), V(-N / 2 + .02, .07, 0)));
   const w = new THREE.Group(); w.position.set(1, 1.7, -N / 2 + .02); g.add(w);
   w.add(mesh(box(1.4, 1.1, .06), mat('#fafafa'))); w.add(mesh(box(1.25, .95, .07), mat('#b3e5fc', { e: '#e1f5fe', ei: .4 })));
   w.add(mesh(box(.06, .95, .08), mat('#fafafa'))); w.add(mesh(box(1.25, .06, .08), mat('#fafafa')));
-  g.add(mesh(box(.08, 1.9, .95), mat('#8d6e63'), V(-N / 2 + .02, .95, 1.6)));
+  g.add(mesh(box(.08, 1.9, .95), mat('#8d6e63'), V(-N / 2 + .02, .95, ROOM_DOOR.z - N / 2 + .5)));
   return g;
 }

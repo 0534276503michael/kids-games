@@ -3,9 +3,9 @@
 // מצב סידור: גוררים פריטים על המשבצות, מסובבים ומחזירים למחסן.
 import * as THREE from 'three';
 import { buildAvatar, buildPet } from '../avatar3d/build.js';
-import { nameTag, bubbleTex } from './sprites.js';
+import { makePeople } from './people.js';
 import { buildCar } from '../city/models.js';
-import { YARD, FURNI, HOUSE, ROOM_N, buildHouse, buildPlot, buildRoom, mesh, mat } from './models.js';
+import { YARD, FURNI, HOUSE, ROOM_N, ROOM_DOOR, buildHouse, buildPlot, buildRoom, mesh, mat } from './models.js';
 
 const S = .55;           // גודל הדמות בעולם
 const HIP = .72 * S;
@@ -125,6 +125,7 @@ export function mountPlace(host, o){
   // ---------- קרקע ----------
   const tileW = t => t - N / 2 + .5;                 // מרכז משבצת בעולם
   const toTile = v => Math.floor(v + N / 2);
+  let room = null;                                   // החדר (קירות ורצפה), כשמסדרים חדר
   // שערים לעולמות של האחים: בכל צד של החצר, עם גשר מעל הנהר
   const SLOTS = [['right', 7], ['bottom', 9], ['left', 9], ['top', 10], ['bottom', 5], ['right', 11]];
   // משבצות תפוסות בהתחלה (בית ופריטים): שער שנופל על משבצת תפוסה זז לפנויה הקרובה באותו צד
@@ -178,7 +179,7 @@ export function mountPlace(host, o){
     });
     gates.forEach(g => scene.add(buildGate(g)));
   } else {
-    scene.add(buildRoom(area));
+    scene.add(room = buildRoom(area, o.style));
   }
 
   // ---------- הבית ----------
@@ -214,6 +215,7 @@ export function mountPlace(host, o){
     if (p.x < 0 || p.z < 0 || p.x + w > N || p.z + d > N) return false;
     for (let x = p.x; x < p.x + w; x++) for (let z = p.z; z < p.z + d; z++){
       if (area === 'yard' && x === DOOR.x && z === DOOR.z) return false;   // לא חוסמים את הדלת
+      if (!yardLike && !def.walk && x === ROOM_DOOR.x && z === ROOM_DOOR.z) return false;   // וגם לא את דלת החדר
       if (gateTile.has(x + ',' + z)) return false;                             // וגם לא את השערים
       if (!def.walk && occ.has(x + ',' + z)) return false;
       if (def.walk){ for (const q of placed) if (q.i !== skip && defOf(area, q.i, items).walk){ const [qw, qd] = dims(defOf(area, q.i, items), q.r || 0); if (x >= q.x && x < q.x + qw && z >= q.z && z < q.z + qd) return false; } if (houseTiles.has(x + ',' + z)) return false; }
@@ -352,7 +354,7 @@ export function mountPlace(host, o){
     for (const g of gates) if (cur.x === g.inner.x && cur.z === g.inner.z && dir.dot(g.dir) > .7 && Math.abs(avatar.position.x * g.dir.x + avatar.position.z * g.dir.z) > lim - .05){ cross(g, 'out'); return; }
     if (area === 'yard' && cur.x === DOOR.x && cur.z === DOOR.z && dir.z < -.7 && avatar.position.z < tileW(DOOR.z) - .3){ state = 'idle'; o.onEnter?.(); }
     // בחדר: הדלת בקיר השמאלי. הולכים אליה ויוצאים לחצר
-    if (!yardLike && cur.x === 0 && cur.z === 4 && dir.x < -.7 && avatar.position.x < tileW(0) - .25){ state = 'idle'; o.onExit?.(); }
+    if (!yardLike && cur.x === ROOM_DOOR.x && cur.z === ROOM_DOOR.z && dir.x < -.7 && avatar.position.x < tileW(0) - .25){ state = 'idle'; o.onExit?.(); }
   }
   // "לשחק": המתקן הכי קרוב, או הדלת, או שער
   function action(){
@@ -367,68 +369,14 @@ export function mountPlace(host, o){
     }
     if (best && bd < 1.2){ startUse(best); return; }
     if (area === 'yard' && Math.hypot(avatar.position.x - tileW(DOOR.x), avatar.position.z - tileW(DOOR.z)) < 1.3){ o.onEnter?.(); return; }
-    if (!yardLike && Math.hypot(avatar.position.x - tileW(0), avatar.position.z - tileW(4)) < 1.2){ o.onExit?.(); return; }
+    if (!yardLike && Math.hypot(avatar.position.x - tileW(ROOM_DOOR.x), avatar.position.z - tileW(ROOM_DOOR.z)) < 1.2){ o.onExit?.(); return; }
     for (const g of gates) if (Math.hypot(avatar.position.x - g.near.x, avatar.position.z - g.near.z) < 1.3){ cross(g, 'out'); return; }
     const dg = gates.find(g => g.type === 'drive');
     if (dg && Math.hypot(avatar.position.x - dg.carPos.x, avatar.position.z - dg.carPos.z) < 3.2){ state = 'wait'; Promise.resolve(o.onGate?.('@city-car')).then(ok => { if (!ok) state = 'idle'; }); return; }
     msg('תתקרבו למתקן, לדלת או לשער');
   }
 
-  // ---------- ילדים אחרים שנמצאים כאן עכשיו ----------
-  const others = new Map();   // kid -> {root, tag, target, seen}
-  function updateOther(k, info, pose){
-    let ot = others.get(k);
-    if (!ot){
-      const root = buildAvatar(info.look, { ...info.worn, pet: undefined, bg: undefined }, items); root.scale.setScalar(S);
-      const tag = nameTag(info.name, info.color); scene.add(root); scene.add(tag);
-      ot = { root, tag, target: null, seen: 0, name: info.name }; others.set(k, ot);
-      root.position.set(pose[0], pose[1], pose[2]);
-    }
-    if (ot.name !== info.name){ scene.remove(ot.tag); ot.tag = nameTag(info.name, info.color); scene.add(ot.tag); ot.name = info.name; }
-    ot.target = pose; ot.seen = performance.now();
-  }
-  function removeOther(k){ const ot = others.get(k); if (!ot) return; scene.remove(ot.root); scene.remove(ot.tag); others.delete(k); }
-  function stepOthers(now){
-    for (const [k, ot] of others){
-      if (now - ot.seen > 5000){ removeOther(k); continue; }
-      const p = ot.target, r = ot.root, u = r.userData; if (!p) continue;
-      r.position.x += (p[0] - r.position.x) * .25; r.position.y += (p[1] - r.position.y) * .25; r.position.z += (p[2] - r.position.z) * .25;
-      let da = p[4] - r.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da));
-      r.rotation.set(p[3], r.rotation.y + da * .3, p[5], 'YXZ');
-      u.legs[0].rotation.x = p[6]; u.legs[1].rotation.x = p[7];
-      u.arms[0].rotation.x = p[8]; u.arms[0].rotation.z = p[9]; u.arms[1].rotation.x = p[10]; u.arms[1].rotation.z = p[11];
-      u.eyes.scale.y = p[12]; u.body.position.y = p[13];
-      ot.tag.position.set(r.position.x, r.position.y + 1.95, r.position.z);
-      const tf = .55 / H * 2 * Math.tan(cam.fov * Math.PI / 360); ot.tag.scale.set(256 * tf, 64 * tf, 1);
-    }
-  }
-  // ---------- בועות דיבור (כמו בקומיקס) ----------
-  const bubbles = new Map();   // kid ('me' לדמות שלי) -> {s, t0, dur}
-  function say(kid, text){
-    const old = bubbles.get(kid); if (old){ scene.remove(old.s); old.s.material.map.dispose(); old.s.material.dispose(); }
-    const { tx, w, h } = bubbleTex(text), k = 2.6 / 560;
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true, sizeAttenuation: false })); s.renderOrder = 6;
-    s.userData.size = [w, h]; scene.add(s);
-    bubbles.set(kid, { s, t0: performance.now(), dur: Math.min(9000, 3500 + String(text).length * 90) });
-  }
-  function stepBubbles(now){
-    for (const [kid, b] of bubbles){
-      const who = kid === 'me' ? avatar : others.get(kid)?.root;
-      const age = now - b.t0;
-      if (!who || age > b.dur){ scene.remove(b.s); b.s.material.map.dispose(); b.s.material.dispose(); bubbles.delete(kid); continue; }
-      const pop = Math.min(1, age / 180), fade = age > b.dur - 400 ? (b.dur - age) / 400 : 1, [w, h] = b.s.userData.size;
-      // גודל קבוע על המסך: בערך חצי מגודל הציור, בפיקסלים
-      const f = .5 / H * 2 * Math.tan(cam.fov * Math.PI / 360) * (.4 + .6 * pop);
-      b.s.scale.set(w * f, h * f, 1); b.s.material.opacity = fade; b.s.center.set(.5, 0);
-      b.s.position.set(who.position.x, who.position.y + (kid === 'me' ? 1.75 : 2.3), who.position.z);
-    }
-  }
-  const r2 = v => Math.round(v * 100) / 100;
-  function getPose(){
-    const a = avatar;
-    return [a.position.x, a.position.y, a.position.z, a.rotation.x, a.rotation.y, a.rotation.z, U.legs[0].rotation.x, U.legs[1].rotation.x,
-      U.arms[0].rotation.x, U.arms[0].rotation.z, U.arms[1].rotation.x, U.arms[1].rotation.z, U.eyes.scale.y, U.body.position.y].map(r2);
-  }
+  const { others, updateOther, removeOther, say, step: stepPeople, bubbles, getPose } = makePeople({ scene, avatar, items, cam, height: () => H });
 
   // ---------- חציית גשר ושער ----------
   let crossing = null;
@@ -597,7 +545,7 @@ export function mountPlace(host, o){
     if (!host.isConnected || host.offsetParent === null) return;
     const dt = Math.min(.05, (now - last) / 1000), t = (now - t0) / 1000; last = now;
     house?.userData.anim?.(t);
-    stepOthers(now); stepBubbles(now);
+    stepPeople(now);
     gates.forEach(g => { const u = g.obj.userData; if (!crossing || crossing.g !== g) u.open = Math.max(0, u.open - dt * .8); u.doors.forEach(d => d.piv.rotation.y = d.s * u.open * 1.4); });
     for (const ob of objs.values()) ob.g.userData.anim?.(t, use && use.ob === ob, dt);
     const mv = mode === 'play' && state !== 'cross' && state !== 'wait' ? moveVec() : { x: 0, y: 0 };
@@ -663,6 +611,8 @@ export function mountPlace(host, o){
       if (use && use.ob === ob) stopUse();
       scene.remove(ob.g); objs.delete(sel); select(null); changed();
     },
+    // צבע קירות ורצפה חדש (בחדר)
+    setStyle(st){ if (!room) return; scene.remove(room); scene.add(room = buildRoom(area, st)); },
     // ג'ויסטיק: x ימינה, y למעלה, בין -1 ל-1
     setJoy(x, y){ joy.x = x; joy.y = y; },
     getPose, updateOther, removeOther, othersCount: () => others.size,

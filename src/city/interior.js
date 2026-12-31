@@ -6,6 +6,9 @@ import { buildAvatar, buildPet } from '../avatar3d/build.js';
 import { defaultLook } from '../avatar3d/look.js';
 import { mesh, mat, FURNI, YARD } from '../place/models.js';
 import { bubbleTex } from '../place/sprites.js';
+import { rnd, ctex, marble, parquet, carpet, tiles, wallpaper, labelTex, tmat } from '../place/textures.js';
+import { makeKit } from '../place/kit.js';
+import { makeBackCam } from '../place/backcam.js';
 import { buildPart } from './mission.js';
 
 const S = .55, HIP = .72 * S, FH = 3.2, NF = 3, HW = 8;
@@ -13,63 +16,6 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const cyl = (rt, rb, h, s = 16) => new THREE.CylinderGeometry(rt, rb, h, s);
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-function rnd(seed){ let s = (seed * 9301 + 49297) % 233280 || 7; return () => ((s = (s * 9301 + 49297) % 233280) / 233280); }
-
-// ---------- טקסטורות מצוירות ----------
-const texCache = {};
-function ctex(key, w, h, draw, rep = [1, 1]){
-  const k = key + rep.join('x');
-  if (texCache[k]) return texCache[k];
-  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); t.anisotropy = 4;
-  return texCache[k] = t;
-}
-const marble = rep => ctex('marble', 256, 256, (x, w, h) => {
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++){ x.fillStyle = (i + j) % 2 ? '#eceff1' : '#f7f7f5'; x.fillRect(i * 64, j * 64, 64, 64); }
-  x.strokeStyle = 'rgba(120,130,140,.18)'; x.lineWidth = 1.5; for (let k = 0; k < 14; k++){ x.beginPath(); let px = Math.random() * w, py = Math.random() * h; x.moveTo(px, py); for (let s = 0; s < 6; s++){ px += (Math.random() - .5) * 60; py += Math.random() * 40; x.lineTo(px, py); } x.stroke(); }
-  x.strokeStyle = '#cfd8dc'; x.lineWidth = 2; for (let i = 0; i <= 4; i++){ x.beginPath(); x.moveTo(i * 64, 0); x.lineTo(i * 64, h); x.stroke(); x.beginPath(); x.moveTo(0, i * 64); x.lineTo(w, i * 64); x.stroke(); }
-}, rep);
-const parquet = (rep, tone = '#c8935a') => ctex('parquet' + tone, 256, 256, (x, w, h) => {
-  const base = new THREE.Color(tone);
-  for (let r = 0; r < 8; r++) for (let c = 0; c < 2; c++){
-    const col = base.clone().offsetHSL(0, 0, (Math.random() - .5) * .08); x.fillStyle = '#' + col.getHexString();
-    const off = r % 2 ? 64 : 0; x.fillRect(((c * 128 + off) % 256), r * 32, 128, 32); if (off) x.fillRect(-64, r * 32, 128, 32);
-    x.strokeStyle = 'rgba(60,30,10,.35)'; x.strokeRect(((c * 128 + off) % 256) + .5, r * 32 + .5, 127, 31);
-  }
-  x.globalAlpha = .08; for (let i = 0; i < 60; i++){ x.fillStyle = '#3e2723'; x.fillRect(Math.random() * w, Math.random() * h, 40 + Math.random() * 60, 1); }
-}, rep);
-const carpet = (rep, col = '#8e3b46') => ctex('carpet' + col, 128, 128, (x, w, h) => {
-  x.fillStyle = col; x.fillRect(0, 0, w, h);
-  for (let i = 0; i < 1500; i++){ x.fillStyle = `rgba(${Math.random() > .5 ? '255,255,255' : '0,0,0'},.06)`; x.fillRect(Math.random() * w, Math.random() * h, 1, 1); }
-  x.strokeStyle = 'rgba(255,215,130,.55)'; x.lineWidth = 4; x.strokeRect(6, -10, w - 12, h + 20);
-}, rep);
-const tiles = (rep, a = '#ffffff', b = '#b3e5fc') => ctex('tiles' + a + b, 128, 128, (x, w, h) => {
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++){ x.fillStyle = (i + j) % 2 ? a : b; x.fillRect(i * 32, j * 32, 32, 32); }
-  x.strokeStyle = 'rgba(0,0,0,.12)'; for (let i = 0; i <= 4; i++){ x.beginPath(); x.moveTo(i * 32, 0); x.lineTo(i * 32, h); x.moveTo(0, i * 32); x.lineTo(w, i * 32); x.stroke(); }
-}, rep);
-const wallpaper = (col, pat) => ctex('wp' + col + pat, 128, 128, (x, w, h) => {
-  x.fillStyle = col; x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(255,255,255,.22)';
-  if (pat === 'stripes') for (let i = 0; i < w; i += 32) x.fillRect(i, 0, 12, h);
-  else if (pat === 'dots') for (let i = 8; i < w; i += 32) for (let j = 8; j < h; j += 32){ x.beginPath(); x.arc(i, j, 5, 0, 7); x.fill(); x.beginPath(); x.arc(i + 16, j + 16, 3, 0, 7); x.fill(); }
-  else if (pat === 'stars'){ x.font = '20px sans-serif'; for (let i = 0; i < 6; i++) x.fillText('★', Math.random() * w, Math.random() * h); }
-}, [3, 2]);
-function artTex(seed){
-  return ctex('art' + seed, 128, 96, (x, w, h) => {
-    const r = rnd(seed * 13 + 5), pal = ['#ef5350', '#ffca28', '#42a5f5', '#66bb6a', '#ab47bc', '#ff7043', '#26c6da'];
-    x.fillStyle = ['#fff8e1', '#e3f2fd', '#fce4ec', '#e8f5e9'][Math.floor(r() * 4)]; x.fillRect(0, 0, w, h);
-    const kind = Math.floor(r() * 3);
-    if (kind === 0){ x.fillStyle = '#81d4fa'; x.fillRect(0, 0, w, h * .6); x.fillStyle = '#ffeb3b'; x.beginPath(); x.arc(w * .75, h * .25, 12, 0, 7); x.fill(); x.fillStyle = '#66bb6a'; x.beginPath(); x.moveTo(0, h); x.lineTo(w * .35, h * .35); x.lineTo(w * .7, h); x.fill(); x.fillStyle = '#43a047'; x.beginPath(); x.moveTo(w * .4, h); x.lineTo(w * .75, h * .45); x.lineTo(w, h); x.fill(); }
-    else if (kind === 1) for (let i = 0; i < 7; i++){ x.fillStyle = pal[Math.floor(r() * pal.length)]; x.beginPath(); x.arc(r() * w, r() * h, 8 + r() * 22, 0, 7); x.fill(); }
-    else { x.font = '56px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(['🐱', '🦄', '🚀', '🌈', '🐬', '🦁', '🌻', '🏰'][Math.floor(r() * 8)], w / 2, h / 2 + 4); }
-  });
-}
-function labelTex(text, bg = '#263238', fg = '#ffffff', w = 256, h = 96, font = 52){
-  return ctex('lbl' + text + bg + fg, w, h, (x, W, H) => {
-    x.fillStyle = bg; x.fillRect(0, 0, W, H); x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl';
-    x.font = `bold ${font}px Rubik, Arial, "Apple Color Emoji","Segoe UI Emoji",sans-serif`; x.fillText(text, W / 2, H / 2 + 3);
-  });
-}
-const tmat = (map, o = {}) => new THREE.MeshStandardMaterial({ map, roughness: o.r ?? .8, metalness: o.m ?? 0, color: o.color || '#ffffff', emissive: o.e || '#000000', emissiveIntensity: o.ei ?? 1 });
 
 // ---------- המבנה: אזורים, קירות ומשטחים ----------
 // חדר המדרגות: x 4..8, z -8..0. מהלך A (מזרח) עולה צפונה, משטח בצפון, מהלך B (מערב) עולה דרומה לקומה הבאה
@@ -107,40 +53,8 @@ export function mountInterior(host, o){
   const walls = [], neighbors = [];      // קירות {x0,x1,z0,z1,y0,y1} לבדיקת התנגשות; שכנים
   const seats = [];      // {pos, ry, kind, obj} — אפשר לשבת / לשכב / לנגן / להדליק
   const add = (m, parent = scene) => { parent.add(m); return m; };
-  const wallBox = (x0, x1, z0, z1, y0, y1, m, solid = true) => {
-    const b = mesh(box(Math.max(.01, x1 - x0), y1 - y0, Math.max(.01, z1 - z0)), m, V((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)); b.receiveShadow = true; add(b);
-    if (solid) walls.push({ x0, x1, z0, z1, y0, y1 }); return b;
-  };
-  // קיר לאורך ציר עם פתחי דלת: along 'x' (z קבוע) או 'z' (x קבוע). gaps: [[מרכז, רוחב]]
-  const T = .18, DOORH = 2.25;
-  function wall(axis, fixed, a0, a1, y0, y1, m, gaps = [], trim = true){
-    const segs = []; let cur = a0;
-    gaps.slice().sort((p, q) => p[0] - q[0]).forEach(([c, w]) => { segs.push([cur, c - w / 2]); cur = c + w / 2; });
-    segs.push([cur, a1]);
-    for (const [s0, s1] of segs) if (s1 - s0 > .01){
-      if (axis === 'x') wallBox(s0, s1, fixed - T / 2, fixed + T / 2, y0, y1, m); else wallBox(fixed - T / 2, fixed + T / 2, s0, s1, y0, y1, m);
-    }
-    for (const [c, w] of gaps){
-      // משקוף מעל הדלת + מסגרת עץ
-      if (axis === 'x') wallBox(c - w / 2, c + w / 2, fixed - T / 2, fixed + T / 2, y0 + DOORH, y1, m, false); else wallBox(fixed - T / 2, fixed + T / 2, c - w / 2, c + w / 2, y0 + DOORH, y1, m, false);
-      if (trim){
-        const fr = mat('#f5f0e6', { r: .6 });
-        [-1, 1].forEach(sd => { const p = c + sd * (w / 2 + .05); if (axis === 'x') add(mesh(box(.1, DOORH, T + .06), fr, V(p, y0 + DOORH / 2, fixed))); else add(mesh(box(T + .06, DOORH, .1), fr, V(fixed, y0 + DOORH / 2, p))); });
-        if (axis === 'x') add(mesh(box(w + .3, .12, T + .06), fr, V(c, y0 + DOORH + .05, fixed))); else add(mesh(box(T + .06, .12, w + .3), fr, V(fixed, y0 + DOORH + .05, c)));
-      }
-    }
-    // פס תחתון (פאנל) לאורך הקיר, לעומק ולמראה
-    const base = mat('#ffffff', { r: .5 });
-    for (const [s0, s1] of segs) if (s1 - s0 > .05) [-1, 1].forEach(sd => {
-      if (axis === 'x') add(mesh(box(s1 - s0, .14, .03), base, V((s0 + s1) / 2, y0 + .07, fixed + sd * (T / 2 + .015))));
-      else add(mesh(box(.03, .14, s1 - s0), base, V(fixed + sd * (T / 2 + .015), y0 + .07, (s0 + s1) / 2)));
-    });
-  }
+  const { wallBox, wall, floorRect, ceilingLight, picture, windowOn, sign } = makeKit(add, walls, R);
   const paint = (c, pat) => pat ? tmat(wallpaper(c, pat), { r: .9 }) : mat(c, { r: .92 });
-  // רצפה של אזור (מלבן) עם חומר משלו
-  function floorRect(x0, x1, z0, z1, y, m){ const f = mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), m); f.rotation.x = -Math.PI / 2; f.position.set((x0 + x1) / 2, y + .005, (z0 + z1) / 2); f.receiveShadow = true; f.castShadow = false; add(f); }
-  // תקרה + מנורות תקרה
-  function ceilingLight(x, z, y){ add(mesh(cyl(.32, .32, .05, 24), mat('#fffde7', { e: '#fff8e1', ei: 1.4 }), V(x, y - .03, z))); add(mesh(cyl(.36, .36, .03, 24), mat('#e0e0e0', { m: .5 }), V(x, y - .005, z))); }
   // פריט ריהוט מהחצר / מהבית, בגודל מותאם
   // מראה: בחדר שהדלת שלו במערב, הופכים את הסידור (כך הדלת תמיד פנויה)
   let mir = null; const MX = v => mir === null ? v : 2 * mir - v;
@@ -158,28 +72,6 @@ export function mountInterior(host, o){
     if (def.walk) walls.pop();
     return g;
   }
-  // תמונה ממוסגרת על קיר. normal: לאן התמונה פונה
-  function picture(x, y, z, nx, nz, w = 1, h = .75, seed = R() * 1000){
-    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = Math.atan2(nx, nz);
-    g.add(mesh(box(w + .12, h + .12, .05), mat('#6d4c41', { r: .5 }), V(0, 0, 0)));
-    const p = mesh(new THREE.PlaneGeometry(w, h), tmat(artTex(Math.floor(seed)), { r: .6 })); p.position.z = .03; p.castShadow = false; g.add(p); add(g); return g;
-  }
-  // חלון בקיר חיצוני: שמיים בהירים, מסגרת, אדן וווילונות
-  function windowOn(x, y, z, nx, nz, w = 1.8, h = 1.3, curtains = true, ccol = '#ef9a9a'){
-    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = Math.atan2(nx, nz);
-    const sky = mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: '#cfefff' })); sky.position.z = .1; g.add(sky);
-    const fr = mat('#fafafa', { r: .4 });
-    g.add(mesh(box(w + .16, .1, .14), fr, V(0, h / 2 + .05, .1))); g.add(mesh(box(w + .3, .08, .3), fr, V(0, -h / 2 - .04, .16)));
-    [-1, 0, 1].forEach(s => g.add(mesh(box(.08, h, .12), fr, V(s * w / 2, 0, .12))));
-    g.add(mesh(box(w, .06, .1), fr, V(0, 0, .12)));
-    if (curtains){ const cm = mat(ccol, { r: 1 }); [-1, 1].forEach(s => g.add(mesh(box(.42, h + .5, .06), cm, V(s * (w / 2 + .12), .05, .22)))); g.add(mesh(cyl(.03, .03, w + 1.1, 8), mat('#8d6e63'), V(0, h / 2 + .35, .24), [0, 0, Math.PI / 2])); }
-    add(g); return g;
-  }
-  const say3D = [];
-  function sign(text, x, y, z, nx, nz, w = .9, h = .34, bg = '#37474f', fg = '#fff'){
-    const p = mesh(new THREE.PlaneGeometry(w, h), tmat(labelTex(text, bg, fg), { r: .5 })); p.position.set(x + nx * .1, y, z + nz * .1); p.rotation.y = Math.atan2(nx, nz); p.castShadow = false; add(p); return p;
-  }
-
   // ---------- הבניין ----------
   const outerCol = ['#f3e5d8', '#e8eaf6', '#e0f2f1', '#fff3e0'][Math.floor(R() * 4)];
   for (let k = 0; k < NF; k++){
@@ -507,54 +399,9 @@ export function mountInterior(host, o){
 
   // ---------- מצלמה מאחורי הגב ----------
   const cam = new THREE.PerspectiveCamera(60, W / H, .05, 120);
-  const camPos = V(0, 2.2, 9.4), look = V(0, 1, 6);
-  function segHits(a, b, w){
-    let t0 = 0, t1 = 1;
-    for (const [p, q, lo, hi] of [[a.x, b.x, w.x0, w.x1], [a.y, b.y, w.y0, w.y1], [a.z, b.z, w.z0, w.z1]]){
-      const d = q - p; if (Math.abs(d) < 1e-6){ if (p < lo || p > hi) return 1; continue; }
-      let u = (lo - p) / d, v = (hi - p) / d; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return 1;
-    }
-    return t0;
-  }
-  const _w = V(0, 0, 0), _h = V(0, 0, 0);
+  const backCam = makeBackCam({ cam, walls, FH, from: V(0, 2.2, 9.4), at: V(0, 1, 6) }), camPos = backCam.camPos;
   function placeCam(dt){
-    const a = avatar.position, ry = avatar.rotation.y, fl = Math.floor((a.y + .5) / FH) * FH;
-    _h.set(a.x, a.y + 1.15, a.z);
-    // יושבים/שוכבים: המצלמה עוברת לפנים ומסתכלת על הדמות (מהזווית הכי פתוחה). הולכים: מאחורי הגב
-    const clear = () => { let t = 1; for (const w of walls) if (!w.furni) t = Math.min(t, segHits(_h, _w, w)); return t; };
-    const top = fl + FH - .3;
-    // מבט מלמעלה (כמעט מהתקרה) כשאין מקום למצלמה מאחור / מלפנים
-    const overhead = (back = .7) => { const sc = Math.min(1, clear2(back)); _w.set(a.x - Math.sin(ry) * back * sc, top, a.z - Math.cos(ry) * back * sc); };
-    const clear2 = back => { _w.set(a.x - Math.sin(ry) * back, top, a.z - Math.cos(ry) * back); return clear(); };
-    let lookAt;
-    if (sit){
-      _h.y = a.y + .7; let best = null;
-      for (const off of [0, .7, -.7, 1.3, -1.3, 2, -2, Math.PI]){
-        const an = ry + off; _w.set(a.x + Math.sin(an) * 2.3, Math.min(top, a.y + 2), a.z + Math.cos(an) * 2.3); const t = clear();
-        if (!best || t > best.t + .05){ best = { t, x: _w.x, y: _w.y, z: _w.z }; } if (t >= 1) break;
-      }
-      if (best.t * 2.3 < 1.5) overhead(-.4); else { _w.set(best.x, best.y, best.z); if (best.t < 1) _w.lerpVectors(_h, _w, best.t - .06); }
-      lookAt = V(a.x, a.y + .5, a.z);
-    } else {
-      // מאחורי הגב, גבוה ומסתכלים קצת למטה. אין מקום מאחור? מנסים קצת מהצד; ואם צפוף מאוד, מבט מהתקרה
-      let best = null;
-      for (const off of [0, .45, -.45, .9, -.9]){
-        const an = ry + off; _w.set(a.x - Math.sin(an) * 2.5, Math.min(top, a.y + 2.25), a.z - Math.cos(an) * 2.5);
-        const d = clear() * 2.5 - Math.abs(off) * .5;
-        if (!best || d > best.d){ best = { d, t: clear(), x: _w.x, y: _w.y, z: _w.z }; } if (off === 0 && d >= 2.4) break;
-      }
-      if (best.t * 2.5 < 1.1) overhead(1.3);
-      else { _w.set(best.x, best.y, best.z); if (best.t < 1) _w.lerpVectors(_h, _w, best.t - .06); }
-      lookAt = V(a.x + Math.sin(ry) * 1.6, a.y + .55, a.z + Math.cos(ry) * 1.6);
-    }
-    _w.y = Math.min(_w.y, top);
-    camPos.lerp(_w, Math.min(1, dt * 6)); cam.position.copy(camPos);
-    look.lerp(lookAt, Math.min(1, dt * 8)); cam.lookAt(look);
-    // מסך צר (טלפון לאורך): זווית ראייה רחבה יותר, כדי שהדמות לא תמלא את כל המסך
-    const asp = W / H; cam.fov = asp < 1 ? Math.min(88, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / asp) * 180 / Math.PI) : 60;
-    // מצלמה צמודה לראש? מסתירים את הדמות כדי שלא תסתיר הכול
-    avatar.visible = camPos.distanceTo(_h.set(a.x, a.y + .8, a.z)) > .75;
-    cam.aspect = W / H; cam.updateProjectionMatrix();
+    const a = avatar.position; backCam.place(dt, avatar, sit, W / H);
     sun.target.position.set(a.x, a.y, a.z); sun.position.set(a.x - 6, a.y + 12, a.z + 8);
   }
 

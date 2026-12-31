@@ -7,6 +7,7 @@ import { avatarEngine, has3d } from '../avatar.js';
 import { say as speak, hebrewVoice } from '../core/speech.js';
 import { isMuted } from '../core/fx.js';
 import { CityUI } from '../city/city-ui.js';
+import { WALLS, FLOORS, styleOf } from './style.js';
 
 // משפטים מהירים: לחיצה אחת, בלי לכתוב (גם לילדים קטנים)
 export const QUICK = ['👋 היי!', '😄 בוא נשחק!', '🏃 תופסת! אתה תופס', '🎢 בוא למגלשה!', '🏠 בוא לבית שלי', '😂 חחח', '👍 כן', '👎 לא', '🙏 תודה', '🎉 יש!', '❤️ אוהב אותך', '👋 ביי!'];
@@ -26,6 +27,7 @@ export const PlaceUI = {
     this.kidId = ownerId; this.visitor = visitorId; this.back = back; this.area = 'yard'; this.mode = 'play'; this.shopOpen = false; this.visitOpen = false; this.dirty = false;
     this.layout = JSON.parse(JSON.stringify(Cloud.placeOf(ownerId) || {}));
     this.layout.yard = this.layout.yard || []; this.layout.rooms = this.layout.rooms || {};
+    this.spawn = null; this.guests = new Map(); this.openedAt = Date.now();
     // מעבר בשער: המסך כבר פתוח, אז לא קופצים למעלה, ובונים את העולם פעם אחת בלבד (מאחורי מסך מעבר)
     const viaGate = this.fading;
     this.holdMount = viaGate;
@@ -56,7 +58,9 @@ export const PlaceUI = {
   get foreign(){ return !Cloud.kid(this.kidId); },
   get me(){ return Cloud.kid(this.visitor || this.kidId); },
   get wkey(){ return this.hub ? 'hub' : this.kidId; },
-  get akey(){ return this.hub ? 'hub' : this.area; },
+  // כל הבית הוא מקום אחד: גם מי שמסדר חדר (area = room-...) נמצא "בבית"
+  get akey(){ return this.hub ? 'hub' : this.area === 'yard' ? 'yard' : 'house'; },
+  get arranging(){ return this.area.startsWith('room-'); },
   get own(){ return !this.visitor; },
   owned(){ return new Set(Cloud.items.filter(i => Cloud.owns(this.kidId, i.id)).map(i => i.id)); },
   rooms(){ const o = this.owned(); return Object.keys(ROOM_NAMES).filter(r => o.has(r)); },
@@ -65,7 +69,7 @@ export const PlaceUI = {
     const k = this.owner; if (!k) return;
     if (this.hub){
       $('pl-title').textContent = '🌉 כפר הביקורים'; $('pl-coins').textContent = ''; $('pl-areas').replaceChildren();
-      ['pl-nav', 'pl-modes', 'pl-shopbtn', 'pl-visit', 'pl-tools', 'pl-store', 'pl-shop'].forEach(id => { if ($(id)) $(id).hidden = true; });
+      ['pl-nav', 'pl-modes', 'pl-shopbtn', 'pl-visit', 'pl-tools', 'pl-style', 'pl-store', 'pl-shop'].forEach(id => { if ($(id)) $(id).hidden = true; });
       if (!this.scene && !this.holdMount) this.mount();
       return;
     }
@@ -74,19 +78,21 @@ export const PlaceUI = {
     $('pl-nav').hidden = !(this.own && this.nav);
     $('pl-title').textContent = this.own ? `🏡 העולם של ${k.name}` : `👋 ביקור אצל ${k.name}` + (this.foreign ? ` (משפחת ${Cloud.familyName(k.family_id)})` : '');
     $('pl-coins').textContent = this.own ? `🪙 ${k.coins || 0}` : '';
-    // לשוניות: חצר וחדרים
-    $('pl-areas').replaceChildren(el('button', { class: 'opt tab' + (this.area === 'yard' ? ' sel' : ''), onclick: () => this.go('yard') }, '🌳 חצר'),
+    // לשוניות: חצר וחדרים, רק בזמן סידור. במשחק הולכים בבית ברגל
+    if (this.mode !== 'edit') $('pl-areas').replaceChildren();
+    else $('pl-areas').replaceChildren(el('button', { class: 'opt tab' + (this.area === 'yard' ? ' sel' : ''), onclick: () => this.go('yard') }, '🌳 חצר'),
       ...this.rooms().map(r => el('button', { class: 'opt tab' + (this.area === r ? ' sel' : ''), onclick: () => this.go(r) }, ROOM_NAMES[r])));
     // מצב משחק או סידור (רק בעולם שלי)
     $('pl-modes').hidden = !this.own;
     $('pl-play').classList.toggle('sel', this.mode === 'play'); $('pl-edit').classList.toggle('sel', this.mode === 'edit');
     $('pl-shopbtn').hidden = !this.own;
     $('pl-visit').hidden = !this.own;
-    this.renderTools(); this.renderStore(); this.renderShop();
+    this.renderTools(); this.renderStyle(); this.renderStore(); this.renderShop();
     if (!this.scene && !this.holdMount) this.mount();
   },
   hint(){
     const how = this.touch ? 'הולכים עם העיגול, ✋ כדי לשחק במתקן, 💬 כדי לדבר' : 'הולכים עם החיצים, רווח כדי לשחק במתקן, Enter כדי לדבר, F למסך מלא';
+    if (this.area === 'house') return (this.touch ? 'העיגול: למעלה הולכים, ימינה ושמאלה מסתובבים. ✋ משתמשים במה שקרוב' : 'חץ למעלה הולכים, ימינה ושמאלה מסתובבים, רווח משתמשים במה שקרוב, Enter כדי לדבר') + '. יוצאים לחצר בדלת האדומה';
     if (this.hub) return how + '. נכנסים לבית של מי שרוצים לבקר. הגשר מימין מחזיר הביתה';
     if (!this.own) return how + '. הגשר "לבקר" מחזיר לכפר הביקורים';
     if (this.mode === 'edit') return 'גוררים פריט למקום אחר. בוחרים פריט כדי לסובב אותו או להחזיר למחסן';
@@ -100,34 +106,71 @@ export const PlaceUI = {
     const m = await avatarEngine();
     if (tok !== this.mountTok) return;     // בינתיים התחיל בנייה חדשה
     if (!has3d()){ $('pl-stage').replaceChildren(el('p', { class: 'pl-no3d' }, 'המכשיר הזה לא תומך בתלת-ממד, ולכן אי אפשר להציג כאן את העולם 😕')); return; }
-    const { mountPlace } = await import('./scene.js');
+    const { mountPlace } = await import('./scene.js'), house = this.area === 'house' ? await import('./house.js') : null;
+    this.toHouse = this.arranging ? (await import('./house.js')).poseInHouse : null;
     if (tok !== this.mountTok) return;
     this.scene?.dispose();
+    if (house) this.mountHouse(house, m);
+    else {
     const me = this.me, list = this.hub ? [] : this.area === 'yard' ? this.layout.yard : (this.layout.rooms[this.area] || []);
     this.scene = mountPlace($('pl-stage'), {
       area: this.hub ? 'hub' : this.area, owned: this.hub ? new Set() : this.owned(), placed: list, items: Cloud.items, look: lookOf(me), worn: wornOf(me), editable: this.own,
       onChange: l => this.changed(l), onSelect: () => this.renderTools(), onMsg: t => this.msg(t), onEnter: () => this.enterHouse(),
-      gates: this.gates(), spawnGate: this.fromKid, onGate: id => this.throughGate(id), onExit: () => this.go('yard'), onChat: () => this.openChat()
+      gates: this.gates(), spawnGate: this.fromKid, onGate: id => this.throughGate(id), onExit: () => this.go('yard'), onChat: () => this.openChat(), style: styleOf(this.layout, this.area)
     });
+    }
+    if (window.__kgTestClient) window.__kgPlaceScene = this.scene;
     this.scene.setMode(this.mode);
     this.startPresence();
     $('pl-hint').textContent = this.hint();
     this.renderJoy();
   },
+  // הבית מבפנים: הולכים במסדרון ובחדרים
+  mountHouse(house, engine){
+    const me = this.me, fam = this.foreign ? Cloud.friends.kids.filter(k => k.family_id === this.owner.family_id) : Cloud.kids;
+    const photo = k => { const { pet, bg, ...w } = wornOf(k); try{ return engine.snapshot(lookOf(k), w, Cloud.items, false); }catch(e){ return null; } };
+    this.scene = house.mountHouse($('pl-stage'), {
+      owner: this.owner.name, own: this.own, owned: this.owned(), rooms: this.layout.rooms, styles: Object.fromEntries(Object.keys(ROOM_NAMES).map(r => [r, styleOf(this.layout, r)])),
+      photos: fam.map(k => ({ name: k.name, color: k.color, img: photo(k) })), items: Cloud.items, look: lookOf(me), worn: wornOf(me), spawn: this.spawn,
+      onExit: () => this.go('yard'), onBuy: id => this.buyRoom(id), onChat: () => this.openChat(), onMsg: t => this.msg(t), onNote: f => beep(f, .35, 'triangle'),
+      onAct: k => k === 'jump' ? beep(620, .06) : beep({ sit: 500, sleep: 300, tv: 900, lamp: 1000, play: 700, bathe: 400 }[k] || 600, .08), onHud: h => this.houseHud(h)
+    });
+    this.spawn = null;
+  },
+  houseHud({ act }){ $('pl-act').textContent = { exit: '🌳', buy: '🛒', stand: '🧍', sit: '🪑', sleep: '🛏️', play: '🎮', bathe: '🛁', tv: '📺', lamp: '💡', jump: '🦘' }[act] || '✋'; },
+  // דלת נעולה, חבל במדרגות או מרפסת: מציעים לקנות
+  buyRoom(id){
+    if (this.buying) return;
+    const item = Cloud.items.find(i => i.id === id), k = this.owner, need = item?.requires && !this.owned().has(item.requires) ? Cloud.items.find(i => i.id === item.requires) : null;
+    if (!this.own) return this.msg('🔒 זה עוד לא נבנה כאן');
+    if (!item || item.active === false) return this.msg('🔒 אי אפשר לקנות את זה עכשיו');
+    if (need) return this.msg(`צריך קודם: ${need.icon} ${need.name}`);
+    if ((k.coins || 0) < item.price) return this.msg(`${item.icon} ${item.name} עולה 🪙 ${item.price}. חסרים לך ${item.price - (k.coins || 0)} 🪙`);
+    this.buying = true; this.buy(item).finally(() => this.buying = false);
+  },
   go(area){ if (area === this.area) return; beep(600); this.area = area; this.render(); this.mount(); },
-  setMode(m){ beep(600); this.mode = m; this.scene?.setMode(m); this.render(); $('pl-hint').textContent = this.hint(); this.renderJoy(); },
+  setMode(m){
+    // מסדרים במבט מלמעלה, חדר אחד בכל פעם. חוזרים לשחק: בתוך הבית, באותו חדר
+    if (m === 'edit' && this.area === 'house'){
+      const r = this.scene?.room?.() || this.rooms()[0], id = this.owned().has(r) ? r : this.rooms()[0];
+      if (!id) return this.msg('עוד אין חדרים. קנו חדר ליד אחת הדלתות');
+      this.mode = m; this.go(id); return;
+    }
+    if (m === 'play' && this.arranging){ this.mode = m; this.spawn = this.area; this.go('house'); return; }
+    beep(600); this.mode = m; this.scene?.setMode(m); this.render(); $('pl-hint').textContent = this.hint(); this.renderJoy(); },
   enterHouse(){
-    const o = this.owned(), rooms = this.rooms();
-    if (!o.has('house')) return this.msg(this.own ? 'עוד אין בית. אפשר לקנות בית בחנות 🛒' : 'עוד אין כאן בית');
-    if (!rooms.length) return this.msg(this.own ? 'הבית ריק! קנו חדר בחנות 🛒 כדי להיכנס' : 'עוד אין חדרים בבית');
-    this.go(rooms[0]);
+    if (!this.owned().has('house')) return this.msg(this.own ? 'עוד אין בית. אפשר לקנות בית בחנות 🛒' : 'עוד אין כאן בית');
+    this.go('house');
   },
   msg(t){ const m = $('pl-msg'); m.textContent = t; m.classList.add('on'); clearTimeout(this.msgT); this.msgT = setTimeout(() => m.classList.remove('on'), 2600); },
 
   // ---------- שמירה ----------
   changed(list){
     if (this.area === 'yard') this.layout.yard = list; else this.layout.rooms[this.area] = list;
-    this.dirty = true; this.renderStore(); this.renderTools();
+    this.renderStore(); this.renderTools(); this.save();
+  },
+  save(){
+    this.dirty = true;
     clearTimeout(this.saveT); $('pl-saved').textContent = '…';
     this.saveT = setTimeout(async () => {
       const err = await Cloud.savePlace(this.owner, this.layout);
@@ -143,6 +186,15 @@ export const PlaceUI = {
     $('pl-rot').disabled = !sel; $('pl-del').disabled = !sel;
     const it = sel && Cloud.items.find(i => i.id === sel);
     $('pl-sel').textContent = it ? `${it.icon} ${it.name}` : 'בחרו פריט כדי לסובב או להחזיר למחסן';
+  },
+  // צבע הקירות והרצפה של החדר שמסדרים
+  renderStyle(){
+    const box = $('pl-style'), on = this.own && this.mode === 'edit' && this.arranging; box.hidden = !on; if (!on) return;
+    const st = styleOf(this.layout, this.area);
+    const row = (title, key, list) => [el('div', { class: 'pl-sub' }, title), el('div', { class: 'pl-row pl-sws' }, ...Object.entries(list).map(([id, [name, color, kind]]) =>
+      el('button', { class: 'pl-sw' + (kind ? ' ' + kind : '') + (st[key] === id ? ' sel' : ''), style: { backgroundColor: color }, title: name, 'aria-label': name, 'aria-pressed': String(st[key] === id), onclick: () => {
+        beep(750); const next = { ...st, [key]: id }; (this.layout.style ||= {})[this.area] = next; this.scene?.setStyle(next); this.save(); this.renderStyle(); } })))];
+    box.replaceChildren(...row('🎨 צבע הקירות', 'w', WALLS), ...row('🟫 הרצפה', 'f', FLOORS));
   },
   // המחסן: מה שקנינו ועוד לא שמנו
   renderStore(){
@@ -179,14 +231,14 @@ export const PlaceUI = {
     const err = await Cloud.buy(k, item);
     if (err){ await ask({ title: 'הקנייה לא הצליחה', text: err }); return; }
     fanfare();
-    // בית וחדרים: בונים מחדש. חדר חדש: נכנסים אליו. מתקן או רהיט: שמים אותו ועוברים לסידור
+    // בית וחדרים: בונים מחדש. חדר חדש: נכנסים אליו ברגל. מתקן או רהיט: שמים אותו ועוברים לסידור
     if (item.category === 'house'){
       this.shopOpen = false;
-      if (item.id.startsWith('room-')){ this.area = item.id; this.mode = 'edit'; }
-      this.render(); this.mount(); this.msg(`${item.icon} ${item.name} מוכן!`);
+      if (item.id.startsWith('room-') || this.area === 'house'){ this.area = 'house'; this.mode = 'play'; this.spawn = item.id; }
+      this.render(); this.mount(); this.msg(`${item.icon} ${item.name}: מוכן!` + (item.id.startsWith('room-') ? ' ב"🛠️ לסדר" שמים רהיטים' : ''));
       return;
     }
-    const want = item.category === 'yard' ? 'yard' : (this.area !== 'yard' ? this.area : this.rooms()[0]);
+    const want = item.category === 'yard' ? 'yard' : (this.arranging ? this.area : this.scene?.room?.() || this.rooms()[0]);
     if (!want){ this.shopOpen = false; this.render(); this.msg('הרהיט במחסן. קנו חדר כדי לשים אותו'); return; }
     this.shopOpen = false; this.mode = 'edit';
     if (want !== this.area){ this.area = want; this.render(); await this.mount(); } else { this.render(); this.scene?.setMode('edit'); }
@@ -295,7 +347,7 @@ export const PlaceUI = {
     let last = null, lastAt = 0;
     this.presT = setInterval(() => {
       if (!this.scene || document.hidden || document.getElementById('s-place')?.classList.contains('active') === false) return;
-      const pose = this.scene.getPose(), now = Date.now(), moved = !last || pose.some((v, i) => Math.abs(v - last[i]) > .02);
+      const raw = this.scene.getPose(), pose = this.toHouse && this.arranging ? this.toHouse(this.area, raw) : raw, now = Date.now(), moved = !last || pose.some((v, i) => Math.abs(v - last[i]) > .02);
       if (!moved && now - lastAt < 2000) return;
       last = pose; lastAt = now;
       Cloud.live.send({ k: this.me.id, w: this.wkey, a: this.akey, p: pose });
@@ -322,6 +374,8 @@ export const PlaceUI = {
   onLive(m){
     if (!this.scene || !m || m.k === this.me?.id) return;
     if (m.k === this.kidId && !m.gone && !m.say) this.ownerLiveAt = Date.now();
+    this.doorbell(m);
+    if (this.arranging) return;      // במצב סידור לא רואים אחרים (הם רואים אותי בבית)
     if (m.say){
       // בועה של ילד אחר שנמצא כאן, ומקריאים אותה בקול (לילדים שעוד לא קוראים)
       if (m.w !== this.wkey || m.a !== this.akey || !this.scene.hasOther(m.k)) return;
@@ -333,6 +387,17 @@ export const PlaceUI = {
     if (m.gone || m.w !== this.wkey || m.a !== this.akey){ this.scene.removeOther(m.k); return; }
     const k = Cloud.anyKid(m.k); if (!k) return;
     this.scene.updateOther(m.k, { look: lookOf(k), worn: wornOf(k), name: k.name, color: k.color }, m.p);
+  },
+  // פעמון: אח או חבר נכנס לעולם שלי. מי שכבר היה כאן כשנכנסתי לא מצלצל
+  doorbell(m){
+    if (!this.own || this.hub || m.say) return;
+    const now = Date.now(), here = m.w === this.wkey && !m.gone, seen = this.guests.get(m.k);
+    if (!here){ this.guests.delete(m.k); return; }
+    this.guests.set(m.k, now);
+    if ((seen && now - seen < 30000) || now - this.openedAt < 4000) return;
+    const k = Cloud.anyKid(m.k); if (!k) return;
+    beep(988, .5, 'sine', .14); setTimeout(() => beep(784, .7, 'sine', .14), 380);
+    this.msg(`🔔 דינג דונג! ${k.name} בביקור אצלך`);
   },
   // ---------- בועות דיבור ----------
   openChat(){
@@ -380,7 +445,7 @@ export const PlaceUI = {
   get touch(){ return window.matchMedia?.('(pointer: coarse)').matches; },
   // מסך מגע (גם במחשב עם מסך מגע): מראים ג'ויסטיק וכפתורים
   get joyOn(){ return !!(window.matchMedia?.('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0); },
-  renderJoy(){ const on = this.joyOn && this.mode === 'play'; $('pl-joy').hidden = !on; $('pl-act').hidden = !on; $('pl-out').hidden = this.area === 'yard'; if (this.mode !== 'play') this.closeChat(); else if ($('pl-chat').hidden) $('pl-chatbtn').hidden = false; },
+  renderJoy(){ const on = this.joyOn && this.mode === 'play'; $('pl-joy').hidden = !on; $('pl-act').hidden = !on; $('pl-out').hidden = this.area === 'yard'; if (this.area !== 'house') $('pl-act').textContent = '✋'; if (this.mode !== 'play') this.closeChat(); else if ($('pl-chat').hidden) $('pl-chatbtn').hidden = false; },
   bindJoy(){
     const j = $('pl-joy'), knob = j.querySelector('.knob'); let id = null;
     const set = e => {
