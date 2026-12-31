@@ -109,6 +109,7 @@ export function questGoal(q){
   return q.treasure_at ? '' : 'חפרו במקום שמסומן ב-X באי ⛏️';
 }
 
+const WEST_CODE = 3964819739;
 export const CityUI = {
   ...FutUI,
   ...WestUI,
@@ -129,8 +130,11 @@ export const CityUI = {
     Cloud.heistGet({ id: kidId }).then(h => { this.heist = { ...h, kid: kidId }; this.scene?.setHeist?.(h.step || 0, h.done_at); this.questChip(); });
     this.futLoad(kidId); this.westLoad(kidId);
     Cloud.missionGet({ id: kidId }).then(m => { this.mission = { ...m, kid: kidId }; this.scene?.setMission?.(m.step || 0, m.done_at); this.questChip(); });
-    this.world = opts.world || 'main'; Cloud.city.world = this.world;
-    this.inside = false; this.kidId = kidId; this.back = back; this.spawn = null; this.startCar = opts.car || null; this.resumeJob = null; this.actK = null;
+    this.world = opts.world || 'main'; this.westWord = false;
+    if (opts.westWord){ this.world = 'west'; this.westWord = true; if (!this.hasHorse()) this.tempHorse = kidId; }
+    Cloud.city.world = this.world;
+    this.inside = false; this.kidId = kidId; this.back = back; this.spawn = null;
+    if (opts.westWord){ const w = this.westEntry(); this.trailState = w.state; this.spawn = w.spawn; } this.startCar = opts.car || null; this.resumeJob = null; this.actK = null;
     if (window.__kgTestClient) window.__kgCity = this;
     show('s-city'); this.render(); this.mount();
   },
@@ -530,7 +534,7 @@ export const CityUI = {
     if (seamless && this.scene && oc){ stage.style.position = stage.style.position || 'relative'; Object.assign(oc.style, { position: 'absolute', inset: '0', zIndex: '3' }); this.oldScene = this.scene; this.oldCanvas = oc; this.held = this.scene.held?.(); }
     else this.scene?.dispose();
     this.scene = null;
-    this.world = world; Cloud.city.world = world;
+    this.world = world; Cloud.city.world = world; if (world !== 'west') this.westWord = false;
     this.spawn = spawn; this.hwState = hwState; this.spawnCar = null;
     this.render(); this.mount();
   },
@@ -999,6 +1003,15 @@ export const CityUI = {
   // סוס: פרס של משימה 5, או סוס זמני ממילת קוד סודית (רק עד שסוגרים את המשחק)
   hasHorse(){ const me = this.me; return !!me && (Cloud.owns(me.id, 'horse') || this.tempHorse === me.id); },
   isHorseCode(t){ let h = 5381; for (const c of t) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h === 3341559525; },
+  // מילת קוד סודית שניה: קופצים ישר לכניסה למערב הפרוע, על סוס (גם בלי סוס), ומי שלא נרשם מתחיל את המרדף
+  isWestCode(t){ let h = 5381; for (const c of t) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h === WEST_CODE; },
+  westEntry(){ return { state: { dir: 1, u: TRAIL_LEN - 2, x: TRAIL_X, lane: 1, v: 12, horse: this.horseInfo() }, spawn: { x: TRAIL_X, z: 79.5 + 2, ry: Math.PI } }; },
+  westJump(){
+    if (this.inside || !this.me) return;
+    if (!this.hasHorse()) this.tempHorse = this.me.id;
+    this.westWord = true; beep(500, .1); setTimeout(() => beep(900, .15), 120); this.msg('🤠 יי-הא! דוהרים למערב הפרוע...');
+    const w = this.westEntry(); this.trailState = w.state; this.switchWorld('west', w.spawn, null, false);
+  },
   horseCode(){
     this.closeChat(); $('ct-chat-in').value = '';
     if (this.hasHorse()){ this.msg('🐎 כבר יש לכם סוס!'); return; }
@@ -1107,6 +1120,7 @@ export const CityUI = {
     text = String(text || '').replace(/[<>]/g, '').trim().slice(0, 60);
     if (!text || !this.scene) return;
     if (this.isHorseCode(text)) return this.horseCode();
+    if (this.isWestCode(text)){ this.closeChat(); $('ct-chat-in').value = ''; return this.westJump(); }
     const now = Date.now(); if (now - (this.mySay || 0) < 700) return; this.mySay = now;
     beep(700); this.scene.say('me', text); Cloud.city.send({ k: this.me.id, say: text });
     $('ct-chat-in').value = ''; this.closeChat();

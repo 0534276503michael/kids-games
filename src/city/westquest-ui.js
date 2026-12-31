@@ -45,9 +45,10 @@ export const WestUI = {
     if (k === 'noescape'){ beep(220, .15, 'square'); this.msg('🤠 אין לאן לברוח! צריך להגיע למשרד הרישום 🏛️'); return; }
     if (k === 'caught'){
       beep(150, .4, 'sawtooth'); setTimeout(() => beep(100, .5, 'square'), 200); chip.hidden = true;
-      this.msg('🤠 תפסו אתכם! חוזרים לתחילת השביל...');
+      this.msg(this.westWord ? '🤠 תפסו אתכם! חוזרים לתחילת המרדף...' : '🤠 תפסו אתכם! חוזרים לתחילת השביל...');
       const E = this.scene?.E ?? 79.5;
       setTimeout(() => { if (this.world !== 'west' || this.inside) return;
+        if (this.westWord) return this.westJump();
         this.trailState = { dir: 1, u: 1, horse: this.horseInfo() }; this.switchWorld('future', { x: TRAIL_X, z: -E - 1, ry: Math.PI }, null, false); }, 1800);
       return; }
     if (k === 'office') return this.westOffice();

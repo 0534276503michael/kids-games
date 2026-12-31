@@ -296,12 +296,12 @@ export const PlaceUI = {
     if (id === '@more' || id === '@friends'){ const pick = await this.pickFriend(); if (!pick) return false; return this.throughGate(pick); }
     if (id === '@hub'){ if (this.own && !this.hub) this.homeBack = this.back; const from = this.own ? '@home' : this.kidId; return this.travel('🌉 הולכים לבקר…', () => this.openHub(from)); }
     if (id === '@home'){ const back = this.homeBack || this.back; return this.travel('🏠 חוזרים הביתה…', () => this.open(me.id, null, back, '@hub')); }
-    if (id === '@city' || id === '@city-car'){
-      beep(800); this.fading = true; this.fadeOut(id === '@city-car' ? '🚗 נוסעים לעיר…' : '🏙️ יוצאים לעיר…');
+    if (id === '@city' || id === '@city-car' || id === '@west'){
+      beep(800); this.fading = true; this.fadeOut(id === '@west' ? '🤠 דוהרים למערב הפרוע…' : id === '@city-car' ? '🚗 נוסעים לעיר…' : '🏙️ יוצאים לעיר…');
       await new Promise(r => setTimeout(r, 320));
       const back = this.back, car = id === '@city-car' ? this.familyCar() : null; this.scene?.dispose(); this.scene = null; this.stopPresence();
       $('pl-fade').classList.remove('on'); this.fading = false; clearTimeout(this.fadeT);
-      CityUI.open(me.id, () => { this.fading = true; this.fadeOut('🏠 חוזרים הביתה…'); show('s-place'); this.open(me.id, null, back, '@city'); }, { car });
+      CityUI.open(me.id, () => { this.fading = true; this.fadeOut('🏠 חוזרים הביתה…'); show('s-place'); this.open(me.id, null, back, '@city'); }, { car, westWord: id === '@west' });
       return true;
     }
     const target = Cloud.anyKid(id); if (!target) return false;
@@ -409,6 +409,8 @@ export const PlaceUI = {
   sendSay(text){
     text = String(text || '').replace(/[<>]/g, '').trim().slice(0, 60);
     if (!text || !this.scene) return;
+    // מילת הקוד של המערב הפרוע: קופצים לשם מכל מקום (לא נשלחת לאחרים)
+    if (CityUI.isWestCode(text)){ $('pl-chat-in').value = ''; this.closeChat(); if (!this.fading) this.throughGate('@west'); return; }
     const now = Date.now(); if (now - (this.lastSay || 0) < 700) return; this.lastSay = now;   // לא מציפים
     beep(880, .05, 'triangle');
     this.scene.say(null, text);
