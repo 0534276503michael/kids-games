@@ -996,13 +996,23 @@ export const CityUI = {
   // ---------- האורווה (במערב): בוחרים צבע לסוס (בחינם) וקונים אוכפים ----------
   horsePrefs(){ try{ return JSON.parse(localStorage.getItem('kgHorse_' + this.kidId) || '{}'); }catch(e){ return {}; } },
   setHorsePrefs(v){ try{ localStorage.setItem('kgHorse_' + this.kidId, JSON.stringify({ ...this.horsePrefs(), ...v })); }catch(e){} },
+  // סוס: פרס של משימה 5, או סוס זמני ממילת קוד סודית (רק עד שסוגרים את המשחק)
+  hasHorse(){ const me = this.me; return !!me && (Cloud.owns(me.id, 'horse') || this.tempHorse === me.id); },
+  isHorseCode(t){ let h = 5381; for (const c of t) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h === 3341559525; },
+  horseCode(){
+    this.closeChat(); $('ct-chat-in').value = '';
+    if (this.hasHorse()){ this.msg('🐎 כבר יש לכם סוס!'); return; }
+    this.tempHorse = this.me.id; fanfare();
+    if (this.world === 'future'){ this.msg('🐎 הופ! סוס חיכה לכם ליד העמוד של השריף, בשביל הסוסים בצפון. דהרו למערב הפרוע! 🤠'); setTimeout(() => { if (this.inside || !this.scene || this.world !== 'future') return; this.spawn = this.scene.where(); this.mount(); }, 1500); }
+    else this.msg('🐎 הופ! יש לכם סוס. הוא מחכה ליד העמוד של השריף, בשביל הסוסים בצפון עיר העתיד 🤠');
+  },
   horseInfo(){
-    const me = this.me; if (!me || !Cloud.owns(me.id, 'horse')) return null;
+    const me = this.me; if (!me || !this.hasHorse()) return null;
     const pr = this.horsePrefs(), sd = pr.saddle && Cloud.owns(me.id, pr.saddle) ? pr.saddle : null;
     return { coat: HORSE_COATS[pr.coat] ? pr.coat : 'gold', saddle: SADDLES[sd] || '#c62828', saddleId: sd };
   },
   renderStable(p){
-    const me = this.me, has = Cloud.owns(me.id, 'horse'), h = this.horseInfo(), cat = this.shopCat;
+    const me = this.me, has = this.hasHorse(), h = this.horseInfo(), cat = this.shopCat;
     $('ct-shop-t').textContent = `${p.icon} ${p.name} · 🪙 ${me.coins || 0}`;
     $('ct-shop-tabs').replaceChildren(...p.cats.map(c => el('button', { class: 'opt tab' + (c === cat ? ' sel' : ''), onclick: () => { this.shopCat = c; this.renderShop(); } }, CAT_NAMES[c] || c)));
     const again = () => { this.renderShop(); this.spawn = this.scene?.where?.() || this.spawn; };
@@ -1035,7 +1045,7 @@ export const CityUI = {
     if (err){ this.msg(err); return; }
     fanfare(); this.render();
     if (it.category === 'car'){ this.scene?.addOwnedCar(it.id); this.msg(`🚗 ה${it.name} מחכה לך בחניה ליד הבית!`); }
-    else if (it.category === 'saddle'){ if (Cloud.owns(me.id, 'horse')){ this.setHorsePrefs({ saddle: it.id }); this.remountSoon(); } this.msg(`${it.icon} ה${it.name} שלך! ${Cloud.owns(me.id, 'horse') ? 'הוא כבר על הסוס 🐎' : ''}`); }
+    else if (it.category === 'saddle'){ if (this.hasHorse()){ this.setHorsePrefs({ saddle: it.id }); this.remountSoon(); } this.msg(`${it.icon} ה${it.name} שלך! ${this.hasHorse() ? 'הוא כבר על הסוס 🐎' : ''}`); }
     else if (SLOTS.includes(it.category)) await this.wear(it, true);
     else this.msg(`${it.icon} ${it.name} מחכה במחסן בעולם שלך`);
     this.renderShop();
@@ -1096,6 +1106,7 @@ export const CityUI = {
   sendSay(text){
     text = String(text || '').replace(/[<>]/g, '').trim().slice(0, 60);
     if (!text || !this.scene) return;
+    if (this.isHorseCode(text)) return this.horseCode();
     const now = Date.now(); if (now - (this.mySay || 0) < 700) return; this.mySay = now;
     beep(700); this.scene.say('me', text); Cloud.city.send({ k: this.me.id, say: text });
     $('ct-chat-in').value = ''; this.closeChat();
